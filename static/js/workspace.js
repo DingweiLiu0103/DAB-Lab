@@ -1,0 +1,246 @@
+// Workspace identity. Only normalized PNG pixels and plain text are persisted.
+const BRAND_DEFAULT = Object.freeze({name:'DAB Lab', logo:''});
+const BRAND_KEY = 'dab-lab.identity.v1';
+const DEFAULT_SYMBOL = '<img src="/logo.png" alt="">';
+let identity=BRAND_DEFAULT;
+function savedIdentity() {
+  try {
+    const raw=JSON.parse(localStorage.getItem(BRAND_KEY));
+    if(typeof raw?.name==='string' && raw.name.trim() && raw.name.length<=32) {
+      return {name:raw.name.trim(),logo:typeof raw.logo==='string' && raw.logo.length<250000 &&
+        /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(raw.logo)?raw.logo:''};
+    }
+  } catch { /* Allow private windows and blocked storage to use the built-in name. */ }
+  return BRAND_DEFAULT;
+}
+function brandArt(logo) {return logo?`<img alt="" src="${esc(logo)}">`:DEFAULT_SYMBOL;}
+function updateTitle() {
+  document.title=identity.name+' · '+(route.id && detail?detail.name:names[route.page]);
+}
+function applyIdentity(next) {
+  identity=next;
+  $('.brand-name').textContent=identity.name.replace(/\s+benchmark$/i,'');
+  const latin=/^[\x20-\x7e]+$/.test(identity.name);
+  $('.brand-name').classList.toggle('latin-title',latin);
+  $('.brand-name').classList.toggle('long-title',identity.name.length>(latin?13:8));
+  $('.brand').title=identity.name;
+  $('.brand-symbol').innerHTML=brandArt(identity.logo);
+  const favicon=$('#brand-icon');
+  favicon.type='image/png';
+  favicon.href=identity.logo || '/logo.png';
+  updateTitle();
+}
+async function readLogo(file) {
+  if(!['image/png','image/jpeg','image/webp'].includes(file.type)) throw Error('请选择 PNG、JPG 或 WebP 图片。');
+  if(!file.size || file.size>2*1024*1024) throw Error('图片需要小于或等于 2 MB，且内容不能为空。');
+  const bitmap=await createImageBitmap(file).catch(()=>{throw Error('无法读取这张图片，请更换文件。');});
+  try {
+    if(!bitmap.width || !bitmap.height || bitmap.width*bitmap.height>24000000) throw Error('图片尺寸不合适，请使用 2400 万像素以内的图片。');
+    const canvas=document.createElement('canvas');
+    const scale=160/Math.max(bitmap.width,bitmap.height);
+    canvas.height=canvas.width=160;
+    const ctx=canvas.getContext('2d');
+    ctx.imageSmoothingQuality='high';
+    const w=bitmap.width*scale, h=bitmap.height*scale;
+    ctx.drawImage(bitmap,(160-w)/2,(160-h)/2,w,h);
+    return canvas.toDataURL('image/png');
+  } finally {bitmap.close();}
+}
+function changePassword() {
+  modal('修改密码',`<form id="modal-form" class="password-form">
+    <input name="username" hidden autocomplete="username" value="${esc(state.username)}">
+    <label class="field">当前密码<input type="password" name="password" autocomplete="current-password" maxlength="128" required></label>
+    <label class="field">新密码<input type="password" name="new_password" autocomplete="new-password" minlength="8" maxlength="128" required></label>
+    <label class="field">确认新密码<input type="password" name="confirm" autocomplete="new-password" maxlength="128" required></label>
+    <p class="helper">密码需为 8–128 个字符。修改后其他登录会话将失效。</p>
+    ${formActions('保存新密码')}</form>`);
+  bindForm(async f=>{
+    if(f.get('new_password')!==f.get('confirm'))throw Error('两次输入的新密码不一致。');
+    await api('/api/auth/password',{password:f.get('password'),new_password:f.get('new_password')});
+    toast('密码已修改');
+  });
+}
+function settingsForm() {
+  modal('系统设置',`<form id="modal-form" class="identity-form">
+    <div class="preview-title">导航栏预览</div>
+    <div class="brand-preview"><span class="brand-symbol"></span><span class="brand-wordmark"><strong></strong><span class="benchmark-tag">BENCHMARK</span></span></div>
+    <label class="field"><span>系统名称</span><input name="brand_name" required maxlength="32" autocomplete="off" placeholder="输入系统名称" value="${esc(identity.name)}"></label>
+    <div class="form-section">系统 Logo</div>
+    <div class="logo-drop">
+      <input id="logo-file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+      <div id="logo-sample" aria-hidden="true"></div><div class="upload-copy">
+      <button class="text-btn" id="logo-select" type="button">选择图片</button><span> 或拖放到这里</span>
+      <small>PNG、JPG 或 WebP，最大 2 MB，建议用正方形图片</small></div>
+      <button id="logo-clear" class="text-btn" type="button">移除</button>
+    </div>
+    <div class="helper">名称和图标保存在当前浏览器，应用于本站导航和浏览器标签页。</div>
+    ${formActions('保存设置','<button type="button" id="brand-reset" class="text-btn">恢复默认</button>')}
+  </form>`);
+  const form=$('#modal-form'), input=form.elements.brand_name, drop=$('.logo-drop'), file=$('#logo-file');
+  const err=$('#form-error'), save=form.querySelector('[type=submit]');
+  let draft=identity.logo, generation=0, loading=false;
+  const preview=()=>{
+    $('.brand-preview strong').textContent=(input.value.trim()||BRAND_DEFAULT.name).replace(/\s+benchmark$/i,'');
+    $('.brand-preview .brand-symbol').innerHTML=brandArt(draft);
+    $('#logo-sample').innerHTML=brandArt(draft);
+    $('#logo-clear').hidden=!draft;
+    $('#logo-select').textContent=loading?'读取中…':draft?'更换图片':'选择图片';
+    save.disabled=loading || !input.value.trim();
+  };
+  const read=async candidate=>{
+    if(!candidate) return;
+    const ticket=++generation;
+    loading=true;err.textContent='';preview();
+    try {
+      const logo=await readLogo(candidate);
+      if(ticket===generation) draft=logo;
+    } catch(e) {if(ticket===generation) err.textContent=e.message;}
+    finally {
+      if(ticket===generation && form.isConnected){loading=false;file.value='';preview();}
+    }
+  };
+  input.addEventListener('input',preview);
+  $('#logo-select').onclick=()=>file.click();
+  file.onchange=()=>read(file.files[0]);
+  drop.ondragover=e=>{e.preventDefault();drop.classList.add('dragging');};
+  drop.ondragleave=()=>drop.classList.remove('dragging');
+  drop.ondrop=e=>{e.preventDefault();drop.classList.remove('dragging');read(e.dataTransfer.files[0]);};
+  const clear=()=>{generation++;loading=false;draft='';file.value='';err.textContent='';preview();};
+  $('#logo-clear').onclick=clear;
+  $('#brand-reset').onclick=()=>{input.value=BRAND_DEFAULT.name;clear();};
+  form.addEventListener('submit',event=>{
+    event.preventDefault();
+    if(loading || !input.value.trim())return;
+    const next={name:input.value.trim(),logo:draft};
+    try { localStorage.setItem(BRAND_KEY,JSON.stringify(next)); }
+    catch {err.textContent='浏览器无法保存设置，请检查本站存储空间或权限。';return;}
+    applyIdentity(next);closeModal();toast('系统设置已保存');
+  });
+  preview();
+}
+
+function protocolPage() {
+  return heading('评测说明',state.protocol||'') + `<div class="protocol">
+    <details open data-preserve="protocol-scoring"><summary>评分与选型</summary><div class="protocol-content"><ul>
+      <li>Pass@1 先计算每题多次运行的成功率，再对数据集内题目平均，最后对数据集等权平均。Pass@k 是无放回抽取 k 次后至少通过一次的估计概率。</li>
+      <li>运行失败计错。取消、缺少答案和判分异常不计入分母。未完成实验的结果为临时值。</li>
+      <li>重复一致率衡量同一题两次运行的通过判定是否相同。持续答错也会得到高一致率。</li>
+      <li>同组实验的架构、参数、题目和协议需一致。配对差值为候选模型减去基线，只比较相同题目和重复编号。</li>
+      <li>按数据集分层对配对题目重采样 2,000 次，计算 95% 区间。任一数据集不足两道配对题时不显示区间。各项比较未校正多重比较。</li>
+      <li>本地选型建议至少使用 10 道配对题，每题重复至少 5 次。请结合成本、耗时与工具错误率判断。</li>
+    </ul></div></details>
+    <details data-preserve="protocol-architecture"><summary>架构与工具</summary><div class="protocol-content"><ul>
+      <li><b>Single-Pass SQL</b> 预先提供表结构，一次生成、一次执行，不修复。不支持 MongoDB。</li>
+      <li><b>ReAct</b> 使用工具查询数据，默认按单题时间限制运行。提交答案后提前结束。还可指定轮数上限，时间或轮数先到即停止。</li>
+      <li><b>Plan-and-Execute</b> 先规划一次，再执行 ReAct 循环。规划耗时和 token 计入预算，规划步骤不占执行轮数。</li>
+      <li><b>Direct LLM</b> 每份发票一次请求，按顺序发送全部页面，不调用工具。类型、号码、金额和日期全部匹配才算通过。请求失败时停止并排除该次评分。</li>
+      <li><b>Python 沙箱</b> ${state.capabilities?.python?'可在运行参数中启用，仅用于 ReAct 和 Plan-and-Execute。':'当前不可用。'} ${esc(state.capabilities?.python_runtime)}</li>
+    </ul></div></details>
+    <details data-preserve="protocol-runtime"><summary>复现与运行限制</summary><div class="protocol-content"><p>实验保留模型配置、提示、工具、参数、题目、评分答案及数据指纹。外部数据库需自行固定快照。温度为 0 也无法保证完全确定。</p><p>查询只读，最多返回 200 行。token 以接口返回值为准，未配置单价时不估算费用。服务重启后，可在中断实验的详情页继续运行。</p></div></details>
+    <details data-preserve="protocol-dab"><summary>官方 DAB 对齐范围</summary><div class="protocol-content"><p>官方题库锁定 GitHub 提交 <code>${esc(state.official_dab?.commit || '未知')}</code>。可用范围请查看<a href="#datasets">数据集</a>。</p><p>官方题目由固定版本的官方验证器评分，答案和验证器不进入模型提示。部分题目另做严格复核，结果仅供参考。严格复核只接受单值，附加说明、单位或输出对象可能导致分歧。自定义数据按数字容差、文本或集合匹配评分，与官方数据分开运行。</p><p>本工作台使用自定义 Agent 架构。部分题目和单次运行只说明对应样本的表现，不能直接与完整 DAB 榜单比较。Retail 仅用于自测。</p></div></details>
+  </div>`;
+}
+
+// Preserve the user's focus, expanded rows and scroll positions during a data refresh.
+function paint(html, force = false) {
+  if (['8767','8768'].includes(location.port) && state?.datasets && !state.datasets.some(d=>d.source==='invoice')) {
+    const page=route.page==='datasets'?'datasets':'experiments';
+    html='<div class="note">当前为旧版，保留早期实验记录。<a href="http://127.0.0.1:8770/#'+page+'">打开新版，使用发票识别和官方题库 →</a></div>'+html;
+  }
+  if (!force && lastView === html) return;
+  const main = $('#main'), active = document.activeElement;
+  const samePage=!!lastView;
+  const focus = samePage && main.contains(active) ? {id:active.id, start:active.selectionStart, end:active.selectionEnd, action:active.dataset.action, key:active.dataset.id} : null;
+  const expanded = new Map($$('#main details[data-preserve]').map(d => [d.dataset.preserve,d.open]));
+  const scrollable = '#main .table-wrap, #main .sweep-table, #main pre';
+  const scrolls = samePage?$$(scrollable).map(el => [el.scrollLeft,el.scrollTop]):[];
+  const y = samePage?window.scrollY:0;
+  main.innerHTML = html; lastView = html;
+  $$('#main details[data-preserve]').forEach(d => {if (expanded.has(d.dataset.preserve)) d.open = expanded.get(d.dataset.preserve);});
+  $$(scrollable).forEach((el,i) => {if(scrolls[i]) {el.scrollLeft=scrolls[i][0];el.scrollTop=scrolls[i][1];}});
+  if (focus?.id || focus?.action) {
+    const el = focus.id?document.getElementById(focus.id):$$('#main [data-action]').find(el=>el.dataset.action===focus.action && el.dataset.id===focus.key);
+    el?.focus({preventScroll:true});
+    if (el?.setSelectionRange && focus.start != null) el.setSelectionRange(focus.start,focus.end);
+  }
+  window.scrollTo({top:y,behavior:'instant'});
+}
+function render(force = false) {
+  updateTitle();
+  renderRail();
+  const navPage=route.page==='report'?'experiments':route.page;
+  $('#main').classList.toggle('index-page',!route.id && route.page!=='report');
+  $$('[data-nav]').forEach(a => {const selected=a.dataset.nav === navPage;a.classList.toggle('active',selected);if(selected)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
+  if (route.id) {if(detail?.id === route.id) paint(detailPage(detail,comparison),force);return;}
+  paint(route.page === 'report' ? reportsPage() : route.page === 'models' ? modelsPage() : route.page === 'datasets' ? datasetsPage() : route.page === 'protocol' ? protocolPage() : experimentsPage(),force);
+}
+async function refresh() {
+  if (refreshing) { refreshPending=true; return; }
+  refreshing=true;
+  const requested = {...route};
+  try {
+    const next = await api('/api/state');
+    let result = null;
+    if (requested.id) {
+      const path='/api/experiments/'+requested.id;
+      const run=next.experiments.find(e=>e.id===requested.id);
+      result=await Promise.all([api(path),run?.grading_kind==='benchmark'?null:api(path+'/compare')]);
+    }
+    if (requested.reportKey) await loadReport(next, requested);
+    if (requested.page==='experiments'&&!requested.id)loadOcrList(next).then(updated=>{
+      if(updated&&route.page==='experiments'&&!route.id&&!$('#dialog').open)render();
+    }).catch(()=>{});
+    state=next;
+    $('#account-name').textContent=state.username||'';
+    if (requested.page !== route.page || requested.id !== route.id || requested.reportKey !== route.reportKey) return;
+    if (result) [detail,comparison]=result;
+    $('#sync-state').textContent = state.experiments.some(e => liveStatus(e.status)) || state.official_dab?.datasets?.some(d=>d.install?.status==='running') ? '运行中' : '';
+    $('#sync-state').classList.remove('error');
+    if (!$('#dialog').open) render();
+  } catch (e) {
+    $('#sync-state').textContent='连接中断，正在重试';$('#sync-state').classList.add('error');
+    if (!lastView || lastView.includes('class="loading"')) paint(empty('暂时无法加载',e.message,action('重试','refresh')));
+  } finally {refreshing=false;if(refreshPending){refreshPending=false;refresh();}}
+}
+function routeChanged() {
+  if ($('#dialog').open && !modalBusy) closeModal();
+  const next=readRoute();
+  Object.assign(ocrState,{filter:'all',query:'',field:''});
+  if(next.id!==route.id){detail=null;comparison=null;ui.detailTab='results';ui.resultFilter='all';ui.resultSearch='';ui.selectedLog='';}
+  if (next.reportKey!==route.reportKey) resetReport();
+  route=next;lastView='';
+  if(route.id) paint('<div class="loading">正在加载实验…</div>');else render();
+  window.scrollTo({top:0,behavior:'instant'});
+  $('#main').focus({preventScroll:true});refresh();
+}
+
+let railMarkup='';
+function renderRail(){
+  const query=$('#rail-query').value.trim().toLowerCase();
+  const groups=groupRuns(state.experiments).filter(g=>!query||g.title.toLowerCase().includes(query));
+  const now=new Date();
+  const today=new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime();
+  let last='',html='';
+  for(const g of query?groups:groups.slice(0,30)){
+    const day=new Date(g.first.created_at).getTime();
+    const label=day>=today?'今天':day>=today-86400000?'昨天':'更早之前';
+    if(label!==last)html+=`<small>${label}</small>`;
+    last=label;
+    const live=g.rows.find(e=>liveStatus(e.status));
+    const href=live?'#experiments/'+encodeURIComponent(live.id):reportHref(g.first);
+    const current=route.batchId===g.id||g.rows.some(e=>e.id===route.id||route.ids?.length===1&&route.ids[0]===e.id);
+    html+=`<a href="${esc(href)}" title="${esc(g.title)} · ${date(g.first.created_at)}" ${current?'aria-current="page"':''}>${icon(live?'run':'report')}<span>${esc(g.title)}</span></a>`;
+  }
+  if(!html)html=query?'<small>没有匹配的实验</small>':'<small>暂无实验</small>';
+  if(railMarkup!==html){$('#rail-list').innerHTML=html;railMarkup=html;}
+}
+function setRail(open){
+  document.body.classList.toggle('rail-closed',!open);
+  $('#main').inert=smallScreen.matches && open;
+  $('#rail-open').setAttribute('aria-expanded',String(open));
+  $('.account-menu').open=false;
+  const button=$('#rail-toggle');
+  button.setAttribute('aria-expanded',String(open));
+  button.title=open?'收起侧栏':'展开侧栏';
+  button.setAttribute('aria-label',button.title);
+}

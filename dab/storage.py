@@ -1,0 +1,266 @@
+"""Local persistence. Credentials use Windows DPAPI, never browser storage."""
+
+import base64
+import ctypes
+import hashlib
+import json
+import os
+import sqlite3
+import threading
+import uuid
+from contextlib import contextmanager
+from datetime import datetime, timezone
+
+from dab.paths import runtime_dir
+
+DATA = runtime_dir()
+LOCK = threading.RLock()
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def uid():
+    return uuid.uuid4().hex[:16]
+
+
+def digest(value):
+    return hashlib.sha256(
+        json.dumps(value, ensure_ascii=False, sort_keys=True, default=str).encode()
+    ).hexdigest()
+
+
+@contextmanager
+def connect():
+    db = sqlite3.connect(DATA / 'state.sqlite', timeout=30)
+    db.row_factory = sqlite3.Row
+    try:
+        with db:
+            yield db
+    finally:
+        db.close()
+
+
+def init():
+    DATA.mkdir(parents=True, exist_ok=True)
+    with connect() as db:
+        db.execute('PRAGMA journal_mode=WAL')
+        db.execute(
+            'CREATE TABLE IF NOT EXISTS objects (kind TEXT, id TEXT, payload TEXT, PRIMARY KEY(kind,id))'
+        )
+        db.execute('''CREATE TABLE IF NOT EXISTS trials (
+            experiment TEXT, dataset TEXT, task TEXT, model TEXT, iteration INTEGER,
+            payload TEXT NOT NULL, PRIMARY KEY(experiment,dataset,task,model,iteration))''')
+
+
+def save_trials_batch(experiments):
+    """Commit all architecture snapshots or none of them."""
+    with LOCK, connect() as db:
+        db.executemany(
+            'INSERT INTO objects VALUES (?,?,?)',
+            [
+                ('experiments', exp['id'], json.dumps(exp, ensure_ascii=False, allow_nan=False))
+                for exp in experiments
+            ],
+        )
+
+
+def save_trial(ident, trial, stats):
+    """Append the trace once, atomically with the new progress counter."""
+    with LOCK, connect() as db:
+        db.execute(
+            'INSERT INTO trials VALUES (?,?,?,?,?,?)',
+            (
+                ident,
+                trial['dataset_id'],
+                trial['task_id'],
+                trial['model_id'],
+                trial['repeat'],
+                json.dumps(trial, ensure_ascii=False, allow_nan=False),
+            ),
+        )
+        db.execute(
+            """UPDATE objects SET payload=json_set(payload,'$.stats',json(?),'$.live_trace',json('[]'))
+                      WHERE kind='experiments' AND id=?""",
+            (json.dumps(stats, allow_nan=False), ident),
+        )
+
+
+def put(kind, obj):
+    with LOCK, connect() as db:
+        db.execute(
+            'INSERT OR REPLACE INTO objects VALUES (?,?,?)',
+            (kind, obj['id'], json.dumps(obj, ensure_ascii=False)),
+        )
+    return obj
+
+
+def get(kind, ident, *, detail=True):
+    with connect() as db:
+        if kind == 'experiments' and detail:
+            db.execute('BEGIN')
+        row = db.execute('SELECT payload FROM objects WHERE kind=? AND id=?', (kind, ident)).fetchone()
+        if not row:
+            raise ValueError('记录不存在')
+        obj = json.loads(row[0])
+        if kind == 'experiments' and detail:
+            obj.setdefault('results', []).extend(
+                json.loads(r[0])
+                for r in db.execute('SELECT payload FROM trials WHERE experiment=? ORDER BY rowid', (ident,))
+            )
+        return obj
+
+
+def history():
+    with connect() as db:
+        return [
+            json.loads(r[0])
+            for r in db.execute("""
+            SELECT json_remove(payload,'$.manifest','$.results','$.live_trace')
+            FROM objects WHERE kind='experiments' AND json_type(payload,'$.models')='array'
+            ORDER BY json_extract(payload,'$.created_at') DESC,rowid DESC""")
+        ]
+
+
+def cancel_requested(ident):
+    with connect() as db:
+        row = db.execute(
+            "SELECT json_extract(payload,'$.cancel_requested') FROM objects WHERE kind='experiments' AND id=?",
+            (ident,),
+        ).fetchone()
+        return not row or bool(row[0])
+
+
+def all_of(kind):
+    with connect() as db:
+        return [
+            json.loads(r[0])
+            for r in db.execute('SELECT payload FROM objects WHERE kind=? ORDER BY rowid DESC', (kind,))
+        ]
+
+
+def patch(kind, ident, changes):
+    with LOCK:
+        obj = get(kind, ident, detail=False)
+        obj.update(changes)
+        return put(kind, obj)
+
+
+class Blob(ctypes.Structure):
+    _fields_ = [('size', ctypes.c_ulong), ('data', ctypes.POINTER(ctypes.c_ubyte))]
+
+
+def protect(text, decrypt=False):
+    if os.name != 'nt':
+        raise ValueError('此版本的持久密钥保管需要 Windows DPAPI；其他系统请使用 DAB_API_KEY 环境变量')
+    raw = base64.b64decode(text) if decrypt else text.encode()
+    buf = ctypes.create_string_buffer(raw)
+    source = Blob(len(raw), ctypes.cast(buf, ctypes.POINTER(ctypes.c_ubyte)))
+    target = Blob()
+    fn = ctypes.windll.crypt32.CryptUnprotectData if decrypt else ctypes.windll.crypt32.CryptProtectData
+    if not fn(ctypes.byref(source), None, None, None, None, 1, ctypes.byref(target)):
+        raise ValueError('Windows 密钥加密/解密失败')
+    try:
+        result = ctypes.string_at(target.data, target.size)
+        return result.decode() if decrypt else base64.b64encode(result).decode()
+    finally:
+        ctypes.windll.kernel32.LocalFree(target.data)
+
+
+def model_key(model):
+    if model.get('secret'):
+        return protect(model['secret'], True)
+    return os.environ.get('DAB_API_KEY', '') if model.get('provider', 'custom') == 'custom' else ''
+
+
+def public_model(model):
+    return {
+        'version': '',
+        **{k: v for k, v in model.items() if k != 'secret'},
+        'has_key': bool(
+            model.get('secret')
+            or (model.get('provider', 'custom') == 'custom' and os.environ.get('DAB_API_KEY'))
+        ),
+    }
+
+
+def seed():
+    init()
+    from dab.datasets import invoice
+
+    if (invoice.root() / 'labels.json').is_file():
+        catalog = invoice.dataset()
+        with LOCK, connect() as db:
+            db.execute(
+                "DELETE FROM objects WHERE kind='datasets' AND id='invoice-zh-v1' AND json_extract(payload,'$.source')='invoice'"
+            )
+            db.execute(
+                "INSERT OR IGNORE INTO objects VALUES ('datasets',?,?)",
+                (invoice.DATASET, json.dumps({**catalog, 'created_at': now()}, ensure_ascii=False)),
+            )
+    if not all_of('models'):
+        put(
+            'models',
+            {
+                'id': 'default',
+                'name': 'Qwen4 默认连接',
+                'model': 'Qwen4-35B-A3B',
+                'base_url': 'http://27.154.56.66:8000/v1',
+                'secret': '',
+                'input_price': 0,
+                'output_price': 0,
+                'price_configured': False,
+            },
+        )
+    if any(d['id'] == 'demo-retail' for d in all_of('datasets')):
+        return
+    path = DATA / 'retail.sqlite'
+    with sqlite3.connect(path) as db:
+        db.executescript('''
+          CREATE TABLE IF NOT EXISTS customers(id TEXT PRIMARY KEY, region TEXT);
+          CREATE TABLE IF NOT EXISTS orders(id INTEGER PRIMARY KEY, customer_id TEXT, amount REAL, status TEXT, note TEXT);
+          DELETE FROM customers; DELETE FROM orders;
+          INSERT INTO customers VALUES ('c_01','华东'),('c_02','华北'),('c_03','华东'),('c_04','华南');
+          INSERT INTO orders VALUES (1,'ref_01',120,'paid','配送耗时 2 天'),(2,'ref_02',80,'paid','配送耗时 5 天'),(3,'ref_01',200,'refunded','配送耗时 3 天'),(4,'ref_03',150,'paid','配送耗时 1 天'),(5,'ref_04',90,'paid','配送耗时 4 天'),(6,'ref_03',30,'paid','配送耗时 2 天');
+        ''')
+    db.close()
+    tasks = [
+        {
+            'id': 'revenue',
+            'question': '所有 paid 订单的 amount 总和是多少？返回一个数字。',
+            'expected': 470,
+            'tags': ['SQL'],
+        },
+        {
+            'id': 'dirty-join',
+            'question': '华东客户的 paid 订单总金额是多少？customers.id 以 c_ 开头，orders.customer_id 以 ref_ 开头，它们的数字部分对应。返回一个数字。',
+            'expected': 300,
+            'tags': ['脏连接键', 'SQL'],
+        },
+        {
+            'id': 'text',
+            'question': 'paid 订单中 note 的配送耗时不超过 2 天的订单有多少个？返回一个整数。',
+            'expected': 3,
+            'tags': ['文本解析'],
+        },
+        {
+            'id': 'region',
+            'question': 'paid 订单总金额最高的客户地区是哪里？只返回地区名称。',
+            'expected': '华东',
+            'tags': ['脏连接键', '聚合'],
+        },
+    ]
+    put(
+        'datasets',
+        {
+            'id': 'demo-retail',
+            'name': 'Retail · 管线自测',
+            'source': 'demo',
+            'description': '仅用于功能验证，不属于正式 DAB。订单与客户 ID 前缀不同；note 包含配送天数。',
+            'revision': 'demo-v1',
+            'databases': {'retail': {'type': 'sqlite', 'path': str(path)}},
+            'tasks': tasks,
+            'created_at': now(),
+        },
+    )

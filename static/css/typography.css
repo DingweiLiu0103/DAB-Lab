@@ -1,0 +1,90 @@
+/* Typography and rules shared by the workspace and the report. */
+.app-header{border:0}
+.header-inner{border-bottom:1px solid var(--line);height:62px;gap:36px}
+.brand{gap:8px}
+.brand-name,.brand-preview strong{font:650 21px/1.3 var(--ui);letter-spacing:-.3px}
+.brand-symbol{width:31px;height:31px}
+.header-inner nav{gap:32px}
+.header-inner nav a{font-size:17px;color:var(--secondary);padding:0 2px}
+.header-inner nav svg{display:none}
+.header-inner nav a.active,.header-inner nav a:hover{color:var(--accent)}
+.header-inner nav a.active::after{height:2px;border-radius:0}
+.header-inner .icon-button{font-size:15px;color:var(--secondary)}
+main{padding-block:26px 48px}
+.heading,.selection-report .heading{margin-bottom:16px}
+.heading h1{font:600 23px/1.4 var(--ui);letter-spacing:0}
+.heading-actions .btn svg{width:16px;height:16px;stroke-width:1.65}
+main .panel,main .selection-report .panel,.metrics,.focus-card{
+  border:0;border-radius:0;box-shadow:none;background:white
+}
+main .panel-head{padding:12px 0;border-bottom:1px solid var(--control-line)}
+main .panel-head h2,main .panel-head h3{font:600 17px/1.45 var(--ui)}
+main .connections,main .table-wrap,main .panel .table-wrap:last-child,main .selection-report .panel .table-wrap:last-child{
+  border-radius:8px 8px 0 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)
+}
+main .connections table thead th,main .table-wrap table thead th{
+  font-size:15px;letter-spacing:0;font-weight:500;color:var(--ink);background:white;
+  border-bottom:1px solid var(--line);padding-block:10px
+}
+main .table-wrap tbody td,main .table-wrap tbody th{font-size:15px;border-bottom-color:var(--line)}
+main .table-wrap .row-title{font-size:16px;font-weight:500}
+main .table-wrap .subline,main .table-wrap .text-btn{font-size:14px}
+main .table-wrap .badge,main .table-wrap .source-tag{background:none;border-radius:0;padding:0;font-size:14px}
+main .table-wrap .source-tag{border-right:1px solid var(--line);line-height:1.1;padding-right:8px;font-size:13px}
+main .badge::before,.home-table .arch-dot{border-radius:0}
+main .records .filters,.ds-panel .ds-tools{padding:10px 0 14px;border:0}
+main .records .filters{border-top:1px solid var(--line)}
+main .records .filter-button{font-size:15px;padding:4px 10px;background:none;border-radius:0}
+main .records .filter-button:first-child{padding-left:0}
+main .records .filter-button.active{color:var(--accent);text-decoration:underline;text-underline-offset:7px}
+main .filters :is(select,input){font-size:14px}
+.ds-panel .ds-heading{padding-inline:0}
+.ds-panel .ds-tabs .tab,.selection-report .tabs .tab,main .tabs .tab{font-size:16px}
+.ds-panel .ds-tabs .tab span{border-radius:0;background:none;font-size:14px;padding:0 0 0 3px}
+.ds-table .ds-skill strong{font-weight:500;color:var(--ink)}
+main .model-name strong{font-size:16px;font-weight:500}
+main .connections :is(.text-btn,.subline,.connection-status){font-size:14px}
+main .model-name>span{border-radius:2px}
+.ds-panel .ds-table .ds-cta,.connection-actions .btn{font-size:14px;color:var(--accent);border:none;background:none;padding-inline:3px}
+.ds-panel .ds-table .ds-cta:hover,.connection-actions .btn:hover{text-decoration:underline}
+.ds-table .ds-skill,.ds-table .ds-name,.ds-table .ds-state,.connection-status{font-size:14px}
+.metrics{border-block:1px solid var(--line)}
+.metrics .metric-value{font-weight:400}
+.selection-report .report-path{font-size:14px;margin-bottom:9px}
+.selection-report .heading{margin-bottom:8px}
+.selection-report .report-caption{font-size:15px;margin-bottom:8px}
+.selection-report .report-caption details{font-size:14px}
+.selection-report .tabs{margin-bottom:10px;border-bottom-color:var(--control-line)}
+.selection-report .tabs .tab{padding-block:8px}
+.selection-report .panel-head{padding:4px 0 10px;border:0}
+.selection-report .arch-panel .panel-head>div{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.selection-report .arch-panel .panel-head .subline,.selection-report .panel-head small{font-size:15px}
+.selection-report .arch-rate progress{display:none}
+.selection-report .arch-rate b{color:var(--ink);font-weight:500}
+.selection-report .arch-metrics tbody th{font-weight:500}
+.selection-report .report-fold,.selection-report .report-method{border-radius:0;background:white}
+button,input,select,textarea{font-family:inherit}
+body :is(input:not([type=checkbox]),select,textarea,.btn,.check,.checks,.arch-choices .check,.advanced,.dataset-choices,.bank-controls,.note,.logo-drop,.brand-preview,.log-event){border-radius:8px;box-shadow:none}
+dialog#dialog{border:1px solid var(--line);border-radius:12px;box-shadow:0 18px 64px #0f111526}
+dialog#dialog::backdrop{background:#0f111559;backdrop-filter:none}
+.dialog-top h2{font:600 18px/1.35 var(--ui)}
+#modal-form .field,#modal-form .check,#modal-form .form-section{font-size:15px}
+#modal-form .helper,#modal-form .check-meta,#modal-form small{font-size:13px}
+@media(max-width:920px){
+  .header-inner{gap:22px}
+  .header-inner nav{gap:18px}
+}
+@media(max-width:740px){
+  .header-inner{height:auto;gap:0}
+  .brand-name{font-size:22px}
+  .header-inner nav a{font-size:16px}
+  .heading h1{font-size:22px}
+  main{padding-top:19px}
+  .heading,.selection-report .heading{gap:5px 14px}
+  main .records .filters{padding-block:9px}
+  main .records .filter-button{font-size:14px;padding-inline:7px}
+  .ds-panel .ds-tabs .tab,.selection-report .tabs .tab,main .tabs .tab{font-size:14px}
+  .ds-panel .ds-tabs .tab span{font-size:12px}
+  .selection-report .report-caption{font-size:14px}
+  .selection-report .arch-panel .panel-head>div{gap:3px 8px}
+}

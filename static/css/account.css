@@ -1,0 +1,81 @@
+/* Local account and sign-in */
+main .connection-url .transport-warn, #modal-form .transport-warn{color:var(--secondary);font-family:var(--ui);font-size:12px}
+:root{--ui:"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;--accent:#4176e6;--primary:#0f1115;--focus:#4176e6;--soft:#edf3fe}
+.login-page{display:grid;place-items:center;min-height:100dvh;padding:32px 22px;background:var(--bg);color:var(--ink);font:15px/1.6 var(--ui)}
+.login-page .entry{width:min(926px,100%);display:grid;grid-template-columns:45% 55%;border:1px solid var(--line);background:white;padding:0;box-shadow:0 16px 48px #0f111514;border-radius:14px;overflow:hidden}
+.entry-brand{background:#f9fafb;position:relative;overflow:hidden;padding:52px 40px;min-height:500px;isolation:isolate;border-right:1px solid var(--line)}
+.entry-mark{display:flex;align-items:center;gap:18px;min-width:0}
+.entry-mark img{object-fit:contain;flex-shrink:0}
+.entry-mark b{font:600 31px/1.3 var(--ui);overflow-wrap:anywhere}
+.entry-label{font:24px/1.5 var(--ui);letter-spacing:.08em;margin-top:42px}
+.entry-label small{display:block;letter-spacing:.015em;color:var(--secondary);font-size:18px}
+.entry-plot{width:100%;height:auto;position:absolute;bottom:0;left:0;z-index:-1}
+.entry-body{display:flex;justify-content:center;flex-direction:column;min-width:0;padding:48px clamp(28px,5vw,68px)}
+.entry-body h1{font-size:25px;font-weight:600;letter-spacing:.04em;margin:0 0 5px}
+.entry-body label{display:block;font-size:14px;margin:17px 0 7px}
+.entry-body input,.entry-body #login-submit{width:100%;height:44px;border-radius:8px;font:15px var(--ui);padding:8px 12px}
+.entry-body input:focus{border-color:var(--focus);outline:2px solid #4176e633}
+.entry-body #login-submit{margin-top:26px;font-weight:600;letter-spacing:.04em}
+.entry-body small,.entry-body details,.entry-body #login-error{display:block;font-size:13px;color:var(--muted);margin:7px 0 0;overflow-wrap:anywhere}
+.entry-body #login-error{color:var(--red)}
+.entry-body #login-error:empty{display:none}
+.entry-body details{margin-top:16px}
+.entry-body summary{list-style:none;width:fit-content;color:var(--accent);margin-bottom:5px}
+.entry-body .code-box{display:flex}
+.code-box #code{border-radius:8px 0 0 8px;min-width:0}
+.code-box button{font-size:13px;white-space:nowrap;background:var(--wash);color:var(--accent);border:1px solid var(--control-line);border-left:none;padding-inline:12px;border-radius:0 8px 8px 0}
+.header-inner .account-menu{margin-left:7px;padding-left:10px;border-left:1px solid var(--line);font-family:var(--ui)}
+.account-menu summary{max-width:156px;white-space:nowrap;margin-right:-6px}
+.account-menu summary span{font-size:13px;overflow:hidden;text-overflow:ellipsis}
+.account-menu .dropdown-menu{width:138px;border-radius:6px;z-index:20}
+.account-menu .dropdown-menu button{display:block;border:none;width:100%;text-align:left;background:white;font-size:14px;padding:9px 13px;color:var(--ink)}
+.account-menu .dropdown-menu button:hover{background:var(--wash)}
+.account-menu [data-action=logout]{border-top:1px solid var(--line)}
+.password-form{display:grid;gap:15px}
+.password-form .helper{margin:0}
+.password-form .form-actions{margin-top:0}
+.password-form .inline-error:empty{display:none}
+.header-inner .brand-symbol{width:36px;height:34px}
+.header-inner{height:66px}
+.header-inner nav a,.header-inner .settings-trigger,main .heading-actions .btn,main .heading-actions .btn:hover:not(:disabled),
+main .filters,main .records .filter-button,main .tabs .tab,main .table-wrap .text-btn,main .table-wrap .badge,
+main .table-wrap .subline,main .table-wrap thead th,.ds-panel .ds-tools,.ds-table .ds-skill div,
+main .connection-actions,dialog#dialog{font-family:var(--ui)}
+.header-inner nav a,main .heading-actions .btn,main .heading-actions .btn:hover:not(:disabled),main .tabs .tab,
+main .ds-panel .ds-tabs .tab,main .selection-report .tabs .tab{font-size:15px}
+.header-inner .settings-trigger,main .records .filter-button,main .table-wrap table thead th{font-size:14px}
+.header-inner nav a.active{font-weight:600}
+main .table-wrap .subline,main .table-wrap .text-btn,main .table-wrap .badge,.ds-table .ds-skill div{font-size:13px}
+body .btn.primary:hover:not(:disabled){background:var(--primary-hover);border-color:var(--primary-hover)}
+main .table-wrap table thead th,main .connections table thead th{background:var(--wash);border-bottom-color:var(--line);font-family:var(--ui);font-size:14px}
+main .table-wrap,main .connections{border-color:var(--line)}
+main .selection-report .table-wrap table thead th{background:white;font-family:var(--ui);font-size:15px}
+main .table-wrap tbody td{line-height:1.52}
+main .records .table-wrap .row-title,.ds-name .row-title,.ds-name b{font-size:16px}
+main .filters .filter-button.active{color:var(--accent)}
+@media(max-width:940px){
+  .account-menu summary span{display:none}
+  .header-inner .account-menu{margin-left:0;padding-left:6px}
+}
+@media(max-width:740px){
+  .header-inner{height:auto}
+  .header-inner .brand-symbol{width:30px;height:30px}
+  .header-inner .top-tools{gap:3px}
+  .header-inner .settings-trigger{margin-right:0}
+  .header-inner .settings-trigger span{display:none}
+  .header-inner .account-menu{border:none;padding:0}
+  .header-inner nav a,main .heading-actions .btn,main .heading-actions .btn:hover:not(:disabled),
+  main .tabs .tab,main .ds-panel .ds-tabs .tab,main .selection-report .tabs .tab{font-size:14px}
+  main .records .filter-button{font-size:13px}
+  .login-page{padding:18px}
+  .login-page .entry{display:block;max-width:470px}
+  .entry-brand{padding:22px 26px;min-height:0;border:none;border-bottom:1px solid var(--line)}
+  .entry-mark img{width:44px;height:41px}
+  .entry-mark b{font-size:25px}
+  .entry-label{font-size:17px;margin-top:8px;letter-spacing:.03em}
+  .entry-label small{display:none}
+  .entry-plot{width:56%;left:auto;right:-30px;bottom:-38px;opacity:.55}
+  .entry-body{padding:26px}
+  .entry-body h1{font-size:21px}
+}
+.bench-line .arch-label{overflow-wrap:anywhere;white-space:normal;line-height:1.4}

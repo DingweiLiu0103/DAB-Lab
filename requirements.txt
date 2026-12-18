@@ -1,0 +1,7 @@
+PyYAML==6.0.2
+duckdb==1.4.3
+psycopg[binary]==3.2.13
+pymongo==4.15.5
+pydantic-monty==1.7.0
+openai==1.64.0
+httpx==0.28.1

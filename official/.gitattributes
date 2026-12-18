@@ -1,0 +1,3 @@
+# Source bytes and the catalog lock are pinned by hash.
+lock.json -text
+source/** -text

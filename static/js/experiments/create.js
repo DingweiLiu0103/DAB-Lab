@@ -1,0 +1,230 @@
+function trialEstimate(architectures,modelCount,questionCount,repeats,maxSteps,maxTokens) {
+  const base=modelCount*questionCount*repeats;
+  const attempts=base*architectures.length;
+  if(!maxSteps && architectures.some(k=>k==='react'||k==='plan')){
+    return {attempts,calls:null,outputTokens:null};
+  }
+  const calls=base*architectures.reduce((n,key)=>n+(['single','vision'].includes(key)?1:maxSteps+Number(key==='plan')),0);
+  return {attempts,calls,outputTokens:calls*maxTokens};
+}
+
+function batchReplayNote(clone,python) {
+  const notices=['可勾选新模型与原基线同跑。提交时使用当前保存的连接和数据集。'];
+  const changedModels=clone.models.some(previous=>{
+    const current=state.models.find(m=>m.id===previous.id);
+    return !current?.has_key || current.model!==previous.model || current.base_url!==previous.base_url || (current.version||'')!==(previous.version||'');
+  });
+  if (changedModels) notices.push('部分连接已变更或不可用，请核对模型和基线。');
+  if (clone.manifest.datasets.some(d=>{
+    const current=state.datasets.find(x=>x.id===d.id);
+    return !current || current.revision!==d.revision || d.tasks.some(t=>!current.task_ids?.includes(t.id));
+  })) notices.push('原题目或版本有变化，请核对数据范围。');
+  if (python && !state.capabilities?.python) notices.push('原批次启用了 Python，但当前沙箱不可用。');
+  return `<div class="note ${notices.length>1?'warn':''}">${notices.join(' ')}</div>`;
+}
+
+async function submitExperiment(form,payload,questionCount){
+  const estimate=form.querySelector('#run-estimate');
+  const previous=estimate.innerHTML;
+  const started=Date.now();
+  const official=payload.dataset_ids.some(id=>id.startsWith('dab-'));
+  const preventExit=event=>{event.preventDefault();event.returnValue='';};
+  const showWait=()=>{
+    const elapsed=Math.floor((Date.now()-started)/1000);
+    const duration=Math.floor(elapsed/60)+' 分 '+String(elapsed%60).padStart(2,'0')+' 秒';
+    estimate.textContent=(official?'等待官方数据校验和入队':'等待实验入队')+' · '+questionCount+' 题 · '+duration;
+  };
+  const info=document.createElement('div');
+  info.className='submit-note';
+  info.textContent=(official?'官方数据文件校验可能需要几分钟。':'')+'请勿刷新或重复提交。关闭页面不会撤销请求。';
+  const actions=form.querySelector('.form-actions');
+  actions.prepend(info);
+  const cancel=actions.querySelector('[data-action=close]');
+  cancel.hidden=true;
+  const fields=[...form.children].filter(el=>el!==actions);
+  fields.forEach(el=>el.inert=true);
+  window.addEventListener('beforeunload',preventExit);
+  showWait();
+  const timer=setInterval(showWait,1000);
+  try{
+    return await api('/api/batches',payload);
+  }catch(error){
+    if(error instanceof TypeError || error instanceof SyntaxError)
+      throw Error('连接中断，暂时无法确认提交结果。后台可能仍在校验，请先查看实验记录，避免重复提交。');
+    throw error;
+  }finally{
+    clearInterval(timer);
+    window.removeEventListener('beforeunload',preventExit);
+    fields.forEach(el=>el.inert=false);
+    estimate.innerHTML=previous;
+    info.remove();
+    cancel.hidden=false;
+  }
+}
+
+function experimentModes(){
+  return `<div class="tabs" id="experiment-modes" aria-label="实验类型">
+    <button type="button" class="tab active" data-action="experiment-mode" data-id="dataset" aria-pressed="true">数据集评测</button>
+    <button type="button" class="tab" data-action="experiment-mode" data-id="performance" aria-pressed="false">并发性能测试</button>
+  </div><div id="performance-panel" hidden></div>`;
+}
+function switchExperimentMode(mode){
+  if(modalBusy)return;
+  const panel=$('#performance-panel'), performance=mode==='performance';
+  for(const button of $$('#experiment-modes button')){
+    button.classList.toggle('active',button.dataset.id===mode);
+    button.setAttribute('aria-pressed',String(button.dataset.id===mode));
+  }
+  panel.nextElementSibling.hidden=performance;
+  panel.hidden=!performance;
+  if(performance&&!panel.childElementCount){
+    const preferred=$('#modal-form [name=model_ids]:checked')?.value;
+    benchmarkForm(preferred||state.models.find(m=>m.has_key)?.id,panel);
+  }
+}
+function newExperiment(clone,batch=[],datasetId=null,benchmark=null) {
+  if(clone?.grading_kind==='benchmark')return benchmarkForm(clone.models[0].id,null,clone);
+  const models=[...state.models].sort((a,b)=>(b.id==='default')-(a.id==='default'));
+  const bank=experimentBank(clone,datasetId);
+  if(!clone && !datasetId && route.page==='datasets' && bank.groups.some(g=>g.source===datasetView.source))bank.source=datasetView.source;
+  const firstReady=benchmark?.id||models.find(m=>m.has_key)?.id;
+  if (!bank.groups.length) {
+    const message='请先安装官方数据集或导入本地题目。';
+    modal('新建实验',experimentModes()+'<div>'+empty('准备实验',message,action('管理数据集','setup','datasets','btn primary'))+'</div>');
+    return;
+  }
+  const cfg=clone?.config||{}, available=state.capabilities?.python;
+  const modes=new Set(batch.map(e=>e.config.thinking_mode||'default'));
+  const thinking=modes.size>1?'compare':cfg.thinking_mode||'default';
+  const chosenArchitectures=cfg.architecture==='vision'?['react']:batch.length?batch.map(e=>e.config.architecture):[cfg.architecture||'react'];
+  const python=batch.length?batch.some(e=>e.config.python_tool):cfg.python_tool;
+  modal(batch.length?'按此批次复跑':clone?'复跑实验':'新建实验',`${clone?'':experimentModes()}<form id="modal-form" class="run-form">
+    ${batch.length?batchReplayNote(clone,python):''}
+    <div class="run-fields">
+      <label class="field">名称<input name="name" required maxlength="120" value="${esc(clone?(clone.batch_name||clone.name)+' · 复跑':'实验 '+date(new Date().toISOString()))}"></label>
+      <div class="repeat-field"><div class="repeat-title"><label for="run-repeats">重复次数</label>${action('设为 5 次','repeat-five','','text-btn')}</div><input id="run-repeats" aria-label="每题重复次数" name="repeats" type="number" min="1" max="20" value="${cfg.repeats||1}" required></div>
+      <label class="field" title="各模型共用并发名额，评测同时统计正确率和请求性能"><span>并发数</span><input type="number" name="concurrency" min="1" max="${state.capabilities?.max_concurrency||128}" step="1" value="${cfg.concurrency||benchmark?.concurrency||1}" required></label>
+    </div>
+    <div class="form-section">模型 ${firstReady?'':action('配置模型','setup','models','text-btn')}</div><div class="checks model-choices">${models.map(m=>`<label class="check"><input type="checkbox" name="model_ids" value="${esc(m.id)}" ${m.has_key?'':'disabled'} ${(clone?clone.models.some(x=>x.id===m.id):m.id===firstReady)&&m.has_key?'checked':''}><span class="check-label">${esc(modelLabel(m))}</span><span class="check-meta">${m.has_key?esc(m.provider&&m.provider!=='custom'?providerName(m):m.model):'需先配置密钥'}</span></label>`).join('')}</div>
+    <label class="field baseline-field" id="baseline-field" hidden>基线模型<select name="baseline" id="baseline"></select></label>
+    ${state.capabilities?.thinking?`<div class="thinking-controls">
+      <label for="thinking-mode">思考模式</label>
+      <select id="thinking-mode" name="thinking_mode">${Object.entries(state.capabilities.thinking_levels?{...thinkingNames,level:'指定思考等级'}:thinkingNames).map(([key,title])=>`<option value="${key}"${key===thinking?' selected':''}>${title}</option>`).join('')}</select>
+      <label id="thinking-format" hidden>参数格式<select name="thinking_api">
+        <option value="auto">按供应商自动适配</option>
+        <option value="template" ${cfg.thinking_api==='template'?'selected':''}>vLLM · chat_template_kwargs</option>
+        <option value="direct" ${cfg.thinking_api==='direct'?'selected':''}>顶层 · enable_thinking</option>
+      </select></label>
+      <small id="thinking-hint"></small>
+      ${state.capabilities.thinking_levels?levelFields(models,cfg):''}
+    </div>`:''}
+    <div id="db-architectures"><div class="form-section">架构 ${action('全选 SQL 与智能体','all-architectures','','text-btn')}</div>
+    <div class="checks arch-choices${bank.groups.some(g=>g.source==='invoice')?' with-direct':''}">${Object.entries(arch).filter(([key])=>key!=='vision').map(([key,label])=>`<label class="check" data-arch="${key}" title="${esc(archHelp[key])}"><input type="checkbox" name="architectures" value="${key}" ${chosenArchitectures.includes(key)?'checked':''}>${arch[key]}</label>`).join('')}
+    ${bank.groups.some(g=>g.source==='invoice')?`<label class="check" data-arch="vision" title="${esc(archHelp.vision)}"><input type="checkbox" id="direct-llm" value="vision">Direct LLM</label>`:''}</div>
+    <div class="helper" id="vision-help" hidden>整份票据 → 视觉模型 → 四字段 JSON · 不调用工具</div>
+    </div>${ocrPromptEditor(state.capabilities?.ocr_prompt,clone,state.capabilities?.ocr_prompt_limit)}${datasetChoices(bank)}
+    <div id="run-warning" class="helper" role="status"></div>
+    <details class="advanced"><summary>运行参数</summary><div class="form-grid">
+    <label class="field">单题超时（秒）<input name="trial_timeout" type="number" min="10" max="1800" value="${cfg.trial_timeout||600}" required></label>
+    <label class="field" id="steps-field">循环轮数上限（可选）<input name="max_steps" type="number" min="1" step="1" placeholder="留空不限轮数" value="${cfg.max_steps??''}"></label>
+    <label class="field">Temperature<input name="temperature" type="number" min="0" max="2" step="0.1" value="${cfg.temperature??0}" required></label>
+    <label class="field">最大响应 token<input name="max_tokens" type="number" min="128" max="16384" value="${cfg.max_tokens||4096}" required></label></div>
+    <div id="python-options"><label class="check simple"><input type="checkbox" name="python_tool" ${available&&python?'checked':''}>启用 Python 沙箱<span class="check-meta">${available?'仅限 ReAct 与 Plan-and-Execute':'当前不可用'}</span></label>
+    ${state.capabilities?.python_runtime?`<div class="helper">${esc(state.capabilities.python_runtime)}</div>`:''}
+    </div><p class="helper" id="token-budget"></p></details>
+    ${formActions('开始运行','<div class="run-estimate" id="run-estimate" aria-live="polite"></div>')}</form>`);
+  const form=$('#modal-form');
+  const syncOcrPrompt=bindOcrPrompt(state.capabilities?.ocr_prompt);
+  const picker=bindQuestionBank(bank,updateEstimate);
+  const direct=$('#direct-llm'), dbChoices=$$('#modal-form [name=architectures]');
+  let priorBank=bank.groups.find(g=>g.source!=='invoice')?.source;
+  let priorChoices=null;
+  if(direct) direct.onchange=()=>picker.switchSource(direct.checked||!priorBank?'invoice':priorBank);
+  const syncLevels=bindLevels(form);
+  function updateEstimate(event) {
+    const selected=$$('#modal-form [name=model_ids]:checked').map(x=>x.value);
+    const vision=$('#data-source').value==='invoice';
+    if(event?.target?.name==='architectures' && $('#data-source').value==='invoice' && priorBank){
+      priorChoices=null;
+      picker.switchSource(priorBank);
+      return;
+    }
+    if(vision && !priorChoices){
+      priorChoices=dbChoices.filter(input=>input.checked).map(input=>input.value);
+      dbChoices.forEach(input=>input.checked=false);
+    } else if(!vision){
+      priorBank=$('#data-source').value;
+      if(priorChoices)dbChoices.forEach(input=>input.checked=priorChoices.includes(input.value));
+      priorChoices=null;
+    }
+    if(direct) direct.checked=vision;
+    syncOcrPrompt(vision);
+    $('#vision-help').hidden=!vision;
+    if(vision){
+      const plain=models.some(m=>selected.includes(m.id) && /^http:\/\//i.test(m.base_url));
+      $('#vision-help').textContent='整份票据 → 视觉模型 → 四字段 JSON · 不调用工具'+(plain?'。所选接口含 HTTP，票据将明文传输。':'');
+    }
+    $('#python-options').hidden=vision;
+    form.querySelector('[data-action=all-architectures]').hidden=vision;
+    const architectures=vision?['vision']:$$('#modal-form [name=architectures]:checked').map(x=>x.value);
+    const {count,mongo,small}=picker.update(event,architectures);
+    const baseline=$('#baseline'),prior=baseline.value || clone?.models[0]?.id;
+    if (!event || event.target.name==='model_ids') {
+      baseline.innerHTML=selected.map(id=>`<option value="${esc(id)}" ${id===prior?'selected':''}>${esc(modelLabel(models.find(m=>m.id===id)))}</option>`).join('');
+      $('#baseline-field').hidden=selected.length<2;
+    }
+    const iterative=!vision && architectures.some(k=>k!=='single');
+    $('#steps-field').hidden=form.elements.max_steps.disabled=!iterative;
+    form.elements.python_tool.disabled=!iterative || !available;
+    const repeats=Number(form.elements.repeats.value);
+    const mode=form.elements.thinking_mode?.value||'default';
+    const compare=mode==='compare';
+    if(form.elements.thinking_mode){
+      $('#thinking-format').hidden=mode==='default'||mode==='level';
+      syncLevels();
+      $('#thinking-hint').textContent=mode==='level'?'每个模型可单独填写接口参数。':compare?'同一组题分别关闭、开启思考，试验次数翻倍。':mode==='default'?'不发送思考参数':'请确认模型接口支持所选参数。';
+    }
+    const budget=trialEstimate(architectures,selected.length*(compare?2:1),count,repeats,Number(form.elements.max_steps.value),Number(form.elements.max_tokens.value));
+    const incompatible=mongo && architectures.includes('single');
+    const tooMany=selected.length*count*repeats>10000;
+    $('#run-warning').textContent=!selected.length?'请至少选择一个模型。':!architectures.length?'请至少选择一种架构。':!count?'':incompatible?'Single-Pass SQL 不支持 MongoDB，请调整架构或题目。':tooMany?'每种架构最多 10,000 次试验，请减少模型、题目或重复次数。':!vision && selected.length>1 && (repeats<5||count<10||small)?'本轮可对比样本表现。选型建议至少 10 题，每库 2 题，每题 5 次。':'';
+    $('#run-warning').classList.toggle('blocking',incompatible||tooMany);
+    const timeout=Number(form.elements.trial_timeout?.value);
+    const parallel=Math.min(count*selected.length*repeats,Number(form.elements.concurrency?.value||1));
+    const limit=budget.calls==null?(timeout>0?`每题限时 ${fmt(timeout)} 秒`:'请填写单题超时'):`最多 ${fmt(budget.calls)} 次模型调用`;
+    $('#run-estimate').innerHTML=!count?'请先选择数据集或题目':`<strong>${fmt(budget.attempts)} 次试验</strong> · 同步统计并发性能 · ${limit}${parallel>1?' · 最多 '+parallel+' 路并发':''}<br> ${architectures.length} 架构 × ${compare?'2 种模式 × ':''}${selected.length} 模型 × ${count} 题 × ${repeats} 次`;
+    $('#token-budget').textContent=budget.calls==null?'不限轮数，模型提交答案或达到单题时限时停止。调用次数和总 Token 用量不设固定上限。':`${iterative?'轮数或时间先达到上限时停止。':''}按每次响应上限计算，最多输出 ${fmt(budget.outputTokens)} token。`;
+    form.querySelector('[type=submit]').disabled=incompatible || tooMany || budget.attempts<1;
+  }
+  form.querySelector('[data-action=all-architectures]').addEventListener('click',()=>{
+    $$('#modal-form [name=architectures]').forEach(input=>input.checked=true);
+    updateEstimate();
+  });
+  form.querySelector('[data-action=repeat-five]').addEventListener('click',()=>{
+    form.elements.repeats.value='5';
+    updateEstimate();
+  });
+  form.addEventListener('change',updateEstimate);
+  form.addEventListener('input',event=>{if(event.target.type==='number')updateEstimate(event);});
+  updateEstimate();
+  bindForm(async f=>{
+    const ids=f.getAll('model_ids'),base=f.get('baseline');
+    const selection=picker.selected();
+    if(!selection.length) throw Error('请先选择已就绪的题目。');
+    const vision=$('#data-source').value==='invoice';
+    if(!vision && f.getAll('architectures').includes('single') && selection.some(d=>d.mongo)) throw Error('Single-Pass SQL 不支持 MongoDB。');
+    const task_ids=Object.fromEntries(selection.filter(d=>d.ids.length).map(d=>[d.id,d.ids]));
+    const payload={
+      name:f.get('name'), model_ids:base?[base,...ids.filter(id=>id!==base)]:ids, architectures:vision?['vision']:f.getAll('architectures'),
+      thinking_mode:f.get('thinking_mode')||'default',thinking_api:f.get('thinking_api')||'template',...syncLevels(),
+      dataset_ids:selection.map(d=>d.id),task_ids,python_tool:!vision && f.has('python_tool'),repeats:Number(f.get('repeats')),concurrency:Number(f.get('concurrency')||1),
+      max_steps:f.get('max_steps')?Number(f.get('max_steps')):null, max_tokens:Number(f.get('max_tokens')),
+      temperature:Number(f.get('temperature')), trial_timeout:Number(f.get('trial_timeout'))
+    };
+    const prompt=syncOcrPrompt(vision);
+    if(prompt)payload.ocr_prompt=prompt;
+    const batch=await submitExperiment(form,payload,selection.reduce((n,d)=>n+d.count,0));
+    toast(`${batch.experiments.length} 个实验已加入队列`);
+    location.hash=batch.experiments.length===1?'experiments/'+batch.experiments[0].id:'report/'+batch.id;
+  });
+}

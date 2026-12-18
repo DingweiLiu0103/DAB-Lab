@@ -1,0 +1,315 @@
+"""Read-only comparison of scored questions shared by the selected snapshots."""
+
+import json
+from collections import defaultdict
+
+from dab import storage as s
+
+from . import analysis_report as report
+
+MAX_SELECTIONS = 6
+
+
+def _selection(items):
+    if not isinstance(items, list) or len(items) > MAX_SELECTIONS:
+        raise ValueError(f'最多选择 {MAX_SELECTIONS} 条历史成绩')
+    selected = []
+    for item in items:
+        if not isinstance(item, dict):
+            raise ValueError('历史成绩格式错误')
+        key = (item.get('experiment_id'), item.get('model_id'))
+        if not all(isinstance(v, str) and v for v in key) or key in selected:
+            raise ValueError('历史成绩不能为空或重复')
+        selected.append(key)
+    return selected
+
+
+def _history(excluded, datasets, selected, first, identities):
+    """Read finished runs one at a time. Only retrieve traces for chosen runs."""
+    if not datasets:
+        return
+    with s.connect() as db:
+        for row in db.execute("""
+                SELECT id, payload FROM objects WHERE kind='experiments'
+                AND json_extract(payload,'$.status')='completed'
+                ORDER BY json_extract(payload,'$.created_at') DESC,rowid DESC"""):
+            eid = row[0]
+            if eid in excluded:
+                continue
+            exp = json.loads(row[1])
+            if not any(d['id'] in datasets for d in exp.get('manifest', {}).get('datasets', [])):
+                continue
+            if not exp.get('models') or len({m['id'] for m in exp['models']}) != len(exp['models']):
+                continue
+            count = exp.get('config', {}).get('repeats')
+            if type(count) is not int or not 1 <= count <= 20:
+                continue
+            if exp.get('grading_kind') != first.get('grading_kind') or exp.get(
+                'benchmark_commit'
+            ) != first.get('benchmark_commit'):
+                continue
+            # Do not scan trace blobs for runs that only repeat the anchor model.
+            exp['models'] = [m for m in exp['models'] if _identity(m) not in identities]
+            if not exp['models']:
+                continue
+            full = [mid for chosen, mid in selected if chosen == eid]
+            rows = db.execute(
+                '''
+                SELECT CASE WHEN model IN (SELECT value FROM json_each(?)) THEN payload
+                       ELSE json_remove(payload,'$.trace','$.answer','$.error') END
+                FROM trials WHERE experiment=?''',
+                (json.dumps(full), eid),
+            )
+            exp.setdefault('results', []).extend(json.loads(r[0]) for r in rows)
+            yield exp
+
+
+def _tasks(exp, dataset_id):
+    """Compare revision, data hashes, inputs, tasks and expected grading targets.
+    Fingerprint only the relevant image when scopes differ on the invoice set.
+    """
+    manifest = exp['manifest']
+    hashes = manifest.get('database_fingerprints', {})
+    tasks = {}
+    for ds in manifest['datasets']:
+        did = ds['id']
+        if dataset_id and did != dataset_id:
+            continue
+        meta = {k: v for k, v in ds.items() if k not in ('tasks', 'created_at', 'name')}
+        files = {k: v for k, v in hashes.items() if k.startswith(did + '/') or '/' not in k}
+        invoice = ds.get('source') == 'invoice'
+        fingerprint = report._digest([meta, None if invoice else files])
+        for task in ds['tasks']:
+            key = (did, task['id'])
+            image = (
+                [files.get(did + '/' + page) for page in task['image_ids']]
+                if 'image_ids' in task
+                else files.get(did + '/' + task['image_id'])
+                if invoice
+                else None
+            )
+            if key in tasks:
+                raise ValueError('题目快照重复')
+            tasks[key] = (task, report._digest([fingerprint, task, image]))
+    return tasks
+
+
+def _scored(exp, model, tasks, official):
+    """Each eligible question must have exactly one valid score per repeat."""
+    seen = defaultdict(set)
+    invalid = set()
+    for row in exp.get('results', []):
+        key = (row.get('dataset_id'), row.get('task_id'))
+        if row.get('model_id') != model['id'] or key not in tasks:
+            continue
+        if (
+            not report._matches_trial(row, model, exp['config'], tasks[key][0])
+            or row['repeat'] in seen[key]
+            or report._score(row, key[0] in official) is None
+        ):
+            invalid.add(key)
+        else:
+            seen[key].add(row['repeat'])
+    return {k for k, v in seen.items() if len(v) == exp['config']['repeats']} - invalid
+
+
+def _differences(left, right):
+    # A protocol hash covers the whole scope, so compare the configuration and
+    # non-scope manifest independently of the question-level match above.
+    labels = {
+        'architecture': '架构',
+        'thinking_mode': '思考模式',
+        'thinking_api': '思考参数',
+        'thinking_options': '思考参数',
+        'thinking_level': '思考等级',
+        'thinking_params': '等级参数',
+        'repeats': '重复次数',
+        'temperature': '温度',
+        'max_tokens': '输出上限',
+        'max_steps': '步数上限',
+        'trial_timeout': '超时',
+        'concurrency': '并发数',
+        'tools': '工具',
+        'python_tool': 'Python 工具',
+        'source_fingerprints': '评测代码',
+        'system_prompt': '系统提示词',
+        'user_prompt': '识别要求',
+        'official_validator': '验证器',
+    }
+    differences = []
+    for name in ('config', 'manifest'):
+        a, b = left[name], right[name]
+        if name == 'manifest' and left.get('grading_kind') == right.get('grading_kind') == 'invoice':
+            # v2 originally used the task text directly.
+            a, b = ({'user_prompt': x['datasets'][0]['tasks'][0]['question'], **x} for x in (a, b))
+        for k in sorted((a.keys() | b.keys()) - {'datasets', 'database_fingerprints', 'benchmark_scope'}):
+            default = 'default' if k == 'thinking_mode' else 1 if k == 'concurrency' else None
+            if a.get(k, default) != b.get(k, default):
+                differences.append(labels.get(k, '评测协议'))
+    for exp in (left, right):
+        if not exp.get('protocol_hash') or not exp['manifest'].get('protocol'):
+            differences.append('协议记录不完整')
+        elif len(exp['protocol_hash']) == 64 and exp['protocol_hash'] != s.digest(exp['manifest']):
+            differences.append('快照校验不一致')
+    if left['manifest'] == right['manifest'] and left.get('protocol_hash') != right.get('protocol_hash'):
+        differences.append('协议摘要')
+    return list(dict.fromkeys(differences))
+
+
+def _identity(model):
+    return model.get('model') or model['id'], model.get('version') or ''
+
+
+def _label(exp, model, differences):
+    config = exp['config']
+    return {
+        'experiment_id': exp['id'],
+        'experiment_name': exp.get('batch_name') or exp.get('name') or exp['id'],
+        'model_id': model['id'],
+        'model_name': model.get('name') or model.get('model') or model['id'],
+        'model': model.get('model', ''),
+        'version': model.get('version') or '',
+        'created_at': exp.get('created_at', ''),
+        'experiment_status': exp['status'],
+        'architecture': config['architecture'],
+        'thinking_level': config.get('thinking_level'),
+        'thinking_mode': config.get('thinking_mode', 'default'),
+        'repeats': config['repeats'],
+        'matched': not differences,
+        'differences': differences,
+    }
+
+
+def _group(members, common, warnings):
+    """Recompute per-model metrics. Never pool trials or run selection tests."""
+    first = members[0][0]
+    datasets, scope, tasks, tags = [], [], {}, defaultdict(list)
+    for ds in first['manifest']['datasets']:
+        subset = [t for t in ds['tasks'] if (ds['id'], t['id']) in common]
+        if not subset:
+            continue
+        datasets.append({**ds, 'tasks': subset})
+        scope.append(
+            {
+                'id': ds['id'],
+                'name': ds.get('name') or ds['id'],
+                'source': ds.get('source'),
+                'revision': ds.get('revision'),
+                'task_ids': [t['id'] for t in subset],
+            }
+        )
+        for task in subset:
+            key = ds['id'], task['id']
+            tasks[key] = task
+            for tag in {t.strip() for t in task.get('tags') or [] if isinstance(t, str) and t.strip()}:
+                tags[tag].append(key)
+    models = []
+    for exp, model, history, diff in members:
+        rows = [
+            row
+            for row in exp['results']
+            if row.get('model_id') == model['id'] and (row.get('dataset_id'), row.get('task_id')) in tasks
+        ]
+        metrics, _ = report._measure(model, exp, rows, tasks, exp['config']['repeats'], datasets, tags)
+        models.append(
+            {
+                **metrics,
+                **_label(exp, model, diff),
+                'history': history,
+                'protocol_hash': exp.get('protocol_hash'),
+            }
+        )
+    if any(m['thinking_conflict'] for m in models):
+        warnings.append('存在与请求模式不符的推理信号，思考模式以请求为准。')
+    ids = list(dict.fromkeys(m['experiment_id'] for m in models))
+
+    def shared(field, fallback=None):
+        return models[0][field] if all(m[field] == models[0][field] for m in models) else fallback
+
+    return {
+        'group_id': report._digest([[(m['experiment_id'], m['model_id']) for m in models], scope])[:16],
+        'architecture': shared('architecture', '混合架构'),
+        'thinking_mode': shared('thinking_mode', 'mixed'),
+        'thinking_level': shared('thinking_level'),
+        'grading_kind': first.get('grading_kind'),
+        'benchmark_commit': first.get('benchmark_commit'),
+        'protocol_hash': shared('protocol_hash'),
+        'experiment_ids': ids,
+        'scope': scope,
+        'question_count': len(common),
+        'repeats': shared('repeats'),
+        'complete': True,
+        'warnings': warnings,
+        'models': models,
+        'pairs': [],
+    }
+
+
+def build(experiments, body):
+    selected = _selection(body.get('selections', []))
+    index = body.get('group_index', 0)
+    dataset_id = body.get('dataset_id', '')
+    if not isinstance(dataset_id, str):
+        raise ValueError('数据集编号格式错误')
+    bins = report._bins(experiments)
+    if type(index) is not int or not 0 <= index < len(bins):
+        raise ValueError('请选择有效的报告分组')
+    cohort = bins[index][1]
+    first = cohort[0]
+    tasks = _tasks(first, dataset_id)
+    if not tasks:
+        raise ValueError('请选择当前分组中的数据集')
+    official = {d['id'] for d in first['manifest']['datasets'] if d.get('source') == 'dab-official'}
+    anchor = [(e, m, False, []) for e in cohort for m in e['models']]
+    anchor.sort(key=lambda item: item[1]['id'] != body.get('baseline_id'))
+    identities = {_identity(m) for _, m, _, _ in anchor}
+    available = set(tasks)
+    for exp, model, _, _ in anchor:
+        available &= _scored(exp, model, tasks, official)
+    common = available.copy()
+    candidates, chosen = [], {}
+    excluded = {e['id'] for e in experiments}
+    for exp in _history(excluded, {k[0] for k in available}, selected, first, identities):
+        other = _tasks(exp, dataset_id)
+        same = {k: tasks[k] for k in available if k in other and tasks[k][1] == other[k][1]}
+        if not same:
+            continue
+        differences = _differences(first, exp)
+        for model in exp['models']:
+            keys = _scored(exp, model, same, official)
+            if not keys:
+                continue
+            candidates.append(
+                {
+                    **_label(exp, model, differences),
+                    'question_count': len(keys),
+                    'task_keys': [list(k) for k in sorted(keys)],
+                }
+            )
+            key = exp['id'], model['id']
+            if key in selected:
+                chosen[key] = (exp, model, True, differences)
+                common &= keys
+    if len(chosen) != len(selected):
+        raise ValueError('所选历史成绩已不可用，或与当前分组没有同版本的可比题目')
+    candidates.sort(key=lambda m: (not m['matched'], -m['question_count']))
+    matched = all(not m[3] for m in chosen.values())
+    warnings = []
+    if selected and not common:
+        warnings.append('所选模型没有共同判分的题目，请减少选择。')
+    elif selected:
+        if len(common) < len(tasks):
+            warnings.append('仅统计各模型均完整判分的共同题目，结果不代表整个数据集。')
+        if not matched:
+            warnings.append('评测条件不同，成绩仅供参考。')
+        warnings.append('历史成绩仅作描述性对比，不参与原报告的配对推断。')
+    members = anchor + [chosen[k] for k in selected]
+    return {
+        'candidates': candidates,
+        'anchor_count': len(tasks),
+        'available_count': len(available),
+        'common_count': len(common),
+        'matched': matched,
+        'warnings': warnings,
+        'group': _group(members, common, warnings) if selected and common else None,
+    }

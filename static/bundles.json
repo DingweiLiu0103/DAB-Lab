@@ -1,0 +1,44 @@
+{
+  "reports.js": [
+    "js/reports/view.js",
+    "js/reports/history.js",
+    "js/reports/ocr.js",
+    "js/reports/tables.js",
+    "js/reports/benchmark.js",
+    "js/reports/export.js"
+  ],
+  "app.js": [
+    "js/shared.js",
+    "js/workspace.js",
+    "js/models.js",
+    "js/datasets/catalog.js",
+    "js/datasets/questions.js",
+    "js/datasets/ocr.js",
+    "js/experiments/list.js",
+    "js/experiments/detail.js",
+    "js/experiments/benchmark.js",
+    "js/experiments/picker.js",
+    "js/experiments/thinking.js",
+    "js/experiments/ocr-prompt.js",
+    "js/experiments/create.js",
+    "js/main.js"
+  ],
+  "style.css": [
+    "css/base.css",
+    "css/forms.css",
+    "css/experiments.css",
+    "css/datasets.css",
+    "css/reports.css",
+    "css/typography.css",
+    "css/figures.css",
+    "css/account.css",
+    "css/experiment-form.css",
+    "css/layout.css",
+    "css/history.css",
+    "css/navigation.css",
+    "css/progress.css",
+    "css/ocr.css",
+    "css/branding.css",
+    "css/benchmark.css"
+  ]
+}

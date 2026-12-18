@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <title>DAB Lab</title>
+  <link rel="icon" id="brand-icon" type="image/png" href="/logo.png">
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/reports.js"></script>
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+  <button id="rail-open" class="icon-button" type="button" aria-label="打开主菜单" aria-controls="rail" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18"/></svg></button>
+  <aside id="rail" aria-label="工作台">
+    <div class="rail-brand">
+      <a class="brand" href="#experiments"><span class="brand-symbol" aria-hidden="true"></span><span class="brand-wordmark"><span class="brand-name latin-title">DAB Lab</span><span class="benchmark-tag">BENCHMARK</span></span></a>
+      <button id="rail-toggle" type="button" class="icon-button" aria-label="收起侧栏" aria-expanded="true" aria-controls="rail"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M9 4v16m7-11-3 3 3 3"/></svg></button>
+    </div>
+    <div class="rail-body">
+    <button type="button" class="btn primary" data-action="new"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg><span>新建实验</span></button>
+      <nav aria-label="主导航">
+        <a href="#experiments" data-nav="experiments"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v6l-6.4 10a1.5 1.5 0 0 0 1.3 2h14.2a1.5 1.5 0 0 0 1.3-2L14 9V3M7 14h10"/></svg><span>实验记录</span></a>
+        <a href="#datasets" data-nav="datasets"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5.8" rx="8.5" ry="3.4"/><path d="M3.5 6v12c0 4.6 17 4.6 17 0V6M3.5 12c0 4.6 17 4.6 17 0"/></svg><span>数据集</span></a>
+        <a href="#models" data-nav="models"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5"/></svg><span>模型连接</span></a>
+      </nav>
+    <label><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input type="search" id="rail-query" aria-label="搜索历史实验" placeholder="搜索历史实验"></label>
+    <h2>最近实验</h2>
+    <div id="rail-list"></div>
+    </div>
+      <div class="rail-footer">
+        <span id="sync-state" class="sync-state" role="status">连接中</span>
+        <button type="button" data-action="settings" class="icon-button settings-trigger" title="系统设置" aria-label="系统设置">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.4 4 .6-2h4l.6 2 2.3 1.4 2.2-.4 2 3.5-1.5 1.7v3.6l1.5 1.7-2 3.5-2.2-.4-2.3 1.4-.6 2h-4l-.6-2-2.3-1.4-2.2.4-2-3.5 1.5-1.7v-3.6L2.9 8.5l2-3.5 2.2.4z"/><circle cx="12" cy="12" r="3.3"/></svg>
+          <span>系统设置</span>
+        </button>
+        <details class="dropdown account-menu">
+          <summary class="icon-button" aria-label="账号菜单" title="账号菜单">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 21v-2a8 6 0 0 1 16 0v2Z"/></svg>
+            <span id="account-name"></span>
+          </summary>
+          <div class="dropdown-menu">
+            <button type="button" data-action="change-password">修改密码</button>
+            <button type="button" data-action="logout">退出登录</button>
+          </div>
+        </details>
+      </div>
+  </aside>
+  <div id="rail-shade" aria-hidden="true"></div>
+<a class="protocol-link" data-nav="protocol" href="#protocol" aria-label="评测说明" title="评测说明"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.6 2.6 0 1 1 4 2.2c-1 .6-1.5 1-1.5 2.1m0 3h.01"/></svg><span>评测说明</span></a>
+  <main id="main" tabindex="-1"><div class="loading">正在加载…</div></main>
+  <dialog id="dialog" aria-labelledby="dialog-title">
+    <div class="dialog-top"><h2 id="dialog-title"></h2><button id="close-dialog" class="icon-button" aria-label="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+    <div id="dialog-body"></div>
+  </dialog>
+  <div id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

@@ -1,0 +1,67 @@
+/* Stable application frame. Keep print typography inside the figures. */
+html{scrollbar-gutter:stable;scroll-padding-top:76px}
+@supports not (scrollbar-gutter:stable){html{overflow-y:scroll}}
+.app-header{position:sticky;top:0;z-index:10;border-bottom:1px solid var(--line)}
+.header-inner{border:0;height:62px}
+.header-inner nav{display:grid;grid-template-columns:72px 86px 104px;gap:4px}
+.header-inner nav a,.header-inner nav a.active{justify-content:center;font-weight:500}
+.header-inner nav a.active::after{bottom:-1px;height:3px}
+.header-inner .brand{flex:none}
+@media(min-width:741px){
+  .header-inner{display:grid;grid-template-columns:clamp(146px,15vw,210px) auto minmax(0,1fr);gap:14px}
+  .header-inner .brand{max-width:100%;justify-self:start}
+  .top-tools{justify-self:end;min-width:0}
+  .sync-state{min-width:0;overflow:hidden;text-overflow:ellipsis}
+}
+main .heading-actions{gap:8px}
+main .heading-actions .btn,main .heading-actions .btn:hover:not(:disabled){
+  border:1px solid var(--control-line);border-radius:8px;min-height:36px;padding:7px 13px;
+  font:500 14px/1.4 var(--ui);color:var(--secondary);text-decoration:none;margin:0
+}
+main .heading-actions .btn:hover:not(:disabled){background:var(--wash);border-color:#adb2b8;color:var(--accent)}
+main .heading-actions .btn.primary{background:var(--primary);border-color:var(--primary);color:white}
+main .heading-actions .btn.primary:hover:not(:disabled){background:var(--primary-hover);color:white;border-color:var(--primary-hover)}
+main .heading-actions .btn.danger{color:var(--red)}
+.import-menu .menu-item{display:block;width:100%;border:0;background:white;text-align:left;font-size:14px;padding:8px}
+.import-menu .menu-item:hover{background:var(--wash)}
+main .records .filters,.ds-panel .ds-heading{border-top:1px solid var(--line)}
+main .records .filters,.ds-panel .ds-tools{padding:12px 0}
+main .model-records .filters{justify-content:space-between}
+.model-count{font-size:14px;color:var(--secondary);white-space:nowrap}
+.model-records .search-box{max-width:220px}
+.ds-panel .ds-heading{min-height:52px}
+main .table-wrap,main .connections,main .panel .table-wrap:last-child,main .selection-report .panel .table-wrap:last-child{
+  border-top:1px solid var(--line);border-bottom:1px solid var(--line)
+}
+main .table-wrap table thead th,main .connections table thead th,main .selection-report .table-wrap table thead th{
+  font:500 13px/1.5 var(--ui);background:var(--wash);color:var(--secondary);border-color:var(--line)
+}
+main .table-wrap tbody td,main .table-wrap tbody th{font-size:14px}
+main .records .table-wrap .row-title,main .ds-table .ds-name .row-title,main .ds-table .ds-name b,main .model-name strong{font-size:15px;font-weight:500}
+main .table-wrap .badge::before{border-radius:50%}
+main .table-wrap .arch-cell,main .table-wrap .created-cell,main .table-wrap .progress-cell{font-size:13px}
+main .table-wrap .subline,.ds-table .ds-skill div{color:var(--muted)}
+main .filters .filter-button.active{font-weight:500}
+main .selection-report .report-caption,main .selection-report .report-path{font-size:13px}
+main .selection-report .figure-tools,main .figure-tools button{font:14px/1.5 var(--ui)}
+main .selection-report .panel-head small{font-size:13px}
+main .selection-report .report-table td{overflow-wrap:anywhere}
+@media(max-width:740px){
+  html{scroll-padding-top:110px}
+  .header-inner{height:auto}
+  .header-inner nav{grid-template-columns:repeat(3,minmax(0,1fr));gap:0}
+  .header-inner nav a{justify-content:center}
+  .header-inner .brand-name{font-size:19px}
+  main .heading h1{font-size:20px}
+  main .heading-actions{gap:6px}
+  main .heading-actions .btn,main .heading-actions .btn:hover:not(:disabled){font-size:13px;padding:6px 10px;min-height:33px}
+  main .records .filters{gap:9px}
+  main .ds-panel .ds-heading{min-height:0}
+  main .ds-panel .ds-tabs,main .selection-report .tabs{gap:12px;justify-content:space-between}
+  main .ds-panel .ds-tabs .tab,main .selection-report .tabs .tab{font-size:13px;gap:0}
+  main .ds-panel .ds-tabs .tab span{font-size:11px}
+  main .records .table-wrap .row-title,main .ds-table .ds-name .row-title,main .ds-table .ds-name b{font-size:14px}
+  main .home-table .arch-cell{white-space:normal}
+  main .home-table td.arch-cell,main .home-table td.score-cell{font-size:12px}
+  main .selection-report .figure-tools button{font-size:13px}
+}

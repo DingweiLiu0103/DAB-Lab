@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>登录 · DAB Lab</title>
+  <link rel="icon" type="image/png" href="/logo.png">
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/login.js"></script>
+</head>
+<body class="login-page">
+  <main class="entry">
+    <section class="entry-brand" aria-label="工作台">
+      <div class="entry-mark"><img src="/logo.png" alt="" width="56" height="52"><span class="brand-wordmark"><b>DAB Lab</b><span class="benchmark-tag">BENCHMARK</span></span></div>
+      <div class="entry-label">模型评测工作台<small>Model Evaluation Workspace</small></div>
+      <svg class="entry-plot" viewBox="0 0 480 252" aria-hidden="true" preserveAspectRatio="xMidYMax slice">
+        <defs><linearGradient id="mesh"><stop stop-color="#2f63d8"></stop><stop offset=".55" stop-color="#4176e6"></stop><stop offset="1" stop-color="#79a7f5"></stop></linearGradient></defs>
+        <g id="mesh-lines" stroke="url(#mesh)" stroke-width="1" fill="none"></g>
+      </svg>
+    </section>
+    <section class="entry-body">
+      <h1>正在连接…</h1>
+      <form id="login" method="post" hidden>
+        <div id="initial" hidden>
+          <label for="code">本机初始化码</label>
+          <div class="code-box"><input type="password" id="code" name="code" maxlength="32" autocomplete="off" spellcheck="false">
+            <button id="choose-code" type="button">选择文件</button></div>
+          <input type="file" id="local-code" hidden accept=".txt,text/plain">
+          <small>首次使用，请选择本机 <b>.runtime/official-v6/setup-code.txt</b> 或粘贴其中的初始化码。</small>
+        </div>
+        <label for="username">账号</label>
+        <input id="username" name="username" autocomplete="username" required maxlength="32" autocapitalize="none" spellcheck="false">
+        <label for="password">密码</label>
+        <input type="password" id="password" name="password" autocomplete="current-password" maxlength="128" required>
+        <div id="confirm-box" hidden>
+          <small>请使用 8–128 个字符。</small>
+          <label for="confirm">确认密码</label>
+          <input type="password" id="confirm" autocomplete="new-password" maxlength="128">
+        </div>
+        <button class="btn primary" id="login-submit" type="submit">登录</button>
+        <details id="reset-help" hidden><summary>忘记密码？</summary>请在本机应用目录运行 <code>python start.py --reset-admin</code>，按提示重设管理员账号和密码。原登录会话将失效。</details>
+      </form>
+      <p id="login-error" role="alert"></p>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,37 @@
+# Local runtimes, imports and exports
+.runtime/
+/invoices/
+/updates/
+/exports/
+/official-subset-results.json
+/official-subset-traces.json
+/validation-results.json
+*.sqlite*
+*.db
+*.duckdb
+*.zip
+
+# Local credentials
+.env
+.env.*
+readonly.env
+*.pem
+*.key
+*.pfx
+
+# Development environments and generated files
+.venv/
+__pycache__/
+*.py[cod]
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+node_modules/
+.idea/
+.vscode/
+
+# Local work artifacts and agent scratch
+/coverWork/
+/probe-dir/
+.pip-tmp/

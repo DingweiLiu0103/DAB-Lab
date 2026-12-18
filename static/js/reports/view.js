@@ -1,0 +1,194 @@
+'use strict';
+
+// A batch is a stable permalink. An ad hoc comparison carries its exact selection in the URL.
+const reportView = {tab:'overview', chartIndex:0, dimension:'', result:null, signature:'', error:''};
+const reportTabs = {overview:'总览', datasets:'数据集', tags:'能力标签', costs:'耗时与成本', failures:'失败分析'};
+const decisions = {insufficient:'样本不足', inconclusive:'差异不确定', retain:'保留基线', tradeoff:'需权衡', candidate:'候选占优'};
+
+function modelLabel(m) {
+  return [m.name || m.model_name || m.model, m.version].filter(Boolean).join(' · ');
+}
+function reportHref(e) {
+  if(e.grading_kind==='benchmark')return '#experiments/'+encodeURIComponent(e.id);
+  return e.batch_id ? '#report/'+encodeURIComponent(e.batch_id) : '#report/compare/'+encodeURIComponent(e.id);
+}
+function selectedRuns(source, request) {
+  if (request.batchId) return source.experiments.filter(e=>e.batch_id===request.batchId);
+  const byId = new Map(source.experiments.map(e=>[e.id,e]));
+  return request.ids.map(id=>byId.get(id)).filter(Boolean);
+}
+function resetReport() {
+  Object.assign(reportView,{ocrTrials:[],tab:'overview', chartIndex:0, dimension:'', result:null, signature:'', error:''});
+}
+
+function visibleTabs(){
+  if(isOcrReport(reportView.result))return {overview:'OCR 结果',...(route.history?{history:'历史对比'}:{}),tags:'票种与格式',costs:'耗时与成本'};
+  return route.history?{overview:'总览',history:'历史对比',...reportTabs}:reportTabs;
+}
+async function loadReport(next, request) {
+  const runs = selectedRuns(next, request);
+  if (!runs.length || (!request.batchId && runs.length!==request.ids.length)) {
+    if (route.reportKey===request.reportKey) {
+      resetReport();
+      reportView.error='找不到所选实验，请重新选择。';
+    }
+    return;
+  }
+  // Completed runs are immutable. Avoid recalculating bootstrap intervals on every poll.
+  const signature=JSON.stringify([request.reportKey,runs.map(e=>[e.id,e.status,e.stats.completed,e.stats.scored])]);
+  if (signature===reportView.signature) return;
+  try {
+    const payload={experiment_ids:runs.map(e=>e.id),baseline_id:request.baseline||runs[0].models[0]?.id};
+    const result=await api('/api/reports',payload);
+    const ocrTrials=isOcrReport(result)?await ocrTrialsFor(runs):[];
+    let historyError='';
+    if(request.history){
+      // The base report stays available if a comparison link is stale.
+      try{
+        const {candidates,...comparison}=await api('/api/reports/history',{...payload,...request.history});
+        result.history={...comparison,...request.history};
+      }catch(e){historyError=e.message;}
+    }
+    if (route.reportKey===request.reportKey) {
+      if(!reportView.signature && request.history)reportView.tab='history';
+      Object.assign(reportView,{result,ocrTrials,signature,historyError,error:''});
+    }
+  } catch (error) {
+    if (route.reportKey===request.reportKey) Object.assign(reportView,{result:null,signature:'',error:error.message});
+  }
+}
+async function prepareBatchReplay(batchId=route.batchId) {
+  if (!batchId) return;
+  const current=route,request={...route,batchId};
+  const runs=selectedRuns(state,request);
+  if (!runs.length) throw Error('未找到批次记录，请刷新后重试。');
+  // Batch members share a question snapshot and budget. Fetch the manifest once.
+  const snapshot=await api('/api/experiments/'+encodeURIComponent(runs[0].id));
+  if (current!==route || $('#dialog').open) return;
+  if (snapshot.batch_id!==request.batchId) throw Error('实验与原批次不匹配，请刷新后重试。');
+  newExperiment(snapshot,runs);
+}
+function exportReport() {
+  if (!reportView.result) return;
+  const link=document.createElement('a');
+  link.download='dab-report-'+(route.batchId||route.ids[0])+'.json';
+  link.href=URL.createObjectURL(new Blob([json(reportView.result)],{type:'application/json'}));
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+}
+function chooseRuns() {
+  const initial=route.reportKey ? selectedRuns(state,route) : [];
+  const selected=new Set(initial.map(e=>e.id));
+  modal('对比历史实验',`<form id="modal-form">
+    <input id="history-search" type="search" placeholder="搜索实验、架构或模型" aria-label="搜索历史实验">
+    <div class="checks history-list">${state.experiments.filter(e=>e.grading_kind!=='benchmark').map(e=>`<label class="check" data-history="${esc([e.name,arch[e.config.architecture],...e.models.map(modelLabel)].join(' ').toLowerCase())}">
+      <input type="checkbox" name="experiment_ids" value="${esc(e.id)}" ${selected.has(e.id)?'checked':''}>
+      <span class="check-label">${esc(e.name)}<span class="subline">${arch[e.config.architecture]}${thinkingSuffix(e.config)} · ${esc(e.models.map(modelLabel).join(' / '))} · ${date(e.created_at)}</span></span>${badge(e.status)}</label>`).join('')}
+      <span class="list-placeholder" id="history-empty" hidden>没有匹配的实验</span>
+    </div>
+    <label class="field baseline-field">基线模型<select name="baseline" id="history-baseline"></select></label>
+    <p class="helper">按架构、题目和评测协议分组。只有同组且包含基线的模型才能计算配对差值。</p>
+    ${formActions('生成报告','<div class="run-estimate" id="history-count"></div>')}</form>`);
+  const form=$('#modal-form'), baseline=$('#history-baseline');
+  function updateModels() {
+    const ids=new Set(new FormData(form).getAll('experiment_ids'));
+    const models=new Map(state.experiments.filter(e=>ids.has(e.id)).flatMap(e=>e.models.map(m=>[m.id,m])));
+    const prior=baseline.value || reportView.result?.baseline_id || initial[0]?.models[0]?.id;
+    baseline.innerHTML=Array.from(models,([id,m])=>`<option value="${esc(id)}" ${id===prior?'selected':''}>${esc(modelLabel(m))} · ${esc(m.model)}</option>`).join('') || '<option>请先勾选实验</option>';
+    baseline.disabled=!models.size;
+    $('#history-count').textContent=`已选 ${ids.size} 个实验`;
+    form.querySelector('[type=submit]').disabled=!ids.size;
+  }
+  form.addEventListener('change',event=>{if (event.target.name==='experiment_ids') updateModels();});
+  $('#history-search').addEventListener('input',event=>{
+    const q=event.target.value.trim().toLowerCase(), rows=$$('#modal-form [data-history]');
+    rows.forEach(row=>row.hidden=!row.dataset.history.includes(q));
+    $('#history-empty').hidden=rows.some(row=>!row.hidden);
+  });
+  updateModels();
+  bindForm(async f=>{
+    location.hash='report/compare/'+f.getAll('experiment_ids').map(encodeURIComponent).join(',')+'/'+encodeURIComponent(f.get('baseline'));
+  });
+}
+function bindReportControls() {
+  document.addEventListener('change',event=>{
+    if(event.target.id!=='chart-panel')return;
+    reportView.chartIndex=Number(event.target.value);
+    reportView.dimension='';
+    render();
+  });
+  document.addEventListener('keydown',event=>{
+    if(event.target.dataset?.action!=='report-tab' || event.altKey || event.ctrlKey || event.metaKey) return;
+    const tabs=Object.keys(visibleTabs()), i=tabs.indexOf(event.target.dataset.id);
+    const moves={ArrowLeft:(i+tabs.length-1)%tabs.length,ArrowRight:(i+1)%tabs.length,Home:0,End:tabs.length-1};
+    if (!Object.hasOwn(moves,event.key)) return;
+    event.preventDefault();
+    reportView.tab=tabs[moves[event.key]];
+    render();
+    document.getElementById('report-tab-'+reportView.tab)?.focus();
+  });
+}
+
+function reportsPage() {
+  const runs=selectedRuns(state,route), report=reportView.result;
+  const active=runs.filter(e=>liveStatus(e.status));
+  const canReplay=route.batchId && runs.length>0;
+  const controls=(route.batchId && active.some(e=>!e.cancel_requested)?action('取消批次','cancel-batch',route.batchId,'btn danger'):'')+
+    (route.batchId?'':action('选择实验','compare-runs'))+
+    (report?action('导出 JSON','export-report'):'')+
+    (canReplay && !active.length?action('复跑批次','replay-batch'):'')+
+    (report?.groups.length?action(route.history?'编辑历史对比':'引入历史成绩','history-open','','btn primary'):'');
+  const title=route.batchId?runs[0]?.batch_name:runs.length===1?runs[0].name:'历史实验对比';
+  const back='<a class="report-back" href="#experiments"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m11 5-5 5 5 5"/></svg>实验记录</a>';
+  if (reportView.error) return back+empty('报告暂不可用',reportView.error,action('重试','refresh'));
+  if (!report) return '<div class="loading">正在生成报告…</div>';
+  const common=(report.groups[0]?.warnings||[]).filter(w=>report.groups.every(g=>g.warnings?.includes(w)));
+  const warnings=[...new Set([...(report.warnings||[]),...common])];
+  const total=runs.reduce((n,e)=>n+e.total,0), completed=runs.reduce((n,e)=>n+e.stats.completed,0);
+  const models=report.groups.flatMap(g=>g.models);
+  const strictDisagreements=models.reduce((n,m)=>n+(m.strict_disagreements||0),0);
+  const notes={
+    overview:'Pass@1 按数据集等权平均。差值和配对区间以百分点计。'+(report.groups.some(g=>g.grading_kind==='official-dab' && g.models.some(m=>m.strict_scored))?' 严格复核只接受单值，附加说明、单位或输出对象可能导致分歧。':''),
+    datasets:'按数据集展示 Pass@1。下方为通过次数 / 已评分次数。',
+    tags:'能力标签可以重叠，不能相加求题数。每个标签分别计算 Pass@1。下方为通过次数 / 已评分次数。',
+    costs:'按试验统计。费用以美元计，缺少价格或完整用量时显示 “—”。',
+    failures:'判分异常单独统计，不计为模型答错。'
+  };
+  const ocr=isOcrReport(report);
+  const historical=reportView.tab==='history';
+  const overview=reportView.tab==='overview';
+  const families=overview?architectureFamilies(report):[];
+  const modePairs=overview?thinkingComparisons(report):[];
+  const allCompared=(families.length===1 && models.length===families[0].variants.length) || (modePairs.length>0 && modePairs.length*2===models.length);
+  const detailTables=historical?'':report.groups.map(g=>reportGroup(g,runs,common)).join('');
+  const metrics=modePairs.map(thinkingTable).join('')+families.map(architectureTable).join('');
+  const details=allCompared?`<details class="report-fold report-drill" data-preserve="report-drill-${esc(route.reportKey)}" ${strictDisagreements?'open':''}>
+    <summary>${modePairs.length?'各模式评分明细':'各架构评分明细'} <small>${strictDisagreements?`${fmt(strictDisagreements)} 次复核分歧`:'置信区间、评分与协议'}</small></summary>
+    ${detailTables}</details>`:detailTables;
+  const methodLabels={pass1:'Pass@1',strict_pass1:'严格复核',pass_at_k:'Pass@k',stability:'重复一致率',ci95:'95% 区间',decision:'选型建议',architecture_pairs:'架构差异',thinking_pairs:'思考模式'};
+  const progress=`<div class="report-count">${runs.length===1?badge(runs[0].status):'<span>试验进度</span>'} <b>${fmt(completed)} / ${fmt(total)}</b>
+    ${active.length?`<progress max="${total}" value="${completed}" aria-label="试验进度"></progress>`:''}</div>`;
+  return `<div class="selection-report">
+    <div class="report-path">${back}${progress}</div>
+    ${heading(title||'实验报告','',controls)}
+    ${ocr&&!historical?ocrSummary(models,reportView.ocrTrials):''}
+    ${historical||ocr?'':`<div class="report-caption">
+      <p>${esc(report.summary)}</p>
+      ${warnings.length?`<details data-preserve="report-notes-${esc(route.reportKey)}"><summary>样本与限制（${warnings.length}）</summary>${reportWarnings(warnings)}</details>`:''}
+    </div>
+    `}<div class="tabs" role="tablist" aria-label="报告指标">${Object.entries(visibleTabs()).map(([id,label])=>`<button role="tab" class="tab ${id===reportView.tab?'active':''}" id="report-tab-${id}" data-action="report-tab" data-id="${id}" aria-selected="${id===reportView.tab}" aria-controls="report-content" tabindex="${id===reportView.tab?0:-1}">${label}</button>`).join('')}</div>
+    <div id="report-content" role="tabpanel" aria-labelledby="report-tab-${reportView.tab}" tabindex="0">
+      ${historical?historyPanel():ocr&&overview?`
+        ${report.groups.map((g,i)=>showOcrPrompt(g.ocr_prompt,report.groups.length>1?'OCR 提示词 · '+g.experiment_ids.map(id=>runs.find(e=>e.id===id)?.name||id).join(' / '):'本次 OCR 提示词',g.group_id||i)).join('')}
+        ${ocrChart(report)}
+        ${ocrReview(reportView.ocrTrials||[])}
+        <details class="report-method" data-preserve="ocr-notes"><summary>计分口径与实验详情</summary>
+        <p>字段准确率按正确字段数除以已评分字段数计算。整票全对率要求类型、号码、金额和日期全部正确。每次重复独立计数，无效 JSON 计错，未评分不计入分母。</p>
+        ${reportWarnings(warnings)}${metrics}${details}</details>
+        `:`${reportView.tab==='tags'&&!ocr?'<p class="helper">同一道题可有多个能力标签，各列题数不能直接相加。官方 DAB 的能力标签按题干关键词标注。</p>':''}${overview?benchmarkChart(report,families):''}${metrics}${details}
+      <details class="report-method" data-preserve="report-method"><summary>指标说明与计算方法</summary>
+        <p>${notes[reportView.tab]} <a href="#protocol">评测说明</a></p>
+        ${Object.entries(report.method||{}).map(([name,text])=>`<p>${methodLabels[name]||esc(name)} · ${esc(text)}</p>`).join('')}
+      </details>
+    `}</div></div>`;
+}
