@@ -1,5 +1,7 @@
 # DAB Lab
 
+[English](README_en.md) | 中文
+
 用于比较大模型在数据分析与发票 OCR 任务中的表现。支持 Single-Pass SQL、ReAct、Plan-and-Execute 和 Direct LLM，可按模型、思考模式和题目查看成绩、耗时与调用记录。
 
 [使用与部署](docs/usage.md) · [开发指南](docs/development.md) · [官方题库](official/README.md) · [历史验证记录](docs/baseline.md)
