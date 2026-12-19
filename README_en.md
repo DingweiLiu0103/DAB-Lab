@@ -114,3 +114,7 @@ The full test suite requires **Node.js** and uses temporary directories and mock
 </details>
 
 [Development guide](docs/development.md) · [Running tests](docs/development.md#回归检查) · [Historical verification records](docs/baseline.md) · [Report an issue](https://github.com/DingweiLiu0103/DAB-Lab/issues)
+
+## License
+
+DAB Lab’s original code is available under the [MIT License](LICENSE). [Data Agent Benchmark datasets, questions and verifiers](official/README.md) and other third-party materials remain subject to their respective owners’ terms.

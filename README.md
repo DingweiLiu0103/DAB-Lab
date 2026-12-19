@@ -112,3 +112,7 @@ python -m venv .venv
 </details>
 
 [开发指南](docs/development.md) · [回归检查](docs/development.md#回归检查) · [历史验证记录](docs/baseline.md) · [提交问题](https://github.com/DingweiLiu0103/DAB-Lab/issues)
+
+## 许可证
+
+DAB Lab 的原创代码采用 [MIT 许可证](LICENSE)。[Data Agent Benchmark 的数据集、题目和验证器](official/README.md)以及其他第三方材料仍受各自权利人的条款约束。
