@@ -1,8 +1,8 @@
 <h1 align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">
-    <img src="static/logo.png" width="44" align="absmiddle" alt="">
-  </picture> DAB Lab
+    <source media="(prefers-color-scheme: dark)" srcset="docs/wordmark-dark.svg">
+    <img src="docs/wordmark-light.svg" width="200" height="48" alt="DAB Lab">
+  </picture>
 </h1>
 <p align="center">
   A local workbench for evaluating LLMs on data analysis and Chinese invoice OCR.<br>
