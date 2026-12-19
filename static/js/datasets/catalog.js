@@ -123,8 +123,6 @@ function datasetControls(rows,visible) {
   const statuses=[['ready','已就绪'],['pending','未接入'],['running','准备中'],['error','异常']];
   const filtered=datasetView.status||datasetView.skill||datasetView.engine||datasetView.query;
   const total=items=>items.reduce((n,r)=>n+r.count,0);
-  const official=rows.filter(r=>r.versions), meta=state.official_dab;
-  const revision=meta?.commit?`<a href="${esc(meta.repository||'https://github.com/ucbepic/DataAgentBench')}/tree/${esc(meta.commit)}" target="_blank" rel="noopener noreferrer" class="mono" title="在 GitHub 查看固定版本 ${esc(meta.commit)}">${esc(meta.commit.slice(0,12))}</a>`:'';
   const active=rows.filter(r=>datasetView.source==='all'||datasetView.source===r.source);
   const description=datasetView.source==='invoice'?'每份票据 1 题 · 一次识别 4 个字段':
     datasetView.source==='demo'?'用于检查评测流程，不计入官方 DAB 成绩':
@@ -139,9 +137,14 @@ function datasetControls(rows,visible) {
       <label class="ds-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.75"></circle><path d="M16 16l4.5 4.5"></path></svg>
         <input class="search" id="ds-search" type="search" placeholder="搜索数据集、能力或数据库" aria-label="搜索数据集、能力或数据库" value="${esc(datasetView.query)}"></label>
     </div>
-    <div class="catalog-context"><span role="status">${filtered?`筛选结果　${visible.length} 个数据集 · ${total(visible)} 题`:
-      `${active.length} 个数据集 · ${total(active)} 题　已就绪 ${total(active.filter(r=>r.ready))} 题${description?'　'+description:''}`}</span>
-      ${official.length && revision && ['all','official'].includes(datasetView.source)?`<span>官方 DAB 版本 ${revision}</span>`:''}</div>`;
+    <div class="catalog-context" role="status">${filtered?`筛选结果　${visible.length} 个数据集 · ${total(visible)} 题`:
+      `${active.length} 个数据集 · ${total(active)} 题　已就绪 ${total(active.filter(r=>r.ready))} 题${description?'　'+description:''}`}</div>`;
+}
+function datasetVersion(rows) {
+  const meta=state.official_dab;
+  if(!meta?.commit || !['all','official'].includes(datasetView.source) || !rows.some(r=>r.versions))return '';
+  const repo=meta.repository||'https://github.com/ucbepic/DataAgentBench';
+  return `<footer class="dataset-version"><a href="${esc(repo)}/tree/${esc(meta.commit)}" target="_blank" rel="noopener noreferrer" title="在 GitHub 查看固定版本 ${esc(meta.commit)}">官方 DAB 版本 <span class="mono">${esc(meta.commit.slice(0,12))}</span></a></footer>`;
 }
 function catalogProgress(d) {
   const message=d.install?.message || '准备中';
@@ -232,5 +235,5 @@ function datasetsPage() {
       ${visible.length?`<div class="table-wrap"><table class="ds-table"><thead><tr><th>数据集</th><th>主要考查能力</th><th class="numeric">题数</th><th>数据格式</th><th>状态</th><th class="numeric">操作</th></tr></thead>
         <tbody>${visible.map(datasetRow).join('')}</tbody></table></div>`:
         rows.length?empty('没有匹配的数据集','请调整筛选条件或搜索词。','<button type="button" class="btn small" data-ds-reset>显示全部</button>'):empty('暂无数据集','可以导入本地目录或 JSON 文件。')}
-    </section>`;
+    </section>${datasetVersion(rows)}`;
 }

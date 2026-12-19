@@ -15,7 +15,7 @@ main{padding-block:26px 48px}
 .heading h1{font:600 23px/1.4 var(--ui);letter-spacing:0}
 .heading-actions .btn svg{width:16px;height:16px;stroke-width:1.65}
 main .panel,main .selection-report .panel,.metrics,.focus-card{
-  border:0;border-radius:0;box-shadow:none;background:white
+  border:0;border-radius:0;box-shadow:none;background:var(--surface)
 }
 main .panel-head{padding:12px 0;border-bottom:1px solid var(--control-line)}
 main .panel-head h2,main .panel-head h3{font:600 17px/1.45 var(--ui)}
@@ -23,7 +23,7 @@ main .connections,main .table-wrap,main .panel .table-wrap:last-child,main .sele
   border-radius:8px 8px 0 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)
 }
 main .connections table thead th,main .table-wrap table thead th{
-  font-size:15px;letter-spacing:0;font-weight:500;color:var(--ink);background:white;
+  font-size:15px;letter-spacing:0;font-weight:500;color:var(--ink);background:var(--surface);
   border-bottom:1px solid var(--line);padding-block:10px
 }
 main .table-wrap tbody td,main .table-wrap tbody th{font-size:15px;border-bottom-color:var(--line)}
@@ -62,7 +62,7 @@ main .model-name>span{border-radius:2px}
 .selection-report .arch-rate progress{display:none}
 .selection-report .arch-rate b{color:var(--ink);font-weight:500}
 .selection-report .arch-metrics tbody th{font-weight:500}
-.selection-report .report-fold,.selection-report .report-method{border-radius:0;background:white}
+.selection-report .report-fold,.selection-report .report-method{border-radius:0;background:var(--surface)}
 button,input,select,textarea{font-family:inherit}
 body :is(input:not([type=checkbox]),select,textarea,.btn,.check,.checks,.arch-choices .check,.advanced,.dataset-choices,.bank-controls,.note,.logo-drop,.brand-preview,.log-event){border-radius:8px;box-shadow:none}
 dialog#dialog{border:1px solid var(--line);border-radius:12px;box-shadow:0 18px 64px #0f111526}

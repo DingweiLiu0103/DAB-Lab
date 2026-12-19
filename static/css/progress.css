@@ -27,7 +27,7 @@
 .live-branches .bench-line:last-child:before{bottom:50%}
 .live-branches .bench-line:after{top:50%;width:calc(var(--branch) - 9px);border-top:var(--wire)}
 .live-method{position:relative}
-.live-method:before{content:"";position:absolute;left:-11px;top:calc(50% - 2px);width:5px;height:5px;border-radius:50%;background:#666}
+.live-method:before{content:"";position:absolute;left:-11px;top:calc(50% - 2px);width:5px;height:5px;border-radius:50%;background:var(--series)}
 .live-overview small{display:block;font-size:12px;color:var(--muted);font-weight:400}
 .live-overview a.bench-line{font-size:14px;white-space:normal;padding:13px 0}
 .live-branches a.bench-line:not(:last-child){box-shadow:inset 0 -1px var(--line)}
@@ -45,14 +45,14 @@
 .trial-value{text-align:right;white-space:nowrap}
 .trial-axis{text-align:center;white-space:nowrap}
 .trial-scale{display:flex;justify-content:space-between;position:relative}
-.trial-scale i{width:0;display:flex;justify-content:center;font:normal 11px/1.35 var(--ui);color:#555}
+.trial-scale i{width:0;display:flex;justify-content:center;font:normal 11px/1.35 var(--ui);color:var(--muted)}
 .trial-axis .trial-scale{margin-top:3px}
 .trial-plot{position:relative;display:flex;align-items:center;min-width:0;height:100%}
 .bench-line .live-track{align-self:stretch}
 .trial-plot .trial-scale{display:none}
 .trial-plot progress,.group-line .progress-cell progress{
   position:relative;min-width:0;max-width:100%;margin:0;border:none;border-radius:0;
-  appearance:none;background:#e4e4e4;
+  appearance:none;background:var(--track);
   /* Keep native progress values, with equal cells and a fractional leading cell. */
   --pitch:calc(100% / var(--cells));
   mask-image:repeating-linear-gradient(to right,
@@ -62,8 +62,8 @@
 .trial-plot progress{--cells:32;width:100%;height:13px}
 .group-line .progress-cell progress{--cells:16;margin-top:6px;height:6px}
 :is(.trial-plot,.group-line .progress-cell) progress::-webkit-progress-bar{background:transparent;border-radius:0}
-:is(.trial-plot,.group-line .progress-cell) progress::-webkit-progress-value{background:#242424;border-radius:0}
-:is(.trial-plot,.group-line .progress-cell) progress::-moz-progress-bar{background:#242424;border-radius:0}
+:is(.trial-plot,.group-line .progress-cell) progress::-webkit-progress-value{background:var(--series,var(--accent));border-radius:0}
+:is(.trial-plot,.group-line .progress-cell) progress::-moz-progress-bar{background:var(--series,var(--accent));border-radius:0}
 @container trial (min-width:370px){
   .trial-plot progress{--cells:48}
 }

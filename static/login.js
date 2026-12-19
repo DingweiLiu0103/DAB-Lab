@@ -50,17 +50,41 @@ async function initialize(){
   form.hidden=false;
   if(status.retry_after)waitToRetry(submit,status.retry_after);
 }
+for(const toggle of document.querySelectorAll('.password-input button')){
+  const field=document.getElementById(toggle.getAttribute('aria-controls'));
+  toggle.onclick=()=>{
+    const show=field.type==='password';
+    field.type=show?'text':'password';
+    toggle.textContent=show?'隐藏':'显示';
+    toggle.setAttribute('aria-label',toggle.textContent+(field.id==='confirm'?'确认密码':'密码'));
+  };
+}
+function fieldError(field,message){
+  alertBox.textContent=message;
+  field.setAttribute('aria-invalid','true');
+  field.setAttribute('aria-describedby','login-error');
+  field.focus();
+}
+form.addEventListener('input',()=>{
+  const invalid=form.querySelector('[aria-invalid]');
+  if(invalid){
+    invalid.removeAttribute('aria-invalid');
+    invalid.removeAttribute('aria-describedby');
+    alertBox.textContent='';
+  }
+});
 $('#choose-code').onclick=()=>$('#local-code').click();
 $('#local-code').onchange=async event=>{
   const file=event.target.files[0];
   if(!file)return;
   event.target.value='';
-  const code=file.size<=80?(await file.text()).trim():'';
+  const code=file.size<=80?(await file.text().catch(()=>'')).trim():'';
   if(!/^[a-zA-Z0-9_-]{32}$/.test(code)){
     alertBox.textContent='请选择本机的 setup-code.txt 文件。';return;
   }
   alertBox.textContent='';
   $('#code').value=code;
+  $('#code').dispatchEvent(new Event('input',{bubbles:true}));
   $('#username').focus();
 };
 form.addEventListener('submit',async event=>{
@@ -68,13 +92,14 @@ form.addEventListener('submit',async event=>{
   if(submit.disabled)return;
   alertBox.textContent='';
   if(setup && !/^[a-zA-Z0-9_-]{32}$/.test($('#code').value.trim())){
-    alertBox.textContent='初始化码应为 32 个字符，请直接选择 setup-code.txt 文件。';
-    return;
+    return fieldError($('#code'),'初始化码应为 32 个字符，请直接选择 setup-code.txt 文件。');
   }
   if(setup && $('#password').value!==$('#confirm').value){
-    alertBox.textContent='两次输入的密码不一致。';return;
+    return fieldError($('#confirm'),'两次输入的密码不一致。');
   }
   submit.disabled=true;
+  const label=submit.textContent;
+  submit.textContent=setup?'正在创建账号…':'正在登录…';
   try{
     const data={username:$('#username').value.trim(),password:$('#password').value};
     if(setup)data.code=$('#code').value.trim();
@@ -82,9 +107,11 @@ form.addEventListener('submit',async event=>{
       method:'POST',headers:{'Content-Type':'application/json','X-DAB-Client':'web'},body:JSON.stringify(data)
     });
     const result=await response.json();
+    submit.textContent=label;
     if(response.status===429 && result.retry_after){
       alertBox.textContent=result.error;
-      waitToRetry(submit,result.retry_after);
+      const retry=waitToRetry || (await import('/retry.js')).waitToRetry;
+      retry(submit,result.retry_after);
       return;
     }
     if(response.status===429){
@@ -97,7 +124,19 @@ form.addEventListener('submit',async event=>{
     const session=await (await fetch('/api/auth/status',{cache:'no-store'})).json();
     if(!session.username)throw Error('账号已验证，但浏览器未保存会话。请允许本机 Cookie 后刷新页面。');
     location.reload();
-  }catch(e){alertBox.textContent=e.message;submit.disabled=false;}
+  }catch(e){alertBox.textContent=e.message;submit.textContent=label;submit.disabled=false;}
 });
-initialize().catch(()=>{$('h1').textContent='暂时无法登录';alertBox.textContent='请检查本机服务并刷新页面。';});
+async function connect(){
+  $('#retry-login').hidden=true;
+  $('h1').textContent='正在连接…';
+  alertBox.textContent='';
+  try{await initialize();}
+  catch{
+    $('h1').textContent='暂时无法登录';
+    alertBox.textContent='请检查本机服务是否已启动，再重新连接。';
+    $('#retry-login').hidden=false;
+  }
+}
+$('#retry-login').onclick=connect;
+connect();
 window.addEventListener('pageshow',event=>{if(event.persisted)location.reload();});

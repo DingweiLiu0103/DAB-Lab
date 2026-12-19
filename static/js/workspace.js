@@ -150,16 +150,38 @@ function paint(html, force = false) {
   if (!force && lastView === html) return;
   const main = $('#main'), active = document.activeElement;
   const samePage=!!lastView;
-  const focus = samePage && main.contains(active) ? {id:active.id, start:active.selectionStart, end:active.selectionEnd, action:active.dataset.action, key:active.dataset.id} : null;
+  const focus = samePage && main.contains(active) ? {
+    id:active.id, start:active.selectionStart, end:active.selectionEnd,
+    action:active.dataset.action, key:active.dataset.id, href:active.getAttribute('href'),
+    section:active.matches('summary')?active.parentElement.dataset.preserve:null
+  } : null;
   const expanded = new Map($$('#main details[data-preserve]').map(d => [d.dataset.preserve,d.open]));
   const scrollable = '#main .table-wrap, #main .sweep-table, #main pre';
   const scrolls = samePage?$$(scrollable).map(el => [el.scrollLeft,el.scrollTop]):[];
   const y = samePage?window.scrollY:0;
   main.innerHTML = html; lastView = html;
+  const search=main.querySelector('input[type=search]');
+  if(search){
+    search.setAttribute('aria-keyshortcuts','Control+k Meta+k');
+    search.title='搜索当前页面（Ctrl + K 或 ⌘ K）';
+    if(search.closest('.search-box,.ds-search')){
+      const hint=document.createElement('kbd');
+      hint.textContent=/Mac|iPhone|iPad/.test(navigator.platform)?'⌘ K':'Ctrl K';
+      hint.setAttribute('aria-hidden','true');
+      search.after(hint);
+    }
+  }
   $$('#main details[data-preserve]').forEach(d => {if (expanded.has(d.dataset.preserve)) d.open = expanded.get(d.dataset.preserve);});
   $$(scrollable).forEach((el,i) => {if(scrolls[i]) {el.scrollLeft=scrolls[i][0];el.scrollTop=scrolls[i][1];}});
-  if (focus?.id || focus?.action) {
-    const el = focus.id?document.getElementById(focus.id):$$('#main [data-action]').find(el=>el.dataset.action===focus.action && el.dataset.id===focus.key);
+  if (focus) {
+    let el;
+    if(focus.id)el=document.getElementById(focus.id);
+    else if(focus.action){
+      const actions=$$('#main [data-action]').filter(el=>el.dataset.action===focus.action && el.dataset.id===focus.key);
+      el=actions.find(el=>el.className===active.className)||actions[0];
+    }
+    else if(focus.href)el=$$('#main a').find(a=>a.getAttribute('href')===focus.href);
+    else if(focus.section)el=$$('#main details[data-preserve]').find(d=>d.dataset.preserve===focus.section)?.querySelector('summary');
     el?.focus({preventScroll:true});
     if (el?.setSelectionRange && focus.start != null) el.setSelectionRange(focus.start,focus.end);
   }
@@ -198,20 +220,35 @@ async function refresh() {
     $('#sync-state').classList.remove('error');
     if (!$('#dialog').open) render();
   } catch (e) {
-    $('#sync-state').textContent='连接中断，正在重试';$('#sync-state').classList.add('error');
+    if (requested.page !== route.page || requested.id !== route.id || requested.reportKey !== route.reportKey) return;
+    if(!$('#sync-state').classList.contains('error') && lastView && !lastView.includes('class="loading"')){
+      toast('数据更新失败，已保留当前内容。稍后将自动重试。');
+    }
+    $('#sync-state').textContent='更新失败，正在重试';$('#sync-state').classList.add('error');
     if (!lastView || lastView.includes('class="loading"')) paint(empty('暂时无法加载',e.message,action('重试','refresh')));
   } finally {refreshing=false;if(refreshPending){refreshPending=false;refresh();}}
 }
+// Return to the same part of a long list after inspecting a run or a report.
+let listPosition=null;
 function routeChanged() {
   if ($('#dialog').open && !modalBusy) closeModal();
   const next=readRoute();
+  const fromList=route.page==='experiments'&&!route.id;
+  const toList=next.page==='experiments'&&!next.id;
+  if(fromList && (next.id||next.page==='report')){
+    const active=document.activeElement;
+    listPosition={top:window.scrollY,href:active.closest('.home-table')?active.getAttribute('href'):null};
+  }else if(!next.id && next.page!=='report' && !toList)listPosition=null;
   Object.assign(ocrState,{filter:'all',query:'',field:''});
   if(next.id!==route.id){detail=null;comparison=null;ui.detailTab='results';ui.resultFilter='all';ui.resultSearch='';ui.selectedLog='';}
   if (next.reportKey!==route.reportKey) resetReport();
   route=next;lastView='';
   if(route.id) paint('<div class="loading">正在加载实验…</div>');else render();
-  window.scrollTo({top:0,behavior:'instant'});
-  $('#main').focus({preventScroll:true});refresh();
+  const previous=toList?listPosition:null;
+  if(toList)listPosition=null;
+  window.scrollTo({top:previous?.top||0,behavior:'instant'});
+  const target=previous?.href && $$('.home-table a').find(a=>a.getAttribute('href')===previous.href);
+  (target||$('#main')).focus({preventScroll:true});refresh();
 }
 
 let railMarkup='';
@@ -237,6 +274,7 @@ function renderRail(){
 function setRail(open){
   document.body.classList.toggle('rail-closed',!open);
   $('#main').inert=smallScreen.matches && open;
+  $('.skip-link').inert=smallScreen.matches && open;
   $('#rail-open').setAttribute('aria-expanded',String(open));
   $('.account-menu').open=false;
   const button=$('#rail-toggle');

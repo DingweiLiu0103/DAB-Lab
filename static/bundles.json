@@ -39,6 +39,7 @@
     "css/progress.css",
     "css/ocr.css",
     "css/branding.css",
-    "css/benchmark.css"
+    "css/benchmark.css",
+    "css/workspace.css"
   ]
 }

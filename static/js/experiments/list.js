@@ -123,7 +123,10 @@ function rowsForGroup(g) {
       const fields=ocrListScores.get(r.id);
       return `<a href="#experiments/${esc(r.id)}" class="ocr-index">${fields?.scored?`<b>字段 ${pct(fields.rate)}</b>`:''}<span>整票 ${pct(r.stats.pass1)}</span></a>`;
     }
-    return r.models.length>1?'<span class="muted">多模型</span>':`<strong class="pass-value">${pct(r.stats.pass1)}</strong>`;
+    if(r.models.length>1)return '<span class="muted">多模型</span>';
+    const rate=r.stats.pass1;
+    return `<strong class="pass-value">${pct(rate)}</strong>`+
+      (Number.isFinite(rate)?`<meter aria-hidden="true" min="0" max="1" value="${rate}"></meter>`:'');
   }
   function expand(label,cls) {
     return `<button type="button" class="text-btn ${cls}" aria-expanded="${open}" data-action="expand-group" data-id="${esc(g.id)}">${label}</button>`;
@@ -136,7 +139,7 @@ function rowsForGroup(g) {
   const mark=batch?expand(open?'收起成绩':'展开成绩','fold-score'):result(e);
   return `<tr class="group-line ${open?'expanded':''}">
     <td class="experiment-name">${title}<div class="subline">${tag}${esc(modelNames)}</div></td>
-    <td class="arch-cell" title="${archCount===1?esc(archHelp[e.config.architecture]):''}"${batch?'':` data-arch="${esc(e.config.architecture)}"`}>${label}</td>
+    <td class="arch-cell" title="${archCount===1?esc(archHelp[e.config.architecture]):''}"${batch?'':` data-arch="${esc(e.config.architecture)}"`}>${icon(batch?'stack':e.grading_kind==='benchmark'?'report':e.config.architecture)}${label}</td>
     <td class="status-cell">${badge(g.status)}</td>
     <td class="progress-cell">${fmt(g.done)} <em>/</em> ${fmt(g.total)}${liveStatus(g.status)?`<progress max="${g.total}" value="${g.done}" aria-label="实验进度"></progress>`:''}</td>
     <td class="score-cell numeric">${mark}</td>
@@ -157,7 +160,8 @@ function experimentsPage() {
   const filtered=keyword || home.architecture!=='all' || ui.filter!=='all';
   const controls=(groups.some(g=>g.first.grading_kind!=='benchmark')?action(icon('compare')+'对比实验','compare-runs'):'')+action(icon('plus')+'新建实验','new','','btn primary');
   const headingHtml=heading('实验记录','',controls);
-  if(!groups.length) return headingHtml+`<section class="panel starter"><h2>开始第一次评测</h2><div>${[
+  if(!groups.length) return headingHtml+`<section class="panel starter"><h2>开始第一次评测</h2>
+    <p>${state.models.some(m=>m.has_key)?'模型已配置。新建实验时，可以先选几道自测题，检查运行结果。':'先配置模型连接，再选择数据集。建议用少量自测题试跑，模型调用可能产生费用。'}</p><div>${[
     ['models','model','模型连接',state.models.some(m=>m.has_key)?'已配置':'添加模型'],
     ['datasets','book','数据集',state.datasets.some(d=>d.source==='dab-official')?'管理题目':'接入官方题库'],
     ['new','run','创建实验','选择架构与参数']
@@ -171,8 +175,9 @@ function experimentsPage() {
       <label class="search-box">${icon('search')}<input id="experiment-search" type="search" placeholder="搜索实验或模型" aria-label="搜索实验或模型" value="${esc(ui.search)}"></label>
       </div>
     </div>
-    ${matches.length?`<div class="table-wrap"><table class="home-table"><thead><tr><th>实验名称</th><th>架构 / 并发</th><th>状态</th><th>已运行 / 计划</th><th class="numeric">${matches.some(g=>g.first.grading_kind==='benchmark')?'实验结果':matches.some(g=>g.first.grading_kind==='invoice')?'准确率 / Pass@1':'Pass@1'}</th><th>创建时间</th><th class="numeric">操作</th></tr></thead>
+    ${filtered && matches.length?`<div class="match-count" role="status">找到 ${matches.length} 组实验${action('清除筛选','clear-filters','','text-btn')}</div>`:''}
+    ${matches.length?`<div class="table-wrap"><table class="home-table" aria-label="实验记录"><thead><tr><th>实验名称</th><th>架构 / 并发</th><th>状态</th><th>已运行 / 计划</th><th class="numeric">${matches.some(g=>g.first.grading_kind==='benchmark')?'实验结果':matches.some(g=>g.first.grading_kind==='invoice')?'准确率 / Pass@1':'Pass@1'}</th><th>创建时间</th><th class="numeric">操作</th></tr></thead>
     <tbody>${matches.slice(0,home.limit).map(rowsForGroup).join('')}</tbody></table></div>`:empty('没有匹配的记录','请尝试其他关键词或筛选条件。',action('清除筛选','clear-filters','','btn small'))}
-    ${matches.length && (filtered||matches.length>home.limit)?`<div class="table-foot">${filtered?action('清除筛选','clear-filters','','text-btn'):''}${matches.length>home.limit?action('加载更多','more-records','','text-btn'):''}</div>`:''}
+    ${matches.length>home.limit?`<div class="table-foot">已显示 ${home.limit} / ${matches.length} 组${action('加载更多','more-records','','text-btn')}</div>`:''}
   </section>`;
 }

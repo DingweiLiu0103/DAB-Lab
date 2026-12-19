@@ -1,5 +1,4 @@
 /* Image fixtures and benchmark comparisons */
-[data-arch="vision"]{--series:#696969;--series-ink:#4d4d4d;--series-bg:#f0f0f0;--series-line:#b7b7b7}
 dialog:has(.invoice-preview){width:min(840px,calc(100vw - 26px))}
 .invoice-controls,.invoice-preview details{font-size:13px;color:var(--secondary)}
 .invoice-controls{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:8px}
@@ -34,11 +33,11 @@ dialog:has(.invoice-preview){width:min(840px,calc(100vw - 26px))}
 .figure-export span{color:var(--muted);font-size:14px}
 .journal-figure{margin:0;font-family:var(--serif)}
 .journal-figure{position:relative}
-.journal-figure .figure-zoom{position:absolute;bottom:2px;right:0;color:#565656}
+.journal-figure .figure-zoom{position:absolute;bottom:2px;right:0;color:var(--secondary)}
 .figure-zoom[aria-pressed=true] .zoom-plus{display:none}
 .journal-figure figcaption{padding-inline:38px}
 .figure-narrow{display:none}
-.figure-sheet{overflow-x:auto;scrollbar-width:thin;scrollbar-color:#aeaeae #f3f3f3;padding-block:6px 0}
+.figure-sheet{background:#fff;overflow-x:auto;scrollbar-width:thin;scrollbar-color:#aeaeae #f3f3f3;padding-block:6px 0}
 .figure-sheet svg.paper-plot{display:block;stroke:none;stroke-width:1;stroke-linecap:butt;stroke-linejoin:miter;fill:#1c1c1c;width:auto;max-width:100%;height:auto;min-width:620px;margin-inline:auto;font-kerning:normal}
 .figure-sheet.many svg.paper-plot{min-width:1000px}
 .score-bar:hover rect[stroke]{fill-opacity:.73;stroke-width:2}

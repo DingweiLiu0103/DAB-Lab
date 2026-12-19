@@ -16,7 +16,7 @@
 .history-choice:has(:checked){background:var(--soft)}
 .history-labels span:last-child,.history-choice span:last-child{text-align:right}
 .history-choice .consistent{color:var(--green)}
-.history-choice .different,.selection-report .different,.selection-report .subline.different{color:#595959}
+.history-choice .different,.selection-report .different,.selection-report .subline.different{color:var(--muted)}
 .history-form .helper{margin:10px 0 0}
 .history-form .empty{padding:42px 12px 24px}
 .history-form .empty p{max-width:450px;margin:6px auto 14px}

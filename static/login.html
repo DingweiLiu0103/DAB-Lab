@@ -13,6 +13,9 @@
     <section class="entry-brand" aria-label="工作台">
       <div class="entry-mark"><img src="/logo.png" alt="" width="56" height="52"><span class="brand-wordmark"><b>DAB Lab</b><span class="benchmark-tag">BENCHMARK</span></span></div>
       <div class="entry-label">模型评测工作台<small>Model Evaluation Workspace</small></div>
+      <a class="project-link" href="https://github.com/DingweiLiu0103/DAB-Lab" target="_blank" rel="noopener noreferrer" title="在 GitHub 查看 DingweiLiu0103/DAB-Lab" aria-label="在新标签页打开 GitHub 项目 DingweiLiu0103/DAB-Lab">
+        <span>DingweiLiu0103/DAB-Lab <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></span>
+      </a>
       <svg class="entry-plot" viewBox="0 0 480 252" aria-hidden="true" preserveAspectRatio="xMidYMax slice">
         <defs><linearGradient id="mesh"><stop stop-color="#2f63d8"></stop><stop offset=".55" stop-color="#4176e6"></stop><stop offset="1" stop-color="#79a7f5"></stop></linearGradient></defs>
         <g id="mesh-lines" stroke="url(#mesh)" stroke-width="1" fill="none"></g>
@@ -31,16 +34,23 @@
         <label for="username">账号</label>
         <input id="username" name="username" autocomplete="username" required maxlength="32" autocapitalize="none" spellcheck="false">
         <label for="password">密码</label>
-        <input type="password" id="password" name="password" autocomplete="current-password" maxlength="128" required>
+        <div class="password-input">
+          <input type="password" id="password" name="password" autocomplete="current-password" maxlength="128" required>
+          <button type="button" aria-controls="password" aria-label="显示密码">显示</button>
+        </div>
         <div id="confirm-box" hidden>
           <small>请使用 8–128 个字符。</small>
           <label for="confirm">确认密码</label>
-          <input type="password" id="confirm" autocomplete="new-password" maxlength="128">
+          <div class="password-input">
+            <input type="password" id="confirm" autocomplete="new-password" maxlength="128">
+            <button type="button" aria-controls="confirm" aria-label="显示确认密码">显示</button>
+          </div>
         </div>
         <button class="btn primary" id="login-submit" type="submit">登录</button>
         <details id="reset-help" hidden><summary>忘记密码？</summary>请在本机应用目录运行 <code>python start.py --reset-admin</code>，按提示重设管理员账号和密码。原登录会话将失效。</details>
       </form>
       <p id="login-error" role="alert"></p>
+      <button class="btn" type="button" id="retry-login" hidden>重新连接</button>
     </section>
   </main>
 </body>

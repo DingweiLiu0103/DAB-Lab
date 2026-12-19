@@ -1,6 +1,6 @@
 document.addEventListener('click',async event=>{
   if(event.target.closest('.skip-link')){event.preventDefault();$('#main').focus();return;}
-  const link=event.target.closest('#rail a');
+  const link=event.target.closest('#rail a[href^="#"]');
   if(link && link.hash===(location.hash||'#experiments') && !event.ctrlKey && !event.metaKey && !event.shiftKey){
     event.preventDefault();
     window.scrollTo({top:0,behavior:'instant'});
@@ -9,7 +9,10 @@ document.addEventListener('click',async event=>{
   }
   const b=event.target.closest('[data-action]');if(!b)return;
   const menu=b.closest('.dropdown');
-  if(menu)menu.open=false;
+  if(menu){
+    menu.open=false;
+    menu.querySelector('summary').focus({preventScroll:true});
+  }
   const name=b.dataset.action,id=b.dataset.id, prior=b.textContent;
   try {
     if(name==='logout') {
@@ -27,7 +30,11 @@ document.addEventListener('click',async event=>{
     else if(name==='experiment-mode')switchExperimentMode(id);
     else if(name==='settings')settingsForm();
     else if(name==='run-dataset')newExperiment(null,[],id);
-    else if(name==='more-records'){home.limit+=15;render();}
+    else if(name==='more-records'){
+      const firstNew=home.limit;
+      home.limit+=15;render();
+      $$('.home-table .group-line .row-title')[firstNew]?.focus();
+    }
     else if(name==='expand-group') {
       const type=b.classList.contains('fold-title')?'fold-title':'fold-score';
       if(openGroups.has(id))openGroups.delete(id);else openGroups.add(id);
@@ -81,7 +88,14 @@ document.addEventListener('click',async event=>{
     else if (name==='resume') {
       b.disabled=true;await api('/api/experiments/resume',{id});toast('已加入队列，继续运行剩余题目');await refresh();
     }
-    else if(name==='filter'){ui.filter=id;home.limit=15;render();}else if(name==='clear-filters'){ui.filter='all';ui.search='';home.architecture='all';home.limit=15;render();}
+    else if(name==='filter'){ui.filter=id;home.limit=15;render();}
+    else if(name==='clear-filters'){
+      ui.filter='all';ui.search='';home.architecture='all';home.limit=15;render();
+      $('#experiment-search')?.focus();
+    }
+    else if(name==='clear-model-search'){
+      ui.modelSearch='';render();$('#model-search')?.focus();
+    }
     else if(name==='result-filter'){ui.resultFilter=id;render();}
     else if(name==='detail-tab'){ui.detailTab=id;if(id==='logs'&&!ui.selectedLog&&!liveStatus(detail.status))ui.selectedLog=detail.results.at(-1)?.id||'';render();}
     else if(name==='add-model')modelForm();else if(name==='edit-model')modelForm(id);
@@ -139,10 +153,32 @@ document.addEventListener('input',event=>{
 document.addEventListener('compositionend',event=>event.target.dispatchEvent(new Event('input',{bubbles:true})));
 document.addEventListener('change',event=>{if(event.target.id==='ocr-field'){ocrState.field=event.target.value;ocrState.filter=ocrState.field?'failed':'all';render();}if(event.target.id==='arch-filter'){home.architecture=event.target.value;home.limit=15;render();}if(event.target.id==='log-selection'){ui.selectedLog=event.target.value;render();}});
 document.addEventListener('click',event=>{$$('.dropdown[open]').forEach(d=>{if(!d.contains(event.target))d.open=false;});});
-document.addEventListener('keydown',event=>{if(event.key==='Escape')$$('.dropdown:not(.account-menu)[open]').forEach(d=>d.open=false);});
+document.addEventListener('keydown',event=>{
+  if(event.isComposing || event.defaultPrevented)return;
+  if(event.key==='Escape'){
+    const menu=$('.dropdown[open]');
+    if(menu){
+      event.preventDefault();
+      menu.open=false;
+      menu.querySelector('summary').focus({preventScroll:true});
+    }
+  }
+  if((event.ctrlKey||event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase()==='k'){
+    const scope=$('#dialog').open?$('#dialog'):$('#main').inert?$('#rail'):$('#main');
+    const input=scope.querySelector('input[type=search]:enabled');
+    if(!input?.getClientRects().length)return;
+    event.preventDefault();
+    input.focus();input.select();
+  }
+});
 $('#close-dialog').addEventListener('click',closeModal);
 $('#dialog').addEventListener('cancel',event=>{if(modalBusy)event.preventDefault();});
-$('#dialog').addEventListener('close',()=>{traceData=null;if(dialogTrigger?.isConnected)dialogTrigger.focus({preventScroll:true});});
+$('#dialog').addEventListener('close',()=>{
+  if($('#dialog').open)return;
+  traceData=null;
+  if(dialogTrigger?.isConnected)dialogTrigger.focus({preventScroll:true});
+  dialogTrigger=null;
+});
 if('scrollRestoration' in history)history.scrollRestoration='manual';
 window.addEventListener('hashchange',routeChanged);
 async function checkSession(){
@@ -224,11 +260,9 @@ $('#rail').addEventListener('click',event=>{
   if(event.target.closest('a,button[data-action]'))dismissRail();
 });
 document.addEventListener('keydown',event=>{
-  if(event.key!=='Escape'||$('#dialog').open)return;
-  if($('.account-menu').open){
-    $('.account-menu').open=false;
-    $('.account-menu summary').focus();
-  }else dismissRail();
+  if(event.key!=='Escape'||event.defaultPrevented||event.isComposing||$('#dialog').open)return;
+  if(event.target.matches('input[type=search]')&&event.target.value)return;
+  dismissRail();
 });
 window.addEventListener('hashchange',dismissRail);
 $('#rail-query').oninput=renderRail;

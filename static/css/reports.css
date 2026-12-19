@@ -62,7 +62,7 @@
 .differences { border-top: 1px solid var(--line); }
 .differences > summary { font-size: 13px; font-weight: 500; }
 .report-drill { margin: 0 0 14px; }
-.report-drill:not([open]) > summary { border: 1px solid var(--line); border-radius: 10px; background: white; }
+.report-drill:not([open]) > summary { border: 1px solid var(--line); border-radius: 10px; background:var(--surface); }
 .report-drill[open] > summary { padding: 4px 2px 14px; }
 .selection-report .report-group { margin-bottom: 14px; }
 .selection-report .report-links { align-items: center; }

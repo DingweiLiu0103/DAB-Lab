@@ -58,7 +58,7 @@ function metric(label, value, note = '') {
   return `<div class="metric"><div class="metric-label">${label}</div><div class="metric-value">${value}</div>${note ? `<div class="metric-note">${note}</div>` : ''}</div>`;
 }
 function filterButtons(items, current, actionName) {
-  return `<div class="filter-group" aria-label="筛选">${items.map(([id,label]) => `<button type="button" class="filter-button ${current === id ? 'active' : ''}" aria-pressed="${current === id}" data-action="${actionName}" data-id="${id}">${label}</button>`).join('')}</div>`;
+  return `<div class="filter-group" role="group" aria-label="筛选">${items.map(([id,label]) => `<button type="button" class="filter-button ${current === id ? 'active' : ''}" aria-pressed="${current === id}" data-action="${actionName}" data-id="${id}">${label}</button>`).join('')}</div>`;
 }
 function resultLabel(r) {
   if (r.validation_error) return '<span class="badge failed">判分异常</span>';
@@ -98,8 +98,13 @@ function icon(name) {
 }
 
 function modal(title,body) {
-  dialogTrigger=document.activeElement;
-  $('#dialog-title').textContent=title;$('#dialog-body').innerHTML=body;$('#dialog').showModal();$('#dialog').scrollTop=0;
+  const dialog=$('#dialog');
+  if(!dialog.open)dialogTrigger=document.activeElement;
+  $('#dialog-title').textContent=title;
+  $('#dialog-body').innerHTML=body;
+  dialog.showModal();
+  dialog.scrollTop=0;
+  $('#close-dialog').focus({preventScroll:true});
 }
 function closeModal() { if(!modalBusy) $('#dialog').close(); }
 function formActions(label,extra='') {
@@ -112,10 +117,13 @@ function bindForm(fn) {
     const b=event.target.querySelector('[type=submit]'),label=b.textContent;
     if(b.disabled)return;
     let retryAfter;
+    const cancel=event.target.querySelector('[data-action="close"]');
+    if(cancel)cancel.disabled=true;
     modalBusy=true;b.disabled=true;b.textContent='提交中…';$('#close-dialog').disabled=true;$('#form-error').textContent='';
     try {await fn(new FormData(event.target));modalBusy=false;$('#dialog').close();await refresh();}
     catch(e){retryAfter=e.retryAfter;$('#form-error').textContent=e.message;$('#form-error').scrollIntoView({block:'nearest'});}
     finally {
+      if(cancel)cancel.disabled=false;
       modalBusy=false;b.disabled=false;b.textContent=label;$('#close-dialog').disabled=false;
       if(retryAfter){
         b.disabled=true;

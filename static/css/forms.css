@@ -9,7 +9,7 @@ tbody tr:has(.row-title):hover .row-title{color:var(--accent)}
 .badge.completed{background:var(--success-bg);color:var(--green)}
 .badge.completed::before{background:var(--success-dot)}
 .badge.running,.badge.queued{color:var(--accent);background:var(--soft)}
-.badge.failed,.badge.interrupted{color:var(--red);background:#fef2f2}
+.badge.failed,.badge.interrupted{color:var(--red);background:var(--error-bg)}
 .filter-button{color:var(--muted);font-size:13px;padding:5px 12px;border-radius:7px}
 .filter-button.active{background:var(--soft);color:var(--accent);font-weight:600}
 .tab.active{color:var(--accent);border-color:var(--accent)}

@@ -23,12 +23,12 @@ function modelsPage() {
   const query=ui.modelSearch.trim().toLowerCase();
   const visible=state.models.filter(m=>[m.name,m.model,m.version,m.base_url,providerName(m)].join(' ').toLowerCase().includes(query));
   return heading('模型连接','',add)+`<section class="panel records model-records">
-    <div class="filters"><span class="model-count">共 ${state.models.length} 个连接</span>
+    <div class="filters"><span class="model-count" role="status">${query?'匹配 '+visible.length+' / '+state.models.length:'共 '+state.models.length} 个连接</span>
       <label class="search-box">${icon('search')}<input id="model-search" type="search" placeholder="搜索模型或接口" aria-label="搜索模型或接口" value="${esc(ui.modelSearch)}"></label>
     </div>
     ${visible.length?`<div class="connections">
     <table aria-label="模型连接"><thead><tr><th>模型</th><th>接口地址</th><th>测试状态</th><th class="numeric">操作</th></tr></thead>
-    <tbody>${visible.map(modelRow).join('')}</tbody></table></div>`:empty('没有匹配的模型','请尝试其他型号、版本或接口地址。')}</section>`;
+    <tbody>${visible.map(modelRow).join('')}</tbody></table></div>`:empty('没有匹配的模型','请尝试其他型号、版本或接口地址。',action('清除搜索','clear-model-search','','btn small'))}</section>`;
 }
 
 function providerName(model){
