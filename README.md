@@ -1,7 +1,9 @@
-<p align="center">
-  <img src="static/logo-color.png" width="76" alt="">
-</p>
-<h1 align="center">DAB Lab</h1>
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">
+    <img src="static/logo.png" width="44" align="absmiddle" alt="">
+  </picture> DAB Lab
+</h1>
 <p align="center">
   大模型数据分析与发票 OCR 评测工作台<br>
   让多个模型回答同一组题，逐题核对答案、工具调用、耗时和费用。<br>
