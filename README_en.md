@@ -4,7 +4,8 @@
 <h1 align="center">DAB Lab</h1>
 <p align="center">
   A local workbench for evaluating LLMs on data analysis and Chinese invoice OCR.<br>
-  Give models the same questions and compare answers, tool calls, latency and cost.
+  Give models the same questions and compare answers, tool calls, latency and cost.<br>
+  Data analysis evaluations use 104 questions across 17 datasets from <a href="https://github.com/ucbepic/DataAgentBench">Data Agent Benchmark (DAB)</a>.
 </p>
 <p align="center">
   <a href="README.md">中文</a> · <strong>English</strong>
@@ -57,7 +58,7 @@ The interface and detailed guides are in Chinese. The steps below include the la
 | [Custom datasets](docs/usage.md#自定义数据) | Answers on your own data | Import JSON with exact, numeric or set-based grading. |
 | [Concurrency tests](docs/usage.md#并发性能测试) | Time to first token, request latency and throughput for short and long inputs | The endpoint must support streaming Chat Completions and `stream_options.include_usage`. |
 
-The DAB questions and verifiers come from a [pinned DataAgentBench revision](https://github.com/ucbepic/DataAgentBench/tree/bf0751f801daf90ccf8bcc2b7910313a5e66e4f6). The full download is about 13.6 GB. Allow extra space to unpack the files and restore the databases. **ReAct** and **Plan-and-Execute** support all 104 questions once the databases are ready. For a three-way comparison, use the same selection from the 53 questions that **Single-Pass SQL** supports. These questions have no MongoDB dependencies.
+The full DAB download is about 13.6 GB. Allow extra space to unpack the files and restore the databases. **ReAct** and **Plan-and-Execute** support all 104 questions once the databases are ready. For a three-way comparison, use the same selection from the 53 questions that **Single-Pass SQL** supports. These questions have no MongoDB dependencies.
 
 | Filter datasets by source and capability | Compare concurrency across context lengths |
 | :---: | :---: |
@@ -73,6 +74,12 @@ Open **报告** (Report) from the experiment list and switch from the overall sc
 - Compare [reasoning settings](docs/usage.md#思考模式对比) by pass rate, latency and token usage. The report also shows costs when you configure prices and the provider returns complete usage data.
 - **引入历史成绩** (Add historical results) recalculates scores on shared questions with complete grades for all selected models. It makes no new model calls. [Comparison criteria](docs/usage.md#在报告里比较其他模型)
 - **Trial details** show model responses and tool calls. Export the report as JSON, save charts as SVG or 600 dpi PNG, or print to PDF. [Offline export and verification](docs/usage.md#离线导出和复核)
+
+## Dataset credits
+
+Thanks to the [ucbepic/DataAgentBench](https://github.com/ucbepic/DataAgentBench) team for publishing the DAB datasets, questions, reference answers and verifiers. DAB Lab uses a [pinned revision](https://github.com/ucbepic/DataAgentBench/tree/bf0751f801daf90ccf8bcc2b7910313a5e66e4f6). See [data provenance and verification](official/README.md) for details. Chinese invoice OCR uses separately imported samples and is scored independently.
+
+If you use DAB in your research, please cite the original paper, [Can AI Agents Answer Your Data Questions? A Benchmark for Data Agents](https://arxiv.org/abs/2603.20576).
 
 ## Local data and privacy
 

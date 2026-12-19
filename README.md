@@ -4,7 +4,8 @@
 <h1 align="center">DAB Lab</h1>
 <p align="center">
   大模型数据分析与发票 OCR 评测工作台<br>
-  让多个模型回答同一组题，逐题核对答案、工具调用、耗时和费用。
+  让多个模型回答同一组题，逐题核对答案、工具调用、耗时和费用。<br>
+  数据分析评测采用 <a href="https://github.com/ucbepic/DataAgentBench">Data Agent Benchmark（DAB）</a> 项目的 17 个数据集，共 104 道题。
 </p>
 <p align="center">
   <strong>中文</strong> · <a href="README_en.md">English</a>
@@ -55,7 +56,7 @@ python -m venv .venv
 | [自定义数据](docs/usage.md#自定义数据) | 模型在自己业务数据上的表现 | 导入 JSON，可按精确匹配、数值或集合判分 |
 | [并发性能](docs/usage.md#并发性能测试) | 长短上下文下的首 Token 等待时间、请求耗时和总吞吐量 | 接口需支持流式 Chat Completions 和 `stream_options.include_usage` |
 
-官方 DAB 题目和验证器来自 [DataAgentBench 固定版本](https://github.com/ucbepic/DataAgentBench/tree/bf0751f801daf90ccf8bcc2b7910313a5e66e4f6)。完整数据下载约 13.6 GB，解压和恢复数据库还需额外空间。数据就绪后，**ReAct** 和 **Plan-and-Execute** 可覆盖全部 104 题。**Single-Pass SQL** 支持其中 53 道不依赖 MongoDB 的题。比较三种架构时，请从这 53 题中选择同一组题。
+完整 DAB 数据下载约 13.6 GB，解压和恢复数据库还需额外空间。数据就绪后，**ReAct** 和 **Plan-and-Execute** 可覆盖全部 104 题。**Single-Pass SQL** 支持其中 53 道不依赖 MongoDB 的题。比较三种架构时，请从这 53 题中选择同一组题。
 
 | 按来源和能力筛选数据集 | 对比长短上下文的并发性能 |
 | :---: | :---: |
@@ -71,6 +72,12 @@ python -m venv .venv
 - 对比[思考模式](docs/usage.md#思考模式对比)时，可同时查看通过率、耗时和 Token 用量。配置单价且接口返回完整用量后，报告还会显示费用。
 - 点击「引入历史成绩」可对比往期实验。工作台只在所有模型均已完成判分的共同题目上重算成绩，无需再次调用模型。[查看对比条件](docs/usage.md#在报告里比较其他模型)
 - 打开试验详情可逐次核对模型输出和工具调用。报告支持导出 JSON，图表可导出 SVG、600 dpi PNG 或打印为 PDF。[离线导出和复核](docs/usage.md#离线导出和复核)
+
+## 数据集来源与致谢
+
+感谢 [ucbepic/DataAgentBench](https://github.com/ucbepic/DataAgentBench) 团队公开 DAB 数据集、题目、参考答案和验证器。DAB Lab 使用[固定版本](https://github.com/ucbepic/DataAgentBench/tree/bf0751f801daf90ccf8bcc2b7910313a5e66e4f6)进行评测，数据来源和校验方式见[题库说明](official/README.md)。中文发票 OCR 使用单独导入的票据，成绩独立计算。
+
+如果你的研究使用了 DAB 数据集，请引用原论文 [Can AI Agents Answer Your Data Questions? A Benchmark for Data Agents](https://arxiv.org/abs/2603.20576)。
 
 ## 本地数据与隐私
 
