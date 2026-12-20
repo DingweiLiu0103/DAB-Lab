@@ -10,12 +10,14 @@ const guideTopics={
   benchmark:['run','并发性能测试','设置并发和请求预算'],
   review:['check','复核与发布','核对出题内容和评分规则']
 };
-let guideMemory={};
+let guideMemory={},welcomeChecked=false;
 function readGuides(){
-  try{
-    const saved=JSON.parse(localStorage.getItem(guideKey)||'{}');
-    if(saved&&typeof saved==='object')guideMemory={...saved,...guideMemory};
-  }catch{ /* Storage can be disabled. Keep this tab's progress in memory. */ }
+  for(const storage of ['localStorage','sessionStorage']){
+    try{
+      const saved=JSON.parse(window[storage].getItem(guideKey));
+      if(saved&&typeof saved==='object')return {...guideMemory,...saved};
+    }catch{ /* Some browsers block persistent storage. */ }
+  }
   return guideMemory;
 }
 function markGuide(topic){
@@ -24,27 +26,29 @@ function markGuide(topic){
   const next={seen:!route.demo||previous.seen===true};
   for(const id of Object.keys(guideTopics))if(previous[id]===true||id===topic)next[id]=true;
   guideMemory=next;
-  try{localStorage.setItem(guideKey,JSON.stringify(next));}catch{ /* in-memory fallback */ }
+  for(const storage of ['localStorage','sessionStorage']){
+    try{window[storage].setItem(guideKey,JSON.stringify(next));break;}catch{ /* Fall back to this tab. */ }
+  }
   syncGuideEntry();
 }
 function syncGuideEntry(){
   const status=readGuides();
   $('#guide-entry')?.classList.toggle('unread',!status.seen);
   for(const el of $$('[data-guide-done]'))el.hidden=status[el.dataset.guideDone]!==true;
-  if($('#guide-welcome')&&status.seen)$('#guide-welcome').hidden=true;
 }
 function guideCheck(id){
   return `<small class="guide-read" data-guide-done="${id}" hidden>${icon('check')}看过</small>`;
 }
-function guideWelcome(){
-  return `<section id="guide-welcome" ${readGuides().seen?'hidden':''}>
-    <span class="guide-symbol">${icon('guide')}</span><section><strong>第一次使用？</strong>
-    <p>从一份示例报告开始，看看两个模型的答案哪里不同。无需密钥。</p></section>
-    ${action('开始引导','guide-center','','btn primary')}${action('跳过','guide-skip','','text-btn')}
-  </section>`;
+// The workspace can already contain other colleagues' experiments on a first visit.
+function welcomeNewUser(){
+  if(welcomeChecked||!state.username||document.hidden)return;
+  welcomeChecked=true;
+  if(readGuides().seen||activeGuide||$('#dialog').open)return;
+  guideCenter(true);
 }
-function guideCenter(){
-  modal('使用引导',`<section class="guide-menu">
+function guideCenter(welcome=false){
+  modal(welcome?'欢迎使用 '+identity.name:'使用引导',`<section class="guide-menu" ${welcome?'id="guide-welcome"':''}>
+    ${welcome?'<p class="guide-intro">先跟着示例体验，或直接选择任务。随时可从侧栏「使用引导」重新打开。</p>':''}
     <section class="guide-demo"><div>${icon('report')}<span>无需密钥 · 约 1 分钟</span>${guideCheck('report')}</div>
       <h3>两款模型都得了 50%，该怎么选？</h3>
       <p>用 12 道订单和库存题，跟着示例从总分找到具体的 SQL 差异。</p>
@@ -60,7 +64,10 @@ function guideCenter(){
     }).join('')}
     <p class="guide-safety">引导不会自动发送消息、调用模型或启动实验。</p>
   </section>`);
-  if(dialogTrigger?.closest('#guide-welcome'))dialogTrigger=$(smallScreen.matches?'#rail-open':'#guide-entry');
+  if(welcome){
+    dialogTrigger=$('#main');
+    $('.guide-demo a').focus({preventScroll:true});
+  }
   markGuide();
 }
 
@@ -68,7 +75,8 @@ function guideCenter(){
 function setGuideHelp(){
   if(activeGuide?.layer.parentNode===$('#dialog'))endGuide(false,false);
   const button=$('#guide-context');
-  if(!button)return;
+  if(!button)return; // The public demo has its own minimal dialog header.
+  $('#guide-skip').hidden=!$('#guide-welcome');
   let id='';
   if($('.connection-form'))id='model';
   else if($('#sc-start'))id='scenario';

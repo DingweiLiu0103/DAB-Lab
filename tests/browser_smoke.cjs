@@ -141,6 +141,8 @@ async function run(){
     await el('#password').fill('disposable-login');
     await el('#confirm').fill('disposable-login');
     await click('#login-submit');
+    await visible('#dialog[open] #guide-welcome');
+    await click('#close-dialog');
     await visible('.starter');
     await shot('starter');
     await unframed('.starter');
@@ -177,6 +179,37 @@ async function run(){
     await shot('retail');
     const batch=await submit();
     await has('.failure-replay','2 / 2');
+    // Another browser signs into the same workspace after it already has experiments.
+    const colleague=await browser.newPage({isMobile:true,hasTouch:true,viewport:{width:320,height:568},locale:'zh-CN'});
+    try{
+      colleague.setDefaultTimeout(10000);
+      colleague.on('pageerror',e=>errors.push(e.message));
+      const find=selector=>colleague.locator(selector).first();
+      async function login(){
+        await find('#username').fill('browser-test');
+        await find('#password').fill('disposable-login');
+        await find('#login-submit').tap();
+        await find('.records').waitFor();
+      }
+      await colleague.goto(base+'/');
+      await login();
+      await find('#dialog[open] #guide-welcome').waitFor();
+      assert.ok(await find('#guide-skip').evaluate(b=>b.getBoundingClientRect().bottom<=innerHeight));
+      await find('#guide-skip').tap();
+      await find('#rail-open').tap();
+      await find('.account-menu summary').tap();
+      await find('[data-action=logout]').tap();
+      await login();
+      assert.ok(await find('#dialog').isHidden());
+      await find('#rail-open').tap();
+      await find('#guide-entry').tap();
+      await find('.guide-menu').waitFor();
+      await find('[data-action=guide-topic][data-id=workspace]').tap();
+      await find('.guide-card').waitFor();
+      await find('[data-tour=skip]').tap();
+      assert.ok(await find('.records').isVisible());
+      console.log('PASS first login with existing experiments, skip, sign out, sign in and mobile replay');
+    }finally{await colleague.close();}
     await click('a[href="#report/'+batch.id+'"]');
     await unframed('#report-content');
     await page.setViewportSize({width:320,height:568});

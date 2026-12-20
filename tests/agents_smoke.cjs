@@ -79,6 +79,9 @@ async function run(firstRun){
       passed=true;
       return;
     }
+    await at('#dialog[open] #guide-welcome').waitFor();
+    await page.keyboard.press('Escape');
+    await at('#dialog').waitFor({state:'hidden'});
     await click('[data-nav=assistant]');
     await has('#assistant-sync','已就绪');
     await at('.assistant-intro').waitFor();

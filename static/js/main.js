@@ -16,7 +16,7 @@ document.addEventListener('click',async event=>{
   const name=b.dataset.action,id=b.dataset.id, prior=b.textContent;
   try {
     if(name==='guide-center')guideCenter();
-    else if(name==='guide-skip'){markGuide();$('#main').focus({preventScroll:true});}
+    else if(name==='guide-skip')closeModal();
     else if(name==='guide-topic'){b.disabled=true;await openGuideTopic(id);}
     else if(name==='guide-topic-help')startGuide(id);
     else if(name.startsWith('assistant-'))await assistantClick(name.slice(10),id,b);

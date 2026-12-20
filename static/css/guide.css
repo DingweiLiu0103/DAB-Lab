@@ -1,13 +1,11 @@
 /* Guided practice on the workspace and the public demo. */
 #guide-entry.unread::after{content:"";width:6px;height:6px;border-radius:50%;background:var(--accent);margin-left:auto}
 .rail-closed #guide-entry.unread::after{display:none}
-#guide-welcome{display:flex;align-items:center;gap:14px;margin:0 0 22px;padding:14px 16px;border-radius:12px;background:var(--soft)}
-#guide-welcome section{flex:1}
-#guide-welcome strong{font-size:1.04rem}
-#guide-welcome p,.guide-menu p{margin:3px 0 0;color:var(--secondary);font-size:.94rem}
-#guide-welcome .text-btn{padding:8px;color:var(--secondary)}
+.guide-menu p{margin:3px 0 0;color:var(--secondary);font-size:.94rem}
+.guide-menu .guide-intro{margin:0 0 16px;line-height:1.65}
+#guide-skip{margin-left:auto;white-space:nowrap;min-height:42px;padding-inline:6px}
+.dialog-top:has(#guide-skip:not([hidden])) h2{overflow-wrap:anywhere}
 .guide-symbol{display:inline-grid;place-items:center;width:40px;height:40px;flex:none;border-radius:12px;background:var(--soft);color:var(--accent)}
-#guide-welcome .guide-symbol{background:var(--surface)}
 .guide-symbol svg{width:21px;height:21px}
 #guide-context{margin-left:auto;white-space:nowrap;font-size:14px}
 #dialog:has(.guide-menu){width:min(540px,calc(100vw - 24px))}
@@ -59,12 +57,8 @@
 .guide-card footer .text-btn{margin-right:auto;color:var(--muted);padding:7px 0}
 .guide-card .btn.small{min-height:36px;font-size:14px;padding:6px 13px}
 @media screen and (max-width:640px){
-  #guide-welcome{display:grid;grid-template-columns:1fr auto;gap:8px 16px;padding:14px}
-  #guide-welcome .guide-symbol{display:none}
-  #guide-welcome section{grid-column:1/-1}
-  #guide-welcome .btn{justify-self:start}
-  #dialog .dialog-top:has(#guide-context:not([hidden])){gap:8px}
-  #dialog .dialog-top:has(#guide-context:not([hidden])) h2{font-size:16px}
+  #dialog .dialog-top:has(:is(#guide-context,#guide-skip):not([hidden])){gap:8px}
+  #dialog .dialog-top:has(:is(#guide-context,#guide-skip):not([hidden])) h2{font-size:16px}
   #guide-context{font-size:13px;min-height:42px}
   .guide-card{padding:14px 16px}
   .guide-card h3{font-size:17px;margin:6px 0 4px}
@@ -94,4 +88,4 @@
 @media screen and (max-height:620px){
   body:has(.guide-chart) .benchmark .figure-sheet svg.paper-plot{max-height:max(120px,calc(100dvh - 160px));min-width:0}
 }
-@media print{#guide-layer,.guide-demo-start,#guide-context,#guide-welcome{display:none}}
+@media print{#guide-layer,.guide-demo-start,#guide-context,#guide-skip,#guide-welcome{display:none}}

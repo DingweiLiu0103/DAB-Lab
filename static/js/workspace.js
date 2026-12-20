@@ -233,6 +233,7 @@ async function refresh() {
     $('#sync-state').textContent = state.experiments.some(e => liveStatus(e.status)) || state.official_dab?.datasets?.some(d=>d.install?.status==='running') ? '运行中' : '';
     $('#sync-state').classList.remove('error');
     if (!$('#dialog').open) render();
+    welcomeNewUser();
   } catch (e) {
     if (requested.page !== route.page || requested.id !== route.id || requested.reportKey !== route.reportKey) return;
     if(!$('#sync-state').classList.contains('error') && lastView && !lastView.includes('class="loading"')){

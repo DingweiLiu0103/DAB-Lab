@@ -29,7 +29,17 @@ module.exports=async function guides({page,at,click,close,has,shot}){
     await at('.guide-menu').waitFor();
   };
   const topic=id=>click('[data-action=guide-topic][data-id='+id+']');
-  await click('#guide-welcome [data-action=guide-center]');
+  await at('#dialog[open] #guide-welcome').waitFor();
+  assert.ok(await at('#guide-skip').isVisible());
+  assert.equal(await page.evaluate(()=>document.activeElement.matches('.guide-demo a')),true);
+  await click('#guide-skip');
+  await at('#dialog').waitFor({state:'hidden'});
+  assert.ok(await at('.starter').isVisible());
+  await page.reload();
+  await at('.starter').waitFor();
+  assert.ok(await at('#dialog').isHidden());
+  await menu();
+  assert.ok(await at('#guide-skip').isHidden());
   await shot('guide-menu');
   const popup=page.waitForEvent('popup');
   await click('.guide-demo a');
@@ -136,5 +146,5 @@ module.exports=async function guides({page,at,click,close,has,shot}){
   assert.ok(await at('#guide-welcome').isHidden());
   assert.deepEqual(writes,[]);
   page.off('request',watch);
-  console.log('PASS interactive guide, demo drill-down, restart, keyboard, mobile and no writes');
+  console.log('PASS automatic guide, skip, refresh, manual replay, demo drill-down, keyboard, mobile and no writes');
 };

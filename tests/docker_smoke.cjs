@@ -74,7 +74,7 @@ async function test(){
     await page.locator('.guide-step').filter({hasText:'1 / 4'}).waitFor();
     await page.locator('[data-tour=skip]').click();
     await login(true);
-    await page.locator('#guide-welcome').waitFor();
+    await page.locator('#dialog[open] #guide-welcome').waitFor();
     await page.locator('[data-action=guide-skip]').click();
     assert.ok(await page.locator('#guide-welcome').isHidden());
     await page.locator('.starter [data-action=sample-draft]').click();

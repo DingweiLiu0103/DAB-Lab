@@ -44,7 +44,7 @@ Docker 默认项目 `dab-lab`、服务 `web`、容器 `dab-lab-web-1`。保留 C
 
 - [对话组件](docs/development.md#更新助手对话组件)在进入助手时加载。修改源代码或锁文件后，依次执行 `npm.cmd ci --prefix assistant-ui --ignore-scripts --no-audit --no-fund`、`npm.cmd run build --prefix assistant-ui` 和 `npm.cmd run check --prefix assistant-ui`。一起提交生成的 `static/dsh-chat.js`、`static/dsh-LICENSES.txt`，不要手工编辑生成文件。普通部署只需要安装 `agent-runtime`。
 - 由 `dab/models/streaming.py` 拼接完整工具调用，私有思考字段和原始工具参数不进入浏览器事件。`@` 引用按类型和 ID 在服务端重新解析。已有草稿的可编辑授权另行核对版本。更换助手模型要开新对话。
-- 改动表单或示例报告时，核对 `static/js/guide.js` 中的目标控件和提示文案。`static/js/tour.js` 负责定位、键盘与退出处理。切换步骤不能提交表单、发送助手消息或代替用户确认。`tests/guides.cjs` 由首次使用流程调用。
+- 改动表单或示例报告时，核对 `static/js/guide.js` 中的目标控件和提示文案。`static/js/tour.js` 负责定位、键盘与退出处理。切换步骤不能提交表单、发送助手消息或代替用户确认。首次引导按浏览器记录，与已有实验数量无关。`tests/guides.cjs` 覆盖首次使用，`tests/browser_smoke.cjs` 覆盖同事登录已有实验的工作区。
 - 用 `node tests/agents_smoke.cjs` 验证无密钥初次使用、桌面和窄屏、中文输入、引用、工具确认、断线恢复和停止。用 `node tests/browser_smoke.cjs` 验证选题、比较模型、预算、报告和本地场景。检查真实页面，注意焦点、长文本、滚动与深色模式。
 
 ## 添加一个智能体工具

@@ -26,6 +26,7 @@ module.exports=async function onboarding({page,at,click,close,has,shot}){
   await has('.starter','配置第一个模型');
   assert.equal(await page.locator('[data-action=quick-retail]').count(),0);
   assert.equal(await at('.starter .demo-link').getAttribute('href'),'/demo');
+  await at('#dialog[open] #guide-welcome').waitFor();
   await shot('first-start');
   await widths('first-start');
   await require('./guides.cjs')({page,at,click,close,has,shot});
