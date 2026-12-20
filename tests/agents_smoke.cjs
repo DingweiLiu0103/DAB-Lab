@@ -37,10 +37,23 @@ async function run(firstRun){
     const click=sel=>at(sel).click();
     const has=(sel,text)=>page.locator(sel).filter({hasText:text}).first().waitFor({state:'visible'});
     const close=()=>click('#close-dialog');
+    async function assistantLayout(){
+      const layout=await at('.assistant-panel').evaluate(node=>{
+        const s=getComputedStyle(node);
+        return {
+          border:parseFloat(s.borderInlineStartWidth)+parseFloat(s.borderInlineEndWidth),
+          shadow:s.boxShadow,
+          fits:document.documentElement.scrollHeight<=innerHeight+1,
+          composer:document.querySelector('#assistant-send').getBoundingClientRect().bottom<=innerHeight+1
+        };
+      });
+      assert.deepEqual(layout,{border:0,shadow:'none',fits:true,composer:true});
+    }
     async function mobile(name){
       await page.setViewportSize({width:390,height:844});
       await page.emulateMedia({colorScheme:'dark'});
       await shot(name+'-mobile');
+      await assistantLayout();
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1&&!Array.from(document.querySelectorAll('.assistant-compose,#assistant-feed,.assistant-options')).some(el=>el.scrollWidth>el.clientWidth+1)),name+' overflow');
       await page.emulateMedia({colorScheme:'light'});
       await page.setViewportSize({width:1360,height:950});
@@ -70,6 +83,7 @@ async function run(firstRun){
     await has('#assistant-sync','已就绪');
     await at('.assistant-intro').waitFor();
     await shot('assistant-start');
+    await assistantLayout();
     await mobile('assistant-start');
     await click('[data-action=assistant-example]');
     assert.match(await at('#assistant-message').inputValue(),/工单/);

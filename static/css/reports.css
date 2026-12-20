@@ -127,8 +127,21 @@
   .report-stack .numeric details{clear:both}
   .report-stack .numeric{display:flow-root}
 }
+@container selection (max-width: 450px) {
+  .selection-report .heading h1 { text-wrap: balance; }
+  .selection-report .heading-actions { width: 100%; }
+  .selection-report .heading-actions > * { flex: 1 0 40%; }
+  .selection-report .heading-actions summary { width: 100%; }
+  .selection-report .heading-actions .dropdown:nth-child(odd) .dropdown-menu { left: 0; right: auto; }
+  main .selection-report .tabs:has(> :nth-child(7)) { flex-wrap: wrap; gap: 0 4px; }
+  main .selection-report .tabs:has(> :nth-child(7)) .tab { flex: 1 0 21%; min-height: 44px; }
+}
+@container selection (max-width: 370px) {
+  main .selection-report .tabs { flex-wrap: wrap; gap: 0 8px; }
+  main .selection-report .tabs .tab { flex: 1 0 26%; min-height: 44px; }
+  main .selection-report .tabs:not(:has(> :nth-child(5))) .tab { flex-basis: 40%; }
+}
 @container selection (max-width: 350px) {
-  .selection-report .tabs { gap: 12px; }
   .arch-metrics tbody tr { padding: 11px; gap: 8px 3px; }
   .arch-metrics tbody td.arch-rate::before { display: none; }
   .arch-metrics tbody td { font-size: 12px; }

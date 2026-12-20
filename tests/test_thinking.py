@@ -11,7 +11,7 @@ from unittest.mock import patch
 from dab import storage as s
 from dab.datasets import invoice
 from dab.evaluation import engine, experiments
-from dab.reports import analysis_report, offline_report
+from dab.reports import analysis_report, offline_report, summary_report
 from tests.fixtures import make_invoices
 
 
@@ -125,6 +125,21 @@ class ThinkingTests(unittest.TestCase):
         html = offline_report.render(runs, offline_report.build(runs))
         self.assertIn('开启思考', html)
         self.assertIn('关闭思考', html)
+
+    def test_subsecond_timings_in_reports(self):
+        runs = self.execute()
+        for run in runs:
+            on = run['config']['thinking_mode'] == 'on'
+            run['results'][0]['seconds'] = 0.652 if on else 0.351
+        report = offline_report.build(runs)
+        self.assertAlmostEqual(report['thinking_pairs'][0]['avg_seconds_delta'], 0.301)
+        full = offline_report.render(runs, report)
+        summary = summary_report.render(summary_report.build(report))
+        for seconds in ('0.351', '0.652'):
+            self.assertGreaterEqual(full.count(seconds + ' 秒'), 2)
+            self.assertIn(seconds, summary)
+        self.assertEqual(offline_report.seconds_value(None), '—')
+        self.assertEqual(offline_report.seconds_value(12.34), '12.3')
 
     def test_explicit_format_default_and_rejection(self):
         self.execute(thinking_mode='default')

@@ -1,5 +1,5 @@
 /* DSH Web markup, using the same tokens and measures as the Lab dialogs. */
-.assistant-viewport{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
+.assistant-viewport{position:relative;flex:1;min-height:96px;display:flex;flex-direction:column}
 .assistant-mode label{display:inline-flex;align-items:center;gap:6px;cursor:pointer;color:var(--secondary);font-size:13px;white-space:nowrap}
 .assistant-mode input[type="checkbox"],.dsh-markdown input[type="checkbox"]{width:15px;height:15px;min-height:0;padding:0;margin:0;accent-color:var(--accent);border-radius:4px}
 .assistant-panel.dragging .assistant-viewport:after{content:"松开以预览表格或场景包";position:absolute;inset:12px;border-radius:12px;border:2px dashed var(--accent);background:color-mix(in srgb,var(--soft) 95%,transparent);color:var(--accent);font-weight:600;display:grid;place-items:center;pointer-events:none;z-index:2}
@@ -86,8 +86,6 @@
 @media(max-width:780px){
   .assistant-mode label{font-size:12px;gap:4px}
   .assistant-mode input[type="checkbox"]{width:14px;height:14px}
-  .assistant-panel{overflow-y:auto}
-  .assistant-panel .assistant-viewport{min-height:96px}
   .assistant-panel .assistant-meta{column-gap:7px}
   .assistant-meta>span+span{padding-left:7px}
   .dsh-markdown,.assistant-output{font-size:14px}
@@ -125,7 +123,6 @@
   .assistant-options{grid-template-columns:auto auto minmax(0,1fr) auto auto}
   #assistant-mention.btn{width:30px;font-size:15px}
   #assistant-menu [role=option] span:last-child{max-width:92px}
-  .assistant-panel{height:calc(100dvh - 95px);min-height:495px}
   .assistant-advice span{font-size:11px}
   .assistant-options #assistant-send{width:34px;height:34px;min-width:34px;min-height:34px}
 }
@@ -144,7 +141,6 @@
   .assistant-options #assistant-model{grid-column:1;grid-row:2}
   .assistant-options #assistant-limit{grid-column:2/4;grid-row:2}
   .assistant-options #assistant-send{grid-column:4;grid-row:2}
-  .assistant-panel{height:calc(100dvh - 142px)}
   .assistant-panel:has(#assistant-attachment:not([hidden])) .assistant-intro h2{display:none}
 }
 @media(max-height:710px) and (max-width:780px){

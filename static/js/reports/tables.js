@@ -1,6 +1,5 @@
 const deltaText = n => n==null ? '—' : (n>0?'+':'')+(n*100).toFixed(1);
 const moneyText = n => n==null ? '—' : '$'+Number(n).toFixed(5);
-const secondsText = n => n==null ? '—' : Number(n).toFixed(1)+' s';
 const amountText = n => n==null ? '—' : fmt(n);
 
 function reportTable(columns,rows,footer='',matrix=false) {

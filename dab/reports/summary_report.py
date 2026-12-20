@@ -2,7 +2,7 @@
 
 import math
 
-from .offline_report import ARCH, CSS, h, pct, table
+from .offline_report import ARCH, CSS, h, pct, seconds_value, table
 
 SCOPES = {
     'starter': '双库试跑',
@@ -129,7 +129,7 @@ def render(doc):
                         f"{m['passed']} / {m['scored']}",
                         pct(m['pass1']),
                         pct(m['field_accuracy' if invoice else 'stability']),
-                        number(m['avg_seconds'], 2),
+                        seconds_value(m['avg_seconds'], 2),
                         number(m['avg_tokens'], 1),
                         number(m['avg_cost'], 6),
                     ]

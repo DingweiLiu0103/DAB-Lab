@@ -62,6 +62,12 @@ def h(value):
     return escape(str(value))
 
 
+def seconds_value(seconds, digits=1):
+    if seconds is None:
+        return '—'
+    return f'{seconds:.{3 if 0 < seconds < 1 else digits}f}'
+
+
 def pct(x):
     if x is None:
         return '—'
@@ -127,7 +133,7 @@ def details(row, arch, multiple):
     )
     summary = (
         f"<summary><b>{h(label)}</b><span>第 {row['repeat'] + 1} 次</span>{judgement}"
-        f"<span>{token}</span><span>{row['seconds']:.1f} 秒</span></summary>"
+        f"<span>{token}</span><span>{seconds_value(row['seconds'])} 秒</span></summary>"
     )
     content = [f"<b>模型答案</b><pre>{shown(row.get('answer'), 3600)}</pre>"]
     if row.get('error'):
@@ -234,7 +240,7 @@ def render(exps, report):
                     f"{m['passed']} / {m['scored']}",
                     pct(m['trial_pass_rate']),
                     pct(m['stability']),
-                    f"{m['avg_seconds']:.1f} 秒" if m['avg_seconds'] is not None else '—',
+                    f"{seconds_value(m['avg_seconds'])} 秒" if m['avg_seconds'] is not None else '—',
                     f"{m['tokens']:,}" if m['tokens'] is not None else '—',
                     f"{m['reasoning_tokens']:,}" if m.get('reasoning_tokens') is not None else '—',
                     f"{m['tool_errors']} / {m['tool_calls']}",

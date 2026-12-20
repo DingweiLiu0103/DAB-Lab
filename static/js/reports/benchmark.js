@@ -25,12 +25,15 @@ function thinkingTable({pair,series,protocol}) {
     `${m.passed} / ${m.scored}`
   ]);
   const text=`开启后 Pass@1 变化 ${deltaText(pair.delta)} 个百分点 · ${pairButtons(pair)}`;
+  const changes=[['平均耗时',pair.avg_seconds_delta,secondsText],['平均 Token',pair.avg_tokens_delta,amountText]]
+    .filter(([,value])=>Number.isFinite(value))
+    .map(([name,value,format])=>` · ${name} ${value>0?'+':''}${format(value)}`).join('');
   const evidence=pair.signals_consistent?'':' · 按请求分组，接口未提供完整的推理信号';
   return `<section class="panel thinking-comparison"><div class="panel-head">
     <h2>${esc(modelLabel(series[0].model))} · ${esc(protocol)} · 思考模式</h2>
     <small>${pair.paired_questions} 道配对题</small></div>
     ${reportTable(['请求模式','Pass@1','平均耗时','平均 Token','平均推理 Token','平均费用','通过 / 已评分'],rows)}
-    <div class="table-foot">${text}${esc(evidence)}</div>
+    <div class="table-foot">${text}${changes}${esc(evidence)}</div>
     </section>`;
 }
 function benchmarkPanels(report,families) {
@@ -87,6 +90,15 @@ function figureLines(value,maxWidth,size) {
   }
   return [...lines,line];
 }
+function seriesInk(item,index) {
+  return inks[({single:0,react:1,plan:2}[item.architecture]??index)%inks.length];
+}
+function scrollLegend(series) {
+  return `<div class="scroll-legend" aria-hidden="true">${series.map((item,i)=>{
+    const [edge,fill]=seriesInk(item,i);
+    return `<span><svg width="19" height="12" viewBox="0 0 19 12"><rect x=".5" y=".5" width="18" height="11" fill="${fill}" stroke="${edge}"/></svg>${esc(item.label)}</span>`;
+  }).join('')}</div>`;
+}
 function paperPlot(series,columns,summary,partial,narrow=false) {
   const count=columns.length, n=series.length;
   const compact=narrow||count>8, labels=columns.map(c=>c.label);
@@ -100,7 +112,7 @@ function paperPlot(series,columns,summary,partial,narrow=false) {
   const labelLines=labels.map(name=>figureLines(name,rotate?210:step-12,scale));
   const depth=Math.max(...labelLines.map(lines=>rotate?
     Math.max(...lines.map(t=>typeWidth(t,scale)))*.68+lines.length*scale:lines.length*(scale+4)));
-  const paint=(i)=>inks[({single:0,react:1,plan:2}[series[i].architecture]??i)%inks.length];
+  const paint=i=>seriesInk(series[i],i);
   const mark=(x,y,i)=>`<rect x="${x}" y="${y}" width="24" height="13" fill="${paint(i)[1]}" stroke="${paint(i)[0]}" stroke-width="1.2"></rect>`;
   const rows=[{width:0,items:[]}];
   series.forEach((s,i)=>{
@@ -144,7 +156,7 @@ function paperPlot(series,columns,summary,partial,narrow=false) {
   const split=summary?`<path d="M${left+step} ${top-18}V${base}" stroke="#8f9da4" stroke-dasharray="6 4"></path>`:'';
   return `<svg class="paper-plot" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="group" aria-label="Pass@1 通过率${partial?'，部分结果':''}" font-family="${paperFonts}" font-size="17" fill="#161d22" stroke="none" stroke-width="1" stroke-linecap="butt" stroke-linejoin="miter">
     <rect width="${w}" height="${h}" fill="white"></rect>
-    ${legend}${ticks}${split}${blocks}
+    <g class="plot-legend">${legend}</g>${ticks}${split}${blocks}
     <path d="M${left} ${top-21}V${base}h${graphWidth}" stroke="#192228" stroke-width="1.4" fill="none"></path>
     <text transform="translate(19 ${top+height/2}) rotate(-90)" text-anchor="middle" font-size="18">Pass@1 (%)</text>
     </svg>`;
@@ -187,6 +199,7 @@ function benchmarkChart(report,families) {
     </div>
     <figure class="journal-figure">
       <div class="figure-sheet ${wide?'wide':columns.length>8?'many':''}" tabindex="0" role="region" aria-label="基准图，可横向滚动">
+        ${scrollLegend(series)}
         ${paperPlot(series,columns,summary,partial)}
         ${portable?'<div class="figure-narrow">'+paperPlot(series,columns,summary,partial,true)+'</div>':''}
       </div>

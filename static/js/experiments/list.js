@@ -83,7 +83,7 @@ function spotlight(g) {
     const fraction=e.total?pct(completed/e.total):'—';
     const counts=fmt(completed)+' / '+fmt(e.total);
     const judged=scored?fmt(passed)+' / '+fmt(scored):'待评分';
-    const avg=completed && Number.isFinite(seconds)?(seconds/completed).toFixed(1)+' s':'—';
+    const avg=secondsText(completed && Number.isFinite(seconds)?seconds/completed:null);
     const status=e.waiting_for?.length?'等待数据':e.cancel_requested&&liveStatus(e.status)?'取消中':statusNames[e.status];
     return `<a class="bench-line" data-arch="${esc(e.config.architecture)}" href="#experiments/${esc(e.id)}">
       <div class="live-method"><strong>${recordTypes[e.config.architecture]}</strong><small>${esc(thinkingLabel(e.config))}</small></div>
@@ -145,7 +145,7 @@ function rowsForGroup(g) {
     <td class="score-cell numeric">${mark}</td>
     <td class="created-cell">${date(e.created_at)}</td>
     <td class="op-cell"><div class="row-actions"><a href="${report}">报告${icon('link')}</a>${replayControl(g)}${deleteControl(g.rows)}</div></td>
-    </tr>${batch && open?g.rows.map(r=>`<tr class="child-line" data-arch="${esc(r.config.architecture)}"><td class="child-name" title="${esc(archHelp[r.config.architecture])}"><a href="#experiments/${esc(r.id)}">${icon(r.config.architecture)}${arch[r.config.architecture]}${thinkingSuffix(r.config)}</a></td><td class="arch-cell">每题 ${r.config.repeats} 次</td><td class="status-cell">${badge(r.status)}</td><td class="progress-cell">${r.stats.completed} <em>/</em> ${r.total}</td><td class="numeric score-cell">${result(r)}</td><td class="created-cell">${Number(r.stats.seconds||0).toFixed(1)} s</td><td class="op-cell numeric"><a href="#experiments/${esc(r.id)}">查看详情</a>${deleteControl([r])}</td></tr>`).join(''):''}`;
+    </tr>${batch && open?g.rows.map(r=>`<tr class="child-line" data-arch="${esc(r.config.architecture)}"><td class="child-name" title="${esc(archHelp[r.config.architecture])}"><a href="#experiments/${esc(r.id)}">${icon(r.config.architecture)}${arch[r.config.architecture]}${thinkingSuffix(r.config)}</a></td><td class="arch-cell">每题 ${r.config.repeats} 次</td><td class="status-cell">${badge(r.status)}</td><td class="progress-cell">${r.stats.completed} <em>/</em> ${r.total}</td><td class="numeric score-cell">${result(r)}</td><td class="created-cell">${Number.isFinite(r.stats.seconds)?'累计 '+secondsText(r.stats.seconds):'—'}</td><td class="op-cell numeric"><a href="#experiments/${esc(r.id)}">查看详情</a>${deleteControl([r])}</td></tr>`).join(''):''}`;
 }
 function experimentStarter(){
   const ready=state.models.filter(m=>m.has_key).length;
@@ -182,6 +182,7 @@ function experimentsPage() {
   const controls=(groups.some(g=>g.first.grading_kind!=='benchmark')?action(icon('compare')+'对比实验','compare-runs'):'')+action(icon('plus')+'新建实验','new','','btn primary');
   const headingHtml=heading('实验记录','',controls);
   if(!groups.length)return headingHtml+experimentStarter();
+  const timeColumn=matches.some(g=>g.rows.length>1 && openGroups.has(g.id))?'创建 / 耗时':'创建时间';
   const labels=[['all','全部 '+groups.length],['active','进行中'],['completed','已完成'],['failed','有失败项']];
   return headingHtml+(active && !filtered?spotlight(active):'')+`<section class="panel records">
     <div class="filters">
@@ -192,7 +193,7 @@ function experimentsPage() {
       </div>
     </div>
     ${filtered && matches.length?`<div class="match-count" role="status">找到 ${matches.length} 组实验${action('清除筛选','clear-filters','','text-btn')}</div>`:''}
-    ${matches.length?`<div class="table-wrap"><table class="home-table" aria-label="实验记录"><thead><tr><th>实验名称</th><th>架构 / 并发</th><th>状态</th><th>已运行 / 计划</th><th class="numeric">${matches.some(g=>g.first.grading_kind==='benchmark')?'实验结果':matches.some(g=>g.first.grading_kind==='invoice')?'准确率 / Pass@1':'Pass@1'}</th><th>创建时间</th><th class="numeric">操作</th></tr></thead>
+    ${matches.length?`<div class="table-wrap"><table class="home-table" aria-label="实验记录"><thead><tr><th>实验名称</th><th>架构 / 并发</th><th>状态</th><th>已运行 / 计划</th><th class="numeric">${matches.some(g=>g.first.grading_kind==='benchmark')?'实验结果':matches.some(g=>g.first.grading_kind==='invoice')?'准确率 / Pass@1':'Pass@1'}</th><th>${timeColumn}</th><th class="numeric">操作</th></tr></thead>
     <tbody>${matches.slice(0,home.limit).map(rowsForGroup).join('')}</tbody></table></div>`:empty('没有匹配的记录','请尝试其他关键词或筛选条件。',action('清除筛选','clear-filters','','btn small'))}
     ${matches.length>home.limit?`<div class="table-foot">已显示 ${home.limit} / ${matches.length} 组${action('加载更多','more-records','','text-btn')}</div>`:''}
   </section>`;

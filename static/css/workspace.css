@@ -18,16 +18,9 @@
     min-height:38px;padding-inline:15px;border-radius:10px;font-size:.94rem
   }
   main#main .heading-actions .btn:not(.primary){border-color:var(--control-line)}
-  main#main .panel,main#main .metrics,main#main .focus-card,#report-content,.live-overview{
-    border-radius:16px;box-shadow:0 2px 5px #12254d05
-  }
-  main#main #report-content .panel{box-shadow:none}
-  main#main .records,main#main .ds-panel{padding:0 20px;margin-bottom:20px}
-  main#main .records .filters{padding-block:18px}
-  main#main .ds-panel .ds-tools{padding:18px 0 12px}
-  main#main .records .table-wrap,main#main .ds-panel .table-wrap,main#main .connections{
-    margin-inline:-20px;border-radius:0 0 15px 15px;border-bottom:0
-  }
+  main#main .records,main#main .ds-panel{margin-bottom:20px}
+  main#main .records .filters{padding:0 0 16px}
+  main#main .ds-panel .ds-tools{padding:16px 0}
   main#main table thead th{font-size:.875rem;color:var(--secondary);font-weight:550}
   main#main :is(.records,.ds-panel) tbody tr:hover{background:color-mix(in srgb,var(--soft) 50%,var(--surface))}
   main#main .filter-group{padding:4px;border-radius:11px;background:var(--wash)}
@@ -69,14 +62,13 @@
   .home-table .child-line,.home-table .expanded{background:color-mix(in srgb,var(--soft) 35%,var(--surface))}
   .home-table .child-name svg{color:var(--series)}
   .home-table .op-cell>a{display:inline-flex;align-items:center;vertical-align:middle;min-height:32px;margin-right:6px}
-  .live-overview{background:var(--surface);border:1px solid var(--line);padding:16px 20px;margin-bottom:18px}
   .live-title a{margin-left:auto}
   .live-title strong,.live-state[data-state=running]{color:var(--accent)}
   .live-tree{border:0}
   .live-columns{border-radius:9px}
   .live-origin svg{color:var(--accent)}
   .live-method strong{color:var(--series)}
-  main#main .starter{padding:clamp(20px,3vw,42px)}
+  main#main .starter{padding:6px 0 20px}
   .starter h2{font-size:1.45rem}
   .starter header p{font-size:1rem;line-height:1.75}
   .starter>div a{border-radius:14px;gap:6px}
@@ -198,6 +190,7 @@
   main#main:not(.index-page)>.heading:first-child{padding-left:0}
   main#main:not(.index-page)>.heading:first-child>div:first-child{padding-left:54px;display:flex;align-items:center;min-height:44px}
   .heading-actions .dropdown-menu{right:0;max-width:calc(100vw - 28px)}
+  .heading-actions .dropdown-menu :is(button,a){min-height:44px;display:flex;align-items:center}
   .heading-actions .dropdown:first-child .dropdown-menu{left:0}
   main#main:not(.index-page)>.heading .heading-actions{width:100%}
   main#main:not(.index-page)>.heading .heading-actions>*{flex:auto}
@@ -207,9 +200,8 @@
   .rail-closed #rail-open{top:14px;left:12px;width:44px;height:44px}
   #rail .rail-body :is(a,.btn,label),#rail .rail-footer .icon-button,#rail-toggle,#close-dialog{min-width:44px;min-height:44px}
   #rail .rail-brand{padding:14px}
-  main#main .records,main#main .ds-panel{padding:0 13px}
-  main#main .records .filters,main#main .ds-panel .ds-tools{padding-block:13px}
-  main#main .records .table-wrap,main#main .ds-panel .table-wrap,main#main .connections{margin-inline:-13px}
+  main#main .records .filters{padding-bottom:13px}
+  main#main .ds-panel .ds-tools{padding-block:13px}
   main#main .records .filter-group{width:100%;gap:2px}
   main#main .records .filter-group .filter-button{flex:1 0 auto;font-size:.9rem;padding:6px 4px;min-height:44px}
   .record-tools{gap:8px}
@@ -219,7 +211,6 @@
   main#main .filters input,#dialog :is(input:not([type=checkbox],[type=radio]),textarea),#rail input{font-size:max(16px,1rem)}
   .home-table tr,.home-table tr.child-line{padding-inline:14px}
   main#main .home-table .arch-cell{font-size:.88rem}
-  .live-overview{padding:12px 14px}
   .live-title a{margin-left:0}
   .category-strip button,.run-form .category-strip button{padding:8px}
   dialog#dialog{max-width:calc(100vw - 14px);max-height:calc(100dvh - 18px);scroll-padding-block:74px 130px}
@@ -238,7 +229,6 @@
   .model-comparison td:first-child{grid-column:1/-1;font-weight:600}
   .model-comparison td[data-label]::before{content:attr(data-label);display:block;color:var(--muted);font-size:.84rem}
   .trial-list .filters .filter-group .filter-button{flex-basis:40%}
-  main#main .metrics:not(.ocr-metrics){padding:8px}
   .metrics:not(.ocr-metrics) .metric{padding:12px}
 }
 @media screen and (max-width:370px){

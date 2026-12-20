@@ -5,6 +5,8 @@ const $$ = s => [...document.querySelectorAll(s)];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
 const fmt = n => Number(n || 0).toLocaleString('zh-CN');
 const pct = n => n == null ? '—' : (n * 100).toFixed(1) + '%';
+const secondsValue = n => Number(n).toFixed(Math.abs(n)>0 && Math.abs(n)<1 ? 3 : 1);
+const secondsText = n => n==null ? '—' : secondsValue(n)+' s';
 const date = v => v ? new Date(v).toLocaleString('zh-CN', {month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit'}) : '—';
 const json = value => JSON.stringify(value, null, 2);
 const names = {experiments:'实验', assistant:'评测助手', report:'实验报告', datasets:'数据集', models:'模型连接', protocol:'评测说明'};

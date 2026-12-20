@@ -36,7 +36,7 @@ dialog:has(.invoice-preview){width:min(840px,calc(100vw - 26px))}
 .journal-figure .figure-zoom{position:absolute;bottom:2px;right:0;color:var(--secondary)}
 .figure-zoom[aria-pressed=true] .zoom-plus{display:none}
 .journal-figure figcaption{padding-inline:38px}
-.figure-narrow{display:none}
+.figure-narrow,.scroll-legend{display:none}
 .figure-sheet{background:#fff;overflow-x:auto;scrollbar-width:thin;scrollbar-color:#aeaeae #f3f3f3;padding-block:6px 0}
 .figure-sheet svg.paper-plot{display:block;stroke:none;stroke-width:1;stroke-linecap:butt;stroke-linejoin:miter;fill:#1c1c1c;width:auto;max-width:100%;height:auto;min-width:620px;margin-inline:auto;font-kerning:normal}
 .figure-sheet.many svg.paper-plot{min-width:1000px}
@@ -60,6 +60,21 @@ dialog:has(.invoice-preview){width:min(840px,calc(100vw - 26px))}
   .journal-figure .figure-zoom{right:-6px;bottom:0;min-width:28px;padding:4px}
 }
 @media screen{
+  /* Wide charts keep a visible key while panning. Print and exports use the SVG legend. */
+  .figure-sheet:is(.wide,.zoomed){--pinned-key:flex;--plot-key:none}
+  @container selection (max-width:999px){
+    .figure-sheet.many{--pinned-key:flex;--plot-key:none}
+  }
+  @container selection (max-width:554px){
+    .figure-sheet:not(:has(.figure-narrow)){--pinned-key:flex;--plot-key:none}
+  }
+  .figure-sheet .plot-legend{display:var(--plot-key,inline)}
+  .scroll-legend{
+    position:sticky;left:0;display:var(--pinned-key,none);justify-content:center;flex-wrap:wrap;
+    gap:5px 18px;margin-bottom:-12px;font:14px/1.5 var(--ui)
+  }
+  .scroll-legend span{display:flex;align-items:center;gap:6px;min-width:0;overflow-wrap:anywhere}
+  .scroll-legend svg{flex:none;stroke:none}
   .figure-sheet.wide svg.paper-plot{max-width:none}
   .figure-sheet.zoomed>svg.paper-plot{width:135%;min-width:820px;max-width:none}
   .figure-sheet.zoomed.many>svg.paper-plot,.figure-sheet.zoomed.wide>svg.paper-plot{min-width:1400px}

@@ -1,5 +1,5 @@
 /* Workspace overview */
-.focus-panel,.panel,.metrics,.protocol>details{border-radius:10px;border:1px solid var(--line);box-shadow:none}
+.focus-panel,.panel,.metrics{border-radius:10px;border:1px solid var(--line);box-shadow:none}
 .focus-panel{display:grid;grid-template-columns:minmax(300px,36%) minmax(0,1fr);overflow:hidden;background:var(--surface);margin:0 0 23px}
 .focus-summary{position:relative;padding:23px 27px;background:var(--summary);display:flex;align-items:flex-start;justify-content:center;flex-direction:column;overflow:hidden}
 .focus-label,.focus-meta,.focus-ops,.focus-report{display:flex;align-items:center;gap:8px;font-size:13px}

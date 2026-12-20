@@ -1,18 +1,17 @@
 .ds-draft-shelf,.ds-draft-shelf>div{display:flex;align-items:center;gap:10px}
-.ds-draft-shelf{padding:14px 18px;margin-bottom:16px;flex-wrap:wrap}
+.ds-draft-shelf{flex-wrap:wrap}
 .ds-draft-shelf label{font-weight:550;font-size:14px}
 .ds-draft-shelf label span{color:var(--muted);font-variant-numeric:tabular-nums;margin-left:3px}
 .ds-draft-shelf select{flex:1 1 220px;min-width:0;max-width:620px;font-size:14px;text-overflow:ellipsis}
 .ds-draft-shelf>div{margin-left:auto}
 @media(max-width:700px){
-  .ds-draft-shelf{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:12px 14px}
+  .ds-draft-shelf{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
   .ds-draft-shelf select{width:100%}
   .ds-draft-shelf>div{margin-left:0}
   .ds-draft-shelf .btn{flex:1;min-height:38px}
 }
 
 /* Dataset manager */
-.ds-panel{border-radius:10px}
 .dataset-version{text-align:right;margin:-10px 4px 0;font-size:.8rem}
 .dataset-version a{display:inline-flex;align-items:center;gap:6px;min-height:32px;color:var(--muted)}
 .dataset-version .mono{font-size:inherit}

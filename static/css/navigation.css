@@ -7,8 +7,9 @@
   main#main{padding-top:20px}
   main#main .heading h1{font:600 19px/1.45 var(--ui)}
   main#main .heading{margin-bottom:12px;min-height:36px}
-  main#main .panel,main#main .metrics,main#main .focus-card{border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:0 16px 14px;margin-bottom:14px}
-  main#main .metrics,main#main .focus-card,main#main .starter{padding:16px}
+  /* The workspace shares a single canvas. Controls and tables keep their own edges. */
+  body:has(> #rail){background:var(--surface)}
+  main#main .panel,main#main .metrics,main#main .focus-card{background:transparent;margin-bottom:14px}
   main#main .records .filters,main#main .ds-heading{border-top:none}
   main#main .records .filters{padding:14px 0}
   main#main .filter-group{background:var(--wash);border-radius:8px;padding:3px;gap:0}
@@ -21,15 +22,13 @@
   main#main .heading-actions .btn,main#main .heading-actions .btn:hover:not(:disabled),main#main .filters :is(input,select),main#main .ds-tools :is(input,select),.btn{border-radius:7px;border-color:var(--line)}
   .btn.primary,main#main .heading-actions .btn.primary{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
   .btn.primary:hover:not(:disabled),main#main .heading-actions .btn.primary:hover:not(:disabled){background:var(--primary-hover);border-color:var(--primary-hover);color:var(--on-primary)}
-  main#main .ds-panel{padding-top:14px}
   .category-strip,.run-form .category-strip{background:transparent;gap:8px;border:0;overflow:visible}
   .category-strip button{background:var(--wash);border:1px solid transparent;border-radius:6px}
   .category-strip button:hover{border-color:var(--control-line)}
   .category-strip button[aria-pressed=true]{box-shadow:none;background:var(--summary);border-color:var(--accent);color:var(--accent)}
   .category-strip button[aria-pressed=true] span{color:var(--accent)}
-  #report-content{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px clamp(10px,1.3vw,22px)}
+  #report-content{padding-top:6px}
   #report-content .history-context{border-radius:6px;background:var(--summary)}
-  main#main #report-content .panel{padding:0;border:0}
   dialog#dialog{border-radius:12px;border-color:var(--line)}
   #dialog .dialog-top{background:var(--surface);border-bottom:1px solid var(--line)}
   #dialog :is(select,input[type=text],input[type=number],input[type=search]){border-radius:6px}
@@ -102,7 +101,6 @@
 }
 @media screen and (max-width:740px){
   main#main{width:calc(100% - 24px);padding-top:12px}
-  main#main .panel{padding-inline:10px}
   main#main .filter-group .filter-button{font-size:13px;padding-inline:6px}
 }
 

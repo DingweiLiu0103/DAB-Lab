@@ -22,8 +22,8 @@ main .heading-actions .btn:hover:not(:disabled){background:var(--wash);border-co
 main .heading-actions .btn.primary{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
 main .heading-actions .btn.primary:hover:not(:disabled){background:var(--primary-hover);color:var(--on-primary);border-color:var(--primary-hover)}
 main .heading-actions .btn.danger{color:var(--red)}
-.import-menu .menu-item{display:block;width:100%;border:0;background:var(--surface);text-align:left;font-size:14px;padding:8px}
-.import-menu .menu-item:hover{background:var(--wash)}
+.heading-actions .dropdown-menu button{display:block;width:100%;border:0;background:var(--surface);color:var(--ink);text-align:left;font-size:14px;padding:8px}
+.heading-actions .dropdown-menu button:hover{background:var(--wash)}
 main .records .filters,.ds-panel .ds-heading{border-top:1px solid var(--line)}
 main .records .filters,.ds-panel .ds-tools{padding:12px 0}
 main .model-records .filters{justify-content:space-between}

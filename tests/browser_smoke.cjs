@@ -67,6 +67,15 @@ async function run(){
     const click=selector=>el(selector).click();
     const visible=selector=>el(selector).waitFor({state:'visible'});
     const has=(selector,part)=>page.locator(selector).filter({hasText:part}).first().waitFor({state:'visible'});
+    async function unframed(selector){
+      await visible(selector);
+      const frames=await page.locator(selector).evaluateAll(nodes=>nodes.filter(node=>{
+        const style=getComputedStyle(node);
+        return parseFloat(style.borderInlineStartWidth)||parseFloat(style.borderInlineEndWidth)||
+          style.boxShadow!=='none'||!['rgba(0, 0, 0, 0)',getComputedStyle(document.body).backgroundColor].includes(style.backgroundColor);
+      }).map(node=>node.className||node.id));
+      assert.deepEqual(frames,[],selector+' has a page frame');
+    }
     async function narrow(name){
       await page.setViewportSize({width:390,height:844});
       await page.emulateMedia({colorScheme:'dark'});
@@ -121,6 +130,14 @@ async function run(){
     await click('#login-submit');
     await visible('.starter');
     await shot('starter');
+    await unframed('.starter');
+    await click('#rail-toggle');
+    for(const [nav,selector] of [['datasets','.ds-panel'],['models','.model-records'],['protocol','.protocol>details'],['experiments','.starter']]){
+      await click('[data-nav="'+nav+'"]');
+      await unframed(selector);
+    }
+    await click('#rail-toggle');
+    console.log('PASS workspace pages and collapsed navigation');
     const scenarios=()=>require('./scenarios_smoke.cjs')({page,base,shot,narrow,visible,el,click,has,submit,errors,external});
     if(process.env.DAB_TEST_SCENARIO_ONLY){
       await scenarios();
@@ -148,6 +165,19 @@ async function run(){
     const batch=await submit();
     await has('.failure-replay','2 / 2');
     await click('a[href="#report/'+batch.id+'"]');
+    await unframed('#report-content');
+    await page.setViewportSize({width:320,height:568});
+    await unframed('#report-content');
+    assert.ok(await el('.selection-report .tabs').evaluate(n=>n.scrollWidth<=n.clientWidth+1));
+    await click('[data-action=figure-zoom]');
+    const key=el('.scroll-legend');
+    await visible('.scroll-legend');
+    const startX=(await key.boundingBox()).x;
+    const moved=await el('.figure-sheet').evaluate(n=>{n.scrollLeft=n.scrollWidth;return n.scrollLeft});
+    assert.ok(moved>0&&Math.abs((await key.boundingBox()).x-startX)<1);
+    assert.equal(await el('.plot-legend').isVisible(),false);
+    await click('[data-action=figure-zoom]');
+    await page.setViewportSize({width:1360,height:950});
     await click('[data-action=q-jump][data-id$=":loss"]');
     await has('.q-table','revenue');
     await click('[data-action=q-detail]');
@@ -162,6 +192,7 @@ async function run(){
     assert.equal(diagnostic.experiments[0].diagnostic.kind,'regressions');
     assert.deepEqual(diagnostic.experiments[0].diagnostic.experiment_ids,[batch.experiments[0].id]);
     await has('#main','诊断复跑 · 来源');
+    await unframed('.metrics');
     console.log('PASS sign-in, actual SQL, API trial, budget counter and diagnostic replay');
     await page.goto(base+'/#datasets');
     await click('.import-menu summary');
