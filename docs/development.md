@@ -32,6 +32,7 @@ python start.py --port 8771
 | 修改内容 | 主要文件 |
 | --- | --- |
 | 导航、品牌、路由、通用控件 | [workspace.js](../static/js/workspace.js)、[shared.js](../static/js/shared.js) |
+| 快捷操作、表单暂存与后台进度 | [home.js](../static/js/home.js)、[continuity.js](../static/js/continuity.js)、[tasks.js](../static/js/tasks.js) |
 | 使用引导、控件高亮与键盘交互 | [guide.js](../static/js/guide.js)、[tour.js](../static/js/tour.js)、[guide.css](../static/css/guide.css) |
 | 实验列表、详情、选题、思考等级、OCR 提示词 | [js/experiments](../static/js/experiments/) |
 | 数据集、样本预览和 OCR 错误对照 | [js/datasets](../static/js/datasets/) |
@@ -56,6 +57,8 @@ npm.cmd run check --prefix assistant-ui
 - [对话挂载](../assistant-ui/src/transcript.jsx)按消息复用渲染节点，正文交给 DSH 的增量 Markdown，按钮和审批卡片由工作台创建。[菜单](../assistant-ui/src/triggers.js)只检索当前工作区可见条目。不要把模型返回值作为 HTML、工具操作或本地文件路径执行。
 - [模型流](../dab/models/streaming.py)只将公开正文和阶段送给 [助手](../dab/agents/harness.py)。[浏览器订阅](../static/js/agents/live.js)用当前登录会话读取 `GET /api/agents/events/{turn_id}`。首帧为快照，后续按版本追加或替换。失联时重新读取状态，页面切换时移除订阅，任何重连都不得重新提交聊天请求。
 - 升级依赖时复查上游渲染边界、第三方许可和锁文件。用 `node tests/agents_smoke.cjs` 测试新工作区、中文输入、选择引用、断流、停止、审批和小屏深色模式。再运行 Docker 检查，确认运行镜像带有浏览器模块和许可声明。
+
+浏览器回归脚本会加载 [workflows.cjs](../tests/workflows.cjs)。测试使用临时账号和本地模拟模型，覆盖模板恢复、调用上限确认、断网后检查草稿、版本复制对比和报告阅读位置。不要把真实密钥或业务文件写入 Playwright 截图和测试夹具。
 
 ## 评测版本和本地数据
 

@@ -158,6 +158,7 @@ async function assistantReview(id){
   };
   bindForm(async()=>{
     const reply=await assistantApi('decide',{action_id:id,approve:true});
+    if(reply.kind==='run'&&reply.result?.batch_id)watchedRuns.set(reply.result.batch_id,{id:reply.result.batch_id,done:0,total:a.preview.trials});
     toast(reply.kind==='run'?'实验已加入队列':reply.kind==='cancel'?'已申请取消实验':'题集已发布');
   });
 }

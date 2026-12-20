@@ -85,6 +85,8 @@ The interface and detailed guides are in Chinese. The steps below include the la
 
 ## Build a dataset for your team
 
+Use **快捷操作** on the experiments page to resume a setup, compare models, import data, or reuse a template. **快速评测** picks a protocol for the selected task and runs each question once. **专业评测** lets you adjust repetitions, concurrency, architecture, and limits. Review the call estimate before starting. You can compare published scenario versions or copy one into a new draft without changing existing results.
+
 Open **数据集 → AI 构建题集** (Datasets → Build with AI). Describe a text task, upload a CSV or Excel sheet, or have AI generate a small synthetic table. **试用完整样例** opens a ready-to-edit example without an API key. [Scenario walkthrough](docs/scenarios.md)
 
 Use a configured model as the author, or connect [DeepSeek Harness via MCP](docs/scenarios.md#选用-deepseek-harness). Preview the outbound context before generation. Review text labels and locally calculated SQL answers, then publish a frozen version and choose the models to compare. Share a scenario package without including the original business table, credentials or chat history.
@@ -134,6 +136,8 @@ The runtime directory defaults to `.runtime/official-v6/`. Override it with `DAB
 New installations point the Qwen4 example at `http://127.0.0.1:8000/v1`. Existing connections are preserved. Check the endpoint and model ID before testing. Use `--configure-key` to set a key for the default connection.
 
 Model requests can include query results or invoice images. Choose an endpoint authorized to process that data. Keep secrets, real invoices, runtime databases and sensitive exports out of version control.
+
+The current browser tab can restore an unfinished scenario, experiment settings and your place in a report. Signing out clears that temporary state. Saved templates remain in the browser for the current account and contain a label, model and task IDs, dataset revisions and standard settings. They exclude API keys, uploaded files and custom prompts. On shared devices, remove saved templates under **实验模板** when you finish.
 
 ## Development and feedback
 

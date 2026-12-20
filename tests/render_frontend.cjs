@@ -83,7 +83,11 @@ vm.runInContext(`
   assert.match(views.failures,/工具错误率/);
   assert.match(views.overview,/class="scope-list"/);
   assert.match(views.overview,/class="report-back" href="#experiments"/);
-  assert.match(views.overview,/引入历史成绩/);
+  assert.match(views.overview,/class="report-brief"/);
+  assert.doesNotMatch(views.overview,/引入历史成绩/);
+  state.experiments.push({...e,id:'prior',batch_id:'older',stats:{scored:1}});
+  assert.match(reportsPage(),/引入历史成绩/);
+  state.experiments.pop();
   const selected={group_index:0,dataset_id:'dataset/中文',selections:[{experiment_id:'old',model_id:'modelA'}]};
   location.hash=historyHref(selected);
   route=readRoute();

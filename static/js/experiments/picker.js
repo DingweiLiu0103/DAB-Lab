@@ -318,5 +318,25 @@ function bindQuestionBank(bank,onChange) {
     $('#bank-matches').disabled=!availableMatches;
     return {count,preview,mongo:selection.some(d=>d.mongo),small:selection.some(d=>d.count===1)};
   }
-  return {update,selected,switchSource,selectedInvoice};
+  function restore(kind,sets){
+    const valid=rows.some(r=>r.data.source===kind);
+    const items=new Map(sets.map(s=>[s.id,s]));
+    if(valid)source.value=kind;
+    if(bankSelect&&kind==='invoice'&&invoiceRows.some(r=>r.data.id===sets[0]?.id))bankSelect.value=sets[0].id;
+    let matched=0;
+    for(const row of rows){
+      const {data,questions,main}=row;
+      const saved=items.get(data.id);
+      const revision=state.datasets.find(d=>d.id===data.id)?.revision;
+      const ids=new Set(saved?.ids||[]);
+      main.checked=!!(saved&&data.ready&&visibleGroup(data)&&saved.revision===revision&&
+        (!questions.length||ids.size&&questions.filter(q=>ids.has(q.input.value)).length===ids.size));
+      if(main.checked)matched++;
+      for(const q of questions)q.input.checked=main.checked&&ids.has(q.input.value);
+    }
+    tag.value='';
+    source.dispatchEvent(new Event('change',{bubbles:true}));
+    return valid&&matched===sets.length;
+  }
+  return {update,selected,switchSource,selectedInvoice,restore};
 }

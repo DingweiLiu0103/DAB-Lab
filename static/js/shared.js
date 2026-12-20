@@ -28,9 +28,11 @@ let modalBusy = false, dialogTrigger = null, traceData = null;
 const ui = {modelSearch:'',search:'', filter:'all', resultSearch:'', resultFilter:'all', detailTab:'results', selectedLog:'', connections:{}};
 
 async function api(url, body) {
-  const response = await fetch(url, body === undefined ? {} : {
+  let response;
+  try{response = await fetch(url, body === undefined ? {} : {
     method:'POST', headers:{'Content-Type':'application/json','X-DAB-Client':'web'}, body:JSON.stringify(body)
-  });
+  });}
+  catch{throw new Error(body===undefined?'无法连接工作台，请检查网络或服务后重试。':'与工作台的连接中断，提交结果未知。请先检查记录，再决定是否重试。');}
   if(response.status===401){
     lockView();
     throw Error('会话已结束，请重新登录。');
@@ -133,21 +135,26 @@ function modal(title,body) {
 function mayCloseDialog(){
   return !modalBusy&&(!$('#sc-editor[data-dirty=true]')||confirm('还有未保存的题目或修改。确定放弃本次修改并关闭吗？'));
 }
-function closeModal() { if(mayCloseDialog()) $('#dialog').close(); }
+function closeModal() { if(mayCloseDialog()&&!returnFromModel())$('#dialog').close(); }
 function formActions(label,extra='') {
   return `<div class="inline-error" id="form-error" role="alert"></div><div class="form-actions">${extra}<button type="button" class="btn ghost" data-action="close">取消</button><button type="submit" class="btn primary">${label}</button></div>`;
 }
-function bindForm(fn) {
+function bindForm(fn,canSubmit) {
   $('#modal-form').addEventListener('invalid',event=>{const section=event.target.closest('details');if(section)section.open=true;},true);
   $('#modal-form').addEventListener('submit',async event => {
     event.preventDefault();if(modalBusy)return;
     const b=event.target.querySelector('[type=submit]'),label=b.textContent;
-    if(b.disabled)return;
+    if(b.disabled||canSubmit&&!canSubmit())return;
     let retryAfter;
     const cancel=event.target.querySelector('[data-action="close"]');
     if(cancel)cancel.disabled=true;
     modalBusy=true;b.disabled=true;b.textContent='提交中…';$('#close-dialog').disabled=true;$('#form-error').textContent='';
-    try {await fn(new FormData(event.target));modalBusy=false;$('#dialog').close();await refresh();}
+    try {
+      const result=await fn(new FormData(event.target));
+      modalBusy=false;
+      if(!returnFromModel(result))$('#dialog').close();
+      await refresh();
+    }
     catch(e){retryAfter=e.retryAfter;$('#form-error').textContent=e.message;$('#form-error').scrollIntoView({block:'nearest'});}
     finally {
       if(cancel)cancel.disabled=false;

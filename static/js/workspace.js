@@ -161,7 +161,8 @@ function paint(html, force = false) {
   const y = samePage?window.scrollY:0;
   if(main.querySelector('.assistant-panel'))disposeAssistant();
   main.innerHTML = html; lastView = html;
-  const search=main.querySelector('input[type=search]');
+  if(route.page==='datasets')draftFilter();
+  const search=main.querySelector('#ds-search')||main.querySelector('input[type=search]');
   if(search){
     search.setAttribute('aria-keyshortcuts','Control+k Meta+k');
     search.title='搜索当前页面（Ctrl + K 或 ⌘ K）';
@@ -208,11 +209,12 @@ async function refresh() {
   refreshing=true;
   const requested = {...route};
   try {
+    const withDrafts=requested.page==='datasets'||requested.page==='experiments'&&!requested.id;
     const [next,drafts]=await Promise.all([
       api('/api/state'),
-      requested.page==='datasets'?api('/api/scenarios').catch(()=>null):undefined
+      withDrafts?api('/api/scenarios').catch(()=>null):undefined
     ]);
-    if(requested.page==='datasets')next.drafts=drafts;
+    if(withDrafts)next.drafts=drafts;
     let result = null;
     if (requested.id) {
       const path='/api/experiments/'+requested.id;
@@ -230,9 +232,13 @@ async function refresh() {
     account.parentElement.setAttribute('aria-label',state.username?state.username+' 的账号菜单':'账号菜单');
     if (requested.page !== route.page || requested.id !== route.id || requested.reportKey !== route.reportKey) return;
     if (result) [detail,comparison]=result;
-    $('#sync-state').textContent = state.experiments.some(e => liveStatus(e.status)) || state.official_dab?.datasets?.some(d=>d.install?.status==='running') ? '运行中' : '';
     $('#sync-state').classList.remove('error');
-    if (!$('#dialog').open) render();
+    trackRuns();
+    if (!$('#dialog').open){
+      const afterPaint=readBookmark();
+      render();
+      afterPaint?.();
+    }
     welcomeNewUser();
   } catch (e) {
     if (requested.page !== route.page || requested.id !== route.id || requested.reportKey !== route.reportKey) return;
@@ -246,6 +252,7 @@ async function refresh() {
 // Return to the same part of a long list after inspecting a run or a report.
 let listPosition=null;
 function routeChanged() {
+  restoreReading=false;
   if ($('#dialog').open && !modalBusy) closeModal();
   const next=readRoute();
   const fromList=route.page==='experiments'&&!route.id;

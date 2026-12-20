@@ -153,6 +153,8 @@ async function run(){
     }
     await click('#rail-toggle');
     console.log('PASS workspace pages and collapsed navigation');
+    const workflows=require('./workflows.cjs');
+    const controls={page,click,el,visible,has,shot,narrow,requests};
     const scenarios=()=>require('./scenarios_smoke.cjs')({page,base,shot,narrow,visible,el,click,has,submit,errors,external});
     if(process.env.DAB_TEST_SCENARIO_ONLY){
       await scenarios();
@@ -166,6 +168,7 @@ async function run(){
     await click('#compare-next');
     assert.ok(await el('#modal-form [name=model_ids][value=second]').isChecked());
     assert.equal(await el('#baseline').inputValue(),'default');
+    await click('[data-run-mode=pro]');
     await el('#modal-form [name=name]').fill('Retail · A 与 B');
     await click('.advanced summary');
     await el('[name=max_batch_calls]').fill('1');
@@ -173,11 +176,12 @@ async function run(){
     await has('#run-estimate','至少 1 次试验无法调用模型');
     await click('[data-run-limit=max_batch_calls]');
     assert.equal(await page.evaluate(()=>document.activeElement.name),'max_batch_calls');
-    await el('[name=max_batch_calls]').fill('2');
+    await workflows.budget(controls);
     await has('#run-estimate','2 次模型调用');
     assert.equal(await page.locator('.run-shortfall').count(),0);
     await shot('retail');
     const batch=await submit();
+    assert.equal(batch.experiments[0].config.max_batch_calls,2);
     await has('.failure-replay','2 / 2');
     // Another browser signs into the same workspace after it already has experiments.
     const colleague=await browser.newPage({isMobile:true,hasTouch:true,viewport:{width:320,height:568},locale:'zh-CN'});
@@ -224,8 +228,7 @@ async function run(){
     assert.equal(await el('.plot-legend').isVisible(),false);
     await click('[data-action=figure-zoom]');
     await page.setViewportSize({width:1360,height:950});
-    await click('[data-action=q-jump][data-id$=":loss"]');
-    await has('.q-table','revenue');
+    await workflows.reading(controls);
     await click('[data-action=q-detail]');
     await has('#q-contents','470');
     await has('#q-first-note','首次不同');
@@ -354,6 +357,8 @@ async function run(){
     await scenarios();
     await page.goto(base+'/#experiments');
     await click('#rail [data-action=new]');
+    await click('[data-run-mode=pro]');
+    await click('[data-bank-source=official]');
     await visible('#bank-hints');
     await el('#bank-hints').selectOption('plain');
     await el('#scope-preset').selectOption('leaderboard');
@@ -421,6 +426,10 @@ async function run(){
     assert.deepEqual(errors,[]);
     assert.deepEqual(external,[]);
     console.log('PASS four scope presets, performance sweep, tails, threshold controls and CSV');
+    await workflows.background(controls);
+    await workflows.versions(controls);
+    assert.deepEqual(errors,[]);
+    assert.deepEqual(external,[]);
     finished=true;
   }catch(error){
     if(page){

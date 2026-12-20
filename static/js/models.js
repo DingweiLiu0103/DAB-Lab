@@ -131,8 +131,9 @@ function modelForm(id) {
     data.name=data.name.trim()||data.model;
     data.input_price ||= '0';
     data.output_price ||= '0';
-    await api('/api/models',{...data,id,price_configured:f.has('price_configured')});
+    const saved=await api('/api/models',{...data,id,price_configured:f.has('price_configured')});
     delete ui.connections[id];
-    toast('已保存模型连接');
+    if(!modelParent)toast('已保存模型连接');
+    return saved;
   });
 }

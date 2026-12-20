@@ -57,7 +57,7 @@ async function loadReport(next, request) {
     if (route.reportKey===request.reportKey) Object.assign(reportView,{result:null,signature:'',error:error.message});
   }
 }
-async function prepareBatchReplay(batchId=route.batchId) {
+async function prepareBatchReplay(batchId=route.batchId,supplement=false) {
   if (!batchId) return;
   const current=route,request={...route,batchId};
   const runs=selectedRuns(state,request);
@@ -67,6 +67,13 @@ async function prepareBatchReplay(batchId=route.batchId) {
   if (current!==route || $('#dialog').open) return;
   if (snapshot.batch_id!==request.batchId) throw Error('实验与原批次不匹配，请刷新后重试。');
   newExperiment(snapshot,runs);
+  if(supplement){
+    const repeats=$('#modal-form [name=repeats]');
+    if(!repeats)return;
+    repeats.focus();
+    repeats.scrollIntoView({block:'center'});
+    repeats.select();
+  }
 }
 async function shareReport(){
   const request=route;
@@ -163,6 +170,10 @@ function reportsPage() {
   const runs=selectedRuns(state,route), report=reportView.result;
   const active=runs.filter(e=>liveStatus(e.status));
   const canReplay=route.batchId && runs.length>0;
+  const otherRuns=route.history||state.experiments.some(e=>!runs.some(r=>r.id===e.id)&&e.grading_kind!=='benchmark'&&e.stats?.scored>0);
+  const historyButton=report?.groups.length&&otherRuns?action(route.history&&!route.history.prompt_model_id?'编辑历史对比':'引入历史成绩','history-open','',route.history?'btn primary':'btn'):'';
+  const supplement=canReplay&&!isOcrReport(report)&&report?.groups.some(g=>g.question_count<10||g.repeats<5);
+  const replay=supplement?'<button type="button" class="btn" data-action="replay-batch" data-supplement="true" title="复跑批次，可增加题目或重复次数，另存新批次">补充评测</button>':action('复跑批次','replay-batch');
   const controls=route.demo?action('导出 JSON','export-report')+action('查看退步的 3 题','q-jump',report?.groups[0].group_id+':B:loss','btn primary'):(route.batchId && active.some(e=>!e.cancel_requested)?action('取消批次','cancel-batch',route.batchId,'btn danger'):'')+
     (route.batchId?'':action('选择实验','compare-runs'))+
     (report&&!route.history&&runs.length>0&&runs.length<=6?action(icon('assistant')+'助手解读','assistant-from-report'):'')+
@@ -171,9 +182,9 @@ function reportsPage() {
         <button type="button" data-action="share-report" title="仅导出当前实验，使用模型代号，不含逐题记录与提示词">分享摘要 HTML</button>
         <button type="button" data-action="export-report" title="含题号、分数、分组及自定义提示词等信息">分析 JSON</button>
       </div></details>`:'')+
-    (canReplay && !active.length?action('复跑批次','replay-batch'):'')+
+    (canReplay && !active.length?replay:'')+
     (isOcrReport(report)&&runs.some(e=>e.status==='completed'&&!e.diagnostic)?action(route.history?.prompt_model_id?'修改提示词对比':'对比提示词','prompt-open'):'')+
-    (report?.groups.length?action(route.history&&!route.history.prompt_model_id?'编辑历史对比':'引入历史成绩','history-open','','btn primary'):'');
+    historyButton+reportPrimary(report,active);
   const title=route.batchId?runs[0]?.batch_name:runs.length===1?runs[0].name:'历史实验对比';
   const back=route.demo?(document.getElementById('demo-data')?'<a class="report-back" href="http://127.0.0.1:8770/" target="_blank" rel="noopener">打开本机工作台 ↗</a>':'<a class="report-back" href="/">← 返回 DAB Lab</a>'):'<a class="report-back" href="#experiments"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m11 5-5 5 5 5"/></svg>实验记录</a>';
   if (reportView.error) return back+empty('报告暂不可用',reportView.error,action('重试','refresh'));
@@ -215,6 +226,7 @@ function reportsPage() {
     ${route.demo?'<div class="report-scope">合成示例 · 无需密钥，不调用模型，也不保存到实验记录。<small>模型 A 答对全部 3 道订单题，模型 B 答对全部 9 道库存题。两个数据集各占一半，因此两者 Pass@1 都是 50%。打开逐题对比可核对 SQL 和回答。</small><button type="button" data-action="guide-topic-help" data-id="report" class="text-btn guide-demo-start">分步看报告</button></div>':''}
     ${runs.some(r=>r.diagnostic)?'<div class="note">诊断复跑 · 仅展示所选题目，原批次成绩不变。</div>':''}
     ${!historical&&scopes.length?`<div class="report-scope">${scopes.map(esc).join('<br>')}<small>上游榜单覆盖 54 题。题集相同的实验仍需核对工具和协议。</small></div>`:''}
+    ${!route.demo&&overview&&!ocr?reportBrief(report):''}
     ${ocr&&!historical&&!reviewing?ocrSummary(models,reportView.ocrTrials):''}
     ${historical||ocr?'':`<div class="report-caption">
       <p>${esc(report.summary)}</p>

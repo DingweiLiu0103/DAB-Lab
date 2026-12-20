@@ -24,7 +24,7 @@ function bindLevels(form){
   const box=form.querySelector('#level-settings');
   if(!box?.querySelectorAll)return ()=>({});
   const preset=box.querySelector('#level-preset'), name=box.querySelector('#level-name');
-  const rows=[...box.querySelectorAll('[data-level-model]')];
+  const rows=()=>box.querySelectorAll('[data-level-model]');
   let prior=preset.value;
   function sync(){
     const active=form.elements.thinking_mode.value==='level';
@@ -34,7 +34,7 @@ function bindLevels(form){
     const label=preset.value==='custom'?name.value.trim():preset.value;
     const ids=new Set([...form.querySelectorAll('[name=model_ids]:checked')].map(e=>e.value));
     const params=[];
-    for(const row of rows){
+    for(const row of rows()){
       const id=row.dataset.levelModel;
       row.hidden=!ids.has(id);
       for(const e of row.querySelectorAll('input,select'))e.disabled=row.hidden;
@@ -50,7 +50,7 @@ function bindLevels(form){
     return active?{thinking_level:label,thinking_params:Object.fromEntries(params)}:{};
   }
   preset.addEventListener('change',()=>{
-    for(const row of rows){
+    for(const row of rows()){
       const value=row.querySelector('.level-value');
       if(preset.value==='custom'){
         if(value.value===prior)value.value='';

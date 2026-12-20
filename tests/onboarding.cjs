@@ -103,6 +103,7 @@ module.exports=async function onboarding({page,at,click,close,has,shot}){
   assert.ok(await at('#benchmark-form').isVisible());
   await click('[data-action=experiment-mode][data-id=dataset]');
   await has('#run-estimate','1 次模型调用');
+  await click('[data-run-mode=pro]');
   await at('[name=architectures][value=react]').check();
   await at('[name=architectures][value=single]').uncheck();
   await has('#run-estimate','调用次数不限');
@@ -116,5 +117,6 @@ module.exports=async function onboarding({page,at,click,close,has,shot}){
   await click('[data-nav=assistant]');
   await has('#assistant-attachment',title);
   assert.equal(await input.inputValue(),unsent);
+  await require('./workflows.cjs').connection({page,click,at,has,close,url});
   console.log('PASS first run, no-key local example, drafts, imports, in-place connection and budget controls');
 };

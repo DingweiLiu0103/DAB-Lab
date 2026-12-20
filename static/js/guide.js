@@ -96,7 +96,7 @@ async function openGuideTopic(id){
     if(!menu?.isConnected||!$('#dialog').open)return;
     await openScenarios('text',drafts);
   }else if(id==='run'){
-    if(state.datasets.some(d=>d.id==='demo-retail'))newExperiment(null,[],'demo-retail',{quickRetail:true});
+    if(state.datasets.some(d=>d.id==='demo-retail'))newExperiment(null,[],'demo-retail',{quickRetail:true},{quick:true});
     else newExperiment();
     if(!$('.run-form'))return;
   }else if(id==='assistant'){
@@ -149,6 +149,7 @@ function guideSteps(id){
       $('#bank-review:not([hidden])')?
         ['#bank-summary-title','核对已选题目','展开清单检查实际参与评测的题。首次试跑建议只选一道，便于核对答案和用时。']:
         ['#bank-progress','核对题目范围','这里显示当前分类的可选题数。首次运行可先选一道题，所有被测模型会回答同样的问题。'],
+      $('.quick-run')?['#quick-plan','确认快速评测方案','每题运行一次。需要调整并发、重复次数、架构或预算时，切换到专业评测。']:
       ['#run-repeats','从每题运行一次开始','重复运行有助于检查稳定性，也会增加调用量。先跑通流程，再扩大样本。'],
       ['#run-estimate','运行前看预算','核对预计试验数和调用上限。只有你点击“开始运行”才会提交，完成后可在实验记录里打开报告。']
     ],

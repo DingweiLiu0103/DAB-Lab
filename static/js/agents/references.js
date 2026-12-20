@@ -80,6 +80,6 @@ function assistantFromDataset(id){
 function assistantFromReport(){
   const runs=selectedRuns(state,route);
   if(!runs.length||runs.length>6)throw Error('请在助手中用 @ 选择一到六个实验。');
-  return assistantContext('请分析引用实验的结果，比较通过率、样本量、响应时间和费用，说明哪些差异值得关注。如果实验条件不同，请分别解释。给出下一步建议，不要新建实验。',
+  return assistantContext('请分析引用实验的结果，比较通过率、样本量、响应时间和费用，说明哪些差异值得关注。请列出可复查的退步题和提升题，给出补测建议。如果实验条件不同，请分别解释。用量不完整时不要估算费用，不要新建实验。',
     runs.map(e=>({kind:'experiment',id:e.id,name:e.name})));
 }

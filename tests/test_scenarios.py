@@ -78,6 +78,54 @@ class ScenarioTests(unittest.TestCase):
         self.assertEqual(len(workshop.summaries()), 1)
         self.assertNotIn('tasks', workshop.summaries()[0])
 
+    def test_copy_draft_and_frozen_snapshot_omit_history_and_grants(self):
+        doc = workshop.create(TEXT)
+        author = dict(id='default', model='author')
+        draft = workshop.accept(doc, {'tasks': [LABEL]}, author, 'private-instruction')
+        result = self.publish(draft)
+        ds = result['dataset']
+        updated = workshop.edit({**key(result['draft']), 'tasks': [dict(LABEL, expected='updated')]})
+        copy = exchange.duplicate({'dataset_id': ds['id'], 'revision': ds['revision']})
+        self.assertNotEqual(copy['id'], updated['id'])
+        self.assertNotIn('published', copy)
+        self.assertNotIn('private-instruction', json.dumps(copy))
+        self.assertNotIn('private-note', json.dumps(copy))
+        self.assertEqual(copy['authors'], [author])
+        self.assertEqual(copy['tasks'][0]['expected'], LABEL['expected'])
+        self.assertEqual(copy['version'], 1)
+        self.assertEqual(copy['turns'], [])
+        local = exchange.duplicate(key(updated))
+        self.assertEqual(local['brief'], TEXT['brief'])
+        self.assertEqual(local['tasks'], updated['tasks'])
+        self.assertNotEqual(local['id'], updated['id'])
+        self.assertEqual(workshop.get(updated['id']), updated)
+        before = workshop.summaries()
+        for payload in [
+            key(draft),
+            {'dataset_id': ds['id'], 'revision': 'stale'},
+            {'dataset_id': 'demo-retail'},
+            {'dataset_id': []},
+            {**key(updated), 'dataset_id': ds['id']},
+        ]:
+            with self.subTest(payload=payload), self.assertRaises(ValueError):
+                exchange.duplicate(payload)
+        self.assertEqual(workshop.summaries(), before)
+
+    def test_copied_tables_use_original_local_data_without_sharing_samples(self):
+        for draft in [
+            self.seed({**TABLE, 'share_examples': True}, [COUNT]),
+            exchange.example({'kind': 'table'}),
+        ]:
+            ds = self.publish(draft)['dataset']
+            copied = exchange.duplicate(dict(dataset_id=ds['id'], revision=ds['revision']))
+            self.assertEqual(copied['table'], draft['table'])
+            self.assertEqual(copied['tasks'], draft['tasks'])
+            self.assertFalse(copied['share_examples'])
+            self.assertNotIn('private-row', json.dumps(agent.preview(key(copied))))
+            self.assertEqual(exchange.package(key(copied))['content_hash'], draft['table']['content_hash'])
+            self.assertNotIn('private-row', json.dumps(ds))
+            self.assertNotEqual(self.publish(copied)['dataset']['id'], ds['id'])
+
     def test_draft_picker_orders_by_last_edit_and_only_returns_summary(self):
         updated = self.seed()
         other = workshop.create(TEXT)

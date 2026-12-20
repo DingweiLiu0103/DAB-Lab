@@ -242,6 +242,12 @@ class Hub:
                 return action.public()
         raise ValueError('操作不存在或连接已失效')
 
+    def busy(self, owner):
+        """Read the session's running indicator without creating a conversation."""
+        with self.lock:
+            chat = self.chats.get(owner)
+            return bool(chat and chat.expires > time.time() and chat.running)
+
     def pending(self, owner):
         """The navigation badge should not start DSH or create a conversation."""
         with self.lock:

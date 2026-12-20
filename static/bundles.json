@@ -1,6 +1,7 @@
 {
   "reports.js": [
     "js/reports/view.js",
+    "js/reports/reading.js",
     "js/reports/questions.js",
     "js/reports/history.js",
     "js/reports/prompt-comparison.js",
@@ -12,18 +13,24 @@
   "app.js": [
     "js/shared.js",
     "js/workspace.js",
+    "js/continuity.js",
+    "js/tasks.js",
     "js/models.js",
     "js/agents/references.js",
     "js/agents/live.js",
+    "js/agents/progress.js",
     "js/agents/workspace.js",
     "js/agents/actions.js",
     "js/agents/connections.js",
     "js/datasets/catalog.js",
+    "js/datasets/manage.js",
+    "js/datasets/versions.js",
     "js/datasets/questions.js",
     "js/datasets/ocr.js",
     "js/datasets/invoice-import.js",
     "js/datasets/scenarios.js",
     "js/datasets/scenario-editor.js",
+    "js/home.js",
     "js/experiments/list.js",
     "js/experiments/detail.js",
     "js/experiments/benchmark.js",
@@ -32,6 +39,8 @@
     "js/experiments/picker.js",
     "js/experiments/thinking.js",
     "js/experiments/ocr-prompt.js",
+    "js/experiments/options.js",
+    "js/experiments/recipes.js",
     "js/experiments/create.js",
     "js/guide.js",
     "js/tour.js",
@@ -60,6 +69,7 @@
     "css/workspace.css",
     "css/assistant.css",
     "css/transcript.css",
-    "css/guide.css"
+    "css/guide.css",
+    "css/flows.css"
   ]
 }

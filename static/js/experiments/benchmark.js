@@ -10,7 +10,11 @@ function benchmarkForm(id,host=null,replay=null){
     else modal(replay?'复跑并发测试':'新建并发测试',html);
   };
   if(!ready.length){
-    renderForm(empty('请先配置模型','保存模型连接后即可运行并发测试。',action('配置模型','setup','models','btn primary')));
+    renderForm(empty('请先配置模型','保存后会自动回到并发测试。','<button type="button" class="btn primary" data-connect-load>配置模型</button>'));
+    if(!host||!$('#run-connect'))$('[data-connect-load]').onclick=()=>configureInPlace(saved=>{
+      benchmarkForm(saved.id,host,replay);
+      setGuideHelp();
+    },state.models[0]?.id);
     return;
   }
   const cfg=replay?.config, levels=cfg?.levels||benchmarkLevels.slice(1);

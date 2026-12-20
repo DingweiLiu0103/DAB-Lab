@@ -16,6 +16,9 @@ document.addEventListener('click',async event=>{
   const name=b.dataset.action,id=b.dataset.id, prior=b.textContent;
   try {
     if(name==='guide-center')guideCenter();
+    else if(name.startsWith('bank-'))await bankAction(name,id,b);
+    else if(name.startsWith('task-'))await taskAction(name,id,b);
+    else if(name.startsWith('flow-'))await homeAction(name,id,b);
     else if(name==='guide-skip')closeModal();
     else if(name==='guide-topic'){b.disabled=true;await openGuideTopic(id);}
     else if(name==='guide-topic-help')startGuide(id);
@@ -29,13 +32,13 @@ document.addEventListener('click',async event=>{
     else if(name==='change-password')changePassword();
     else if(name==='new') {
       event.preventDefault();
-      newExperiment();
+      newExperiment(null,[],null,null,{quick:true});
     }
     else if(name==='close')closeModal();
     else if(name==='experiment-mode')switchExperimentMode(id);
     else if(name==='settings')settingsForm();
     else if(name==='run-dataset')newExperiment(null,[],id);
-    else if(name==='quick-retail')newExperiment(null,[],'demo-retail',{quickRetail:true});
+    else if(name==='quick-retail')newExperiment(null,[],'demo-retail',{quickRetail:true},{quick:true});
     else if(name==='more-records'){
       const firstNew=home.limit;
       home.limit+=15;render();
@@ -83,7 +86,8 @@ document.addEventListener('click',async event=>{
       newExperiment({...snapshot,manifest:{...snapshot.manifest,datasets},models:alternatives.slice(0,1)});
     }
     else if(name==='delete-run')confirmDelete(id.split(','));
-    else if (name==='replay-batch') { b.disabled=true;await prepareBatchReplay(id||route.batchId); }
+    else if (name==='replay-batch') { b.disabled=true;await prepareBatchReplay(id||route.batchId,b.dataset.supplement==='true'); }
+    else if(name==='review-first')openReview(0,id);
     else if(name==='q-jump')jumpToQuestions(id);
     else if(name==='q-linked')jumpToLinked(id);
     else if(name==='q-filter'){const v=reportView.review;v.filter=id;v.chosen.clear();render();}
@@ -212,17 +216,21 @@ document.addEventListener('keydown',event=>{
   }
   if((event.ctrlKey||event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase()==='k'){
     const scope=$('#dialog').open?$('#dialog'):$('#main').inert?$('#rail'):$('#main');
-    const input=scope.querySelector('input[type=search]:enabled');
+    const input=scope.querySelector('#ds-search')||scope.querySelector('input[type=search]:enabled');
     if(!input?.getClientRects().length)return;
     event.preventDefault();
     input.focus();input.select();
   }
 });
 $('#close-dialog').addEventListener('click',closeModal);
-$('#dialog').addEventListener('cancel',event=>{if(!mayCloseDialog())event.preventDefault();});
+$('#dialog').addEventListener('cancel',event=>{
+  if(!mayCloseDialog()||returnFromModel())event.preventDefault();
+});
 $('#dialog').addEventListener('close',()=>{
   if($('#dialog').open)return;
-  if($('#sc-editor')&&route.page==='datasets')refresh();
+  const homeView=route.page==='experiments'&&!route.id;
+  if($('#sc-editor')&&(route.page==='datasets'||homeView))refresh();
+  else if(homeView&&!demoPage)render();
   $('#dialog-body').replaceChildren();
   if(route.page==='assistant')updateAssistant();
   traceData=null;
@@ -237,19 +245,44 @@ const sessionEvents=!demoPage&&typeof BroadcastChannel==='function'?new Broadcas
 function lockView(){
   if(locking)return;
   locking=true;
+  clearTabWork();
   disposeAssistant();
   document.body.hidden=true;
   location.reload();
 }
 
-bindGuideControls();
-bindReportControls();
-bindQuestionReview();
-if(demoPage)startDemo();
-else startWorkspace();
+function startInterface(){
+  bindGuideControls();
+  bindReportControls();
+  bindQuestionReview();
+  if(demoPage)startDemo();
+  else startWorkspace();
+}
+if(typeof bindReportControls==='function')startInterface();
+else{
+  // A lost static script must not leave navigation and sign-in stuck on the loader.
+  // Recover once by reading the module. Never repeat an API request here.
+  const retry=document.createElement('script');
+  retry.src='/reports.js';
+  retry.onload=startInterface;
+  retry.onerror=()=>{
+    $('#main').innerHTML=empty('未能加载工作台','请检查本机服务和网络，再重新加载页面。','<button type="button" id="reload-page" class="btn">重新加载</button>');
+    $('#reload-page').onclick=()=>location.reload();
+  };
+  document.head.append(retry);
+}
 
 function startWorkspace(){
+  watchReading();
+  matchMedia('(max-width:820px)').addEventListener('change',e=>{
+    if(e.matches&&$('#dialog').open&&$('#sc-editor .sc-card')&&!$('#sc-editor').contains(document.activeElement))$('#sc-jump-review').click();
+  });
   window.addEventListener('hashchange',routeChanged);
+  window.addEventListener('beforeunload',e=>{
+    if(!locking&&($('#sc-editor[data-dirty=true]')||[...scenarioJobs.values()].some(j=>!j.result&&!j.error))){
+      e.preventDefault();e.returnValue=true;
+    }
+  });
   async function checkSession(){
     try{
       const status=await api('/api/auth/status');
@@ -277,7 +310,7 @@ function startWorkspace(){
   let refreshTick=0;
   setInterval(()=>{
     if(document.hidden)return;
-    const paused=$('#dialog').open || document.activeElement?.matches('input:not([type=checkbox]),textarea,select') || $$('.dropdown[open]').length;
+    const paused=$('#dialog').open&&!$('#background-tasks') || document.activeElement?.matches('input:not([type=checkbox]),textarea,select') || $$('.dropdown[open]').length;
     if(route.page==='assistant'&&!$('#dialog').open&&!assistantStream&&(assistantState.data?.busy||(paused&&refreshTick%5===4)))pollAssistant();
     const runningSweep=!paused&&route.id&&detail?.grading_kind==='benchmark'&&liveStatus(detail.status);
     if(++refreshTick%5&&!runningSweep)return;

@@ -49,6 +49,12 @@ function scenarioTurns(turns){
 }
 
 function scenarioEditor(doc,preferred='',undo=null){
+  const job=scenarioJobs.get(doc.id);
+  if(job&&!job.result&&!job.error)return showGeneration(job);
+  if(job?.result&&job.result.version>=doc.version){
+    doc=job.result;
+    if(doc.turns.at(-1)?.kind==='tasks'&&job.doc.tasks.length)undo=job.doc.tasks;
+  }
   const models=state.models.filter(m=>m.has_key);
   const table=doc.kind==='table',last=doc.turns.at(-1);
   const pending=table&&!doc.table;
@@ -60,6 +66,7 @@ function scenarioEditor(doc,preferred='',undo=null){
       <div class="sc-links"><button type="button" id="sc-assistant" class="text-btn">交给评测助手</button>
         <button type="button" id="sc-export" class="text-btn">导出场景包</button>
         <button type="button" id="sc-library" class="text-btn">全部草稿</button></div></div>
+    <div class="sc-jumps"><button class="text-btn" type="button" id="sc-jump-review">前往核对题目</button></div>
     <div class="sc-columns"><div class="sc-author" role="region" aria-label="出题和对话" tabindex="0">
       <details class="sc-info"><summary>场景说明 · 本轮 ${doc.quantity} 题</summary>
         ${scenarioFields(doc)}</details>
@@ -68,7 +75,7 @@ function scenarioEditor(doc,preferred='',undo=null){
       <button type="button" id="sc-preview" class="text-btn">预览发送内容</button></div>
       ${models.length?`<select id="sc-model" aria-label="出题模型">${models.map(m=>`<option value="${esc(m.id)}" ${m.id===model?'selected':''}>${esc(modelLabel(m))} · ${esc(m.model)}</option>`).join('')}</select>
       <div class="helper sc-endpoint" id="sc-endpoint"></div>`:
-      `<div class="sc-tip">${action('配置出题模型','setup','models','text-btn')} 后可回来打开草稿。也可以手动添加题目。</div>`}
+      `<div class="sc-tip" id="sc-model-setup"><button type="button" class="text-btn" id="sc-connect">配置出题模型</button> · 保存后回到此处，也可手动加题。</div>`}
       <div class="helper" id="sc-sharing"></div>
       <pre class="sample-code" id="sc-payload" tabindex="0" hidden></pre>
       ${doc.turns.length>1?`<details class="sc-history"><summary>之前的对话 · ${doc.turns.length-1}</summary>${scenarioTurns(doc.turns.slice(0,-1))}</details>`:''}
@@ -78,11 +85,11 @@ function scenarioEditor(doc,preferred='',undo=null){
       </label>
       <label class="sc-checkbox" id="sc-append-label"><input id="sc-append" type="checkbox" ${doc.append?'checked':''}>保留现有题目，只追加新题（共限 100 题）</label>
       <label class="sc-checkbox"><input id="sc-repair" type="checkbox">校验未通过时允许再调用一次修正</label>
-      <button class="btn primary" id="sc-generate" type="button" data-busy="正在生成并校验…" ${models.length?'':'disabled'}>${pending?'生成表格和题目':doc.tasks.length?'更新题集':'生成题目'}</button>
+      <button class="btn primary" id="sc-generate" type="button" aria-describedby="sc-cost" data-busy="正在生成并校验…" ${models.length?'':'disabled'}>${pending?'生成表格和题目':doc.tasks.length?'更新题集':'生成题目'}</button>
       <p class="helper" id="sc-cost">本轮最多 1 次调用，每次输出上限 8,192 Token，按所选接口计费。</p>
       ${scenarioBridge()}
     </div><div class="sc-review" role="region" aria-label="核对题目和答案" tabindex="0">
-      <div class="sc-line"><h3 id="sc-size">核对题目</h3><button id="sc-add" class="text-btn" type="button">＋ 手动加题</button></div>
+      <div class="sc-line"><h3 id="sc-size">核对题目</h3><button class="text-btn" type="button" id="sc-jump-author">返回出题</button><button id="sc-add" class="text-btn" type="button">＋ 手动加题</button></div>
       <div class="helper">${pending?'AI 将依据场景合成一张表，答案由工作台执行 SQL 算出。':table?'修改 SQL 后请重新校验。逐题确认查询口径和本地答案。':'逐题确认信息完整、答案唯一。集合每行填一项，JSON 按字段和类型匹配。'}</div>
       <div id="sc-empty"><b>还没有题目</b><p>${pending?'填写场景后点击「生成表格和题目」，':'用智能体出题或手动添加，'}<br>在这里核对答案和评分方式。</p></div>
       <div id="sc-cards">${doc.tasks.map(t=>scenarioCard(t,table)).join('')}</div>
@@ -95,7 +102,7 @@ function scenarioEditor(doc,preferred='',undo=null){
       <div class="sc-approval"><span id="sc-status" role="status"></span>
         <label class="sc-checkbox"><input type="checkbox" id="sc-reviewed">已核对${doc.table?.synthetic?'数据、':'全部'}题目和答案</label></div>
       <button id="sc-save" type="button" class="btn">校验并保存</button>
-      <button id="sc-publish" type="button" class="btn primary" disabled>发布并选模型</button>
+      <button id="sc-publish" type="button" aria-describedby="sc-status" class="btn primary" disabled>发布并选模型</button>
     </div></div>`);
   const pane=$('#sc-editor'), cards=$('#sc-cards'), verify=$('#sc-reviewed'), publish=$('#sc-publish');
   const current=()=>$('#sc-model')?.value;
@@ -123,7 +130,9 @@ function scenarioEditor(doc,preferred='',undo=null){
     $('#sc-empty').hidden=n>0;
     verify.disabled=dirty||!n;
     publish.disabled=!verify.checked||verify.disabled;
-    report(dirty?'有修改，请先校验并保存':n?'已保存 '+n+' 题 · 请人工核对':'草稿已保存');
+    publish.title=dirty?'请先校验并保存修改':!n?'请先生成或手动添加题目':!verify.checked?'请核对题目和答案后勾选确认':'';
+    $('#sc-generate').title=models.length?'':'请先配置出题模型，也可以手动加题';
+    report(dirty?'有修改，请先校验并保存':n?'已保存 '+n+' 题 · '+(verify.checked?'已核对':'请人工核对'):'草稿已保存 · 请先出题');
   }
   function changed(){
     dirty=true;
@@ -136,6 +145,14 @@ function scenarioEditor(doc,preferred='',undo=null){
     const m=models.find(m=>m.id===current());
     if(m)$('#sc-endpoint').textContent=m.base_url+(/^http:\/\//i.test(m.base_url)?' · HTTP 明文传输':'');
   }
+  if($('#sc-connect'))$('#sc-connect').onclick=()=>configureInPlace(saved=>{
+    models.push(saved);
+    $('#sc-model-setup').outerHTML=`<select id="sc-model" aria-label="出题模型"><option value="${esc(saved.id)}">${esc(modelLabel(saved))} · ${esc(saved.model)}</option></select>
+      <div class="helper sc-endpoint" id="sc-endpoint"></div>`;
+    $('#sc-generate').disabled=false;
+    endpoint();
+    report('连接已保存，可按需生成题目');
+  },state.models.find(m=>!m.has_key)?.id);
   $('#sc-model')?.addEventListener('change',endpoint);
   endpoint();
   if(doc.table?.synthetic) $('.sc-table-preview').open=true;
@@ -209,9 +226,8 @@ function scenarioEditor(doc,preferred='',undo=null){
   });
   on('#sc-generate',async()=>{
     await save();
-    const updated=await scenarioApi('generate',{...scenarioKey(doc),model_id:current(),
+    generateQuestions(doc,{...scenarioKey(doc),model_id:current(),
       instruction:$('#sc-instruction').value,repair:$('#sc-repair').checked});
-    scenarioEditor(updated,current(),updated.turns.at(-1)?.kind==='tasks'&&doc.tasks.length?doc.tasks:null);
   });
   on('#sc-publish',async()=>{
     savedOnly();
@@ -250,4 +266,16 @@ function scenarioEditor(doc,preferred='',undo=null){
     scenarioEditor(next,current(),doc.tasks.length?doc.tasks:null);
   });
   rendered();
+  function jump(el){
+    if(!pane.isConnected)return;
+    if(el.hasAttribute('tabindex'))el.focus({preventScroll:true});
+    el.scrollIntoView({block:'start',behavior:'instant'});
+  }
+  $('#sc-jump-review').onclick=()=>jump($('.sc-review'));
+  $('#sc-jump-author').onclick=()=>jump($('.sc-author'));
+  if(job)resumeGeneration(job,doc);
+  if(!job?.error&&matchMedia('(max-width:820px)').matches){
+    if(last?.kind==='clarify')requestAnimationFrame(()=>jump([...pane.querySelectorAll('.sc-author>.sc-turn')].at(-1)||pane.querySelector('.sc-author')));
+    else if(doc.tasks.length)requestAnimationFrame(()=>jump(pane.querySelector('.sc-review')));
+  }
 }

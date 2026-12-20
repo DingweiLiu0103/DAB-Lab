@@ -92,6 +92,13 @@ async function run(firstRun){
     assert.match(await at('#assistant-message').inputValue(),/工单/);
     await send('请为售后工单分流设计两道题，覆盖单一诉求与多重诉求。请检查标准答案并申请发布。','已生成 2 道');
     assert.equal(await page.locator('.assistant-step').count(),3);
+    await has('#assistant-progress','核对 2 题');
+    await click('#assistant-track-toggle');
+    await has('#assistant-track','已写入 2 题');
+    await click('#assistant-track-toggle');
+    await click('#assistant-progress [data-action=assistant-draft]');
+    await has('#sc-size','2 题');
+    await close();
     await click('[data-turn-process]');
     await at('.assistant-step').waitFor({state:'hidden'});
     assert.ok(await at('[data-action=assistant-review]').isVisible());
@@ -106,14 +113,17 @@ async function run(firstRun){
     await shot('assistant-publish');
     await at('#assistant-reviewed').check();
     await click('#modal-form button[type=submit]');
+    await has('#assistant-progress','已发布 2 题');
     await click('[data-action=assistant-compare]');
     await send(null,'共 2 道题、4 次请求');
     await click('[data-action=assistant-review]');
     await has('.assistant-facts','Reader B');
+    assert.ok((await at('#assistant-progress').textContent()).includes('确认评测'));
     await shot('assistant-approval');
     await click('#modal-form button[type=submit]');
     await at('[data-action=assistant-analyze]').waitFor();
     await page.waitForFunction(()=>state.experiments.length===1&&state.experiments[0].status==='completed');
+    await has('#assistant-progress','评测已完成');
     await click('[data-action=assistant-analyze]');
     await send(null,'Reader B 通过一题');
     await shot('assistant-results');
@@ -197,6 +207,8 @@ async function run(firstRun){
     touch.setDefaultTimeout(12000);
     touch.on('dialog',d=>d.accept());
     touch.on('pageerror',e=>issues.push(e.message));
+    touch.on('response',r=>{if(r.status()>=400)issues.push(r.status()+' '+new URL(r.url()).pathname);});
+    touch.on('requestfailed',r=>{if(r.resourceType()==='script')issues.push(new URL(r.url()).pathname+' '+r.failure()?.errorText);});
     await touch.route('**/*',r=>{
       const url=r.request().url();
       if(url.startsWith(base+'/'))return r.continue();

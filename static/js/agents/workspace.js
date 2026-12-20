@@ -44,6 +44,7 @@ function assistantPage(){
         </div>
       </header>
       <div id="assistant-notice" hidden></div>
+      <div id="assistant-progress" role="region" aria-label="当前任务" hidden></div>
       <div class="assistant-viewport">
         <div id="assistant-feed" role="log" aria-live="polite" aria-label="对话记录" tabindex="0"></div>
         <div class="assistant-float">
@@ -102,6 +103,14 @@ function updateAssistantBadge(count){
   badge.parentElement.setAttribute('aria-label',label);
 }
 
+function assistantSendHint(a){
+  if(a.sending)return '正在提交，请稍候';
+  if(a.data?.busy)return a.data.turns.at(-1)?.stopping?'正在停止':'Esc 停止，当前请求仍可能计费';
+  if(!a.data?.runtime.ready)return '请先检查助手运行环境';
+  if(!a.model)return '请先配置支持工具调用的模型';
+  return a.text.trim()?'Enter 发送，Shift + Enter 换行':'先输入业务场景或评测需求';
+}
+
 function updateAssistant(){
   const panel=$('.assistant-panel'), a=assistantState,d=a.data;
   if(!panel)return;
@@ -115,7 +124,11 @@ function updateAssistant(){
       a.text=input.value;
       input.style.height='auto';
       input.style.height=Math.min(input.scrollHeight,170)+'px';
-      if(!a.data?.busy)send.disabled=a.sending||!a.text.trim()||!a.model||!a.data?.runtime.ready;
+      if(!a.data?.busy){
+        send.disabled=a.sending||!a.text.trim()||!a.model||!a.data?.runtime.ready;
+        send.title=assistantSendHint(a);
+        send.setAttribute('aria-description',send.title);
+      }
     };
     input.oninput();
     input.onkeydown=e=>{
@@ -167,6 +180,10 @@ function updateAssistant(){
   inbox.hidden=!d.actions.length;
   inbox.textContent=pending?`${pending} 项待确认`:'操作记录';
   inbox.classList.toggle('pending',pending>0);
+  if(assistantWorking!==!!d.busy||assistantReady){
+    assistantWorking=!!d.busy;assistantReady=false;noticeTasks();
+  }
+  syncAssistantProgress(d);
   renderConversation(d);
   subscribeAssistant(current);
   const file=$('#assistant-attachment');
@@ -187,7 +204,8 @@ function updateAssistant(){
     send.innerHTML=icon(send.dataset.mode);
   }
   send.setAttribute('aria-label',d.busy?'停止':'发送');
-  send.title=d.busy?'Esc 停止，当前请求仍可能计费':'Enter 发送，Shift + Enter 换行';
+  send.title=assistantSendHint(a);
+  send.setAttribute('aria-description',send.title);
   panel.querySelector('[data-action="assistant-attach"]').disabled=a.sending||d.busy;
 }
 
@@ -255,7 +273,14 @@ async function assistantClick(name,id,button){
   else if(name==='from-report')assistantFromReport();
   else if(name==='attach')await assistantAttach();
   else if(name==='detach'){assistantState.draft=null;updateAssistant();}
-  else if(name==='draft')scenarioEditor(await scenarioApi(id));
+  else if(name==='draft'||name==='continue'){
+    button.disabled=true;
+    const doc=await scenarioApi(encodeURIComponent(id));
+    if(route.page!=='assistant')return;
+    if(name==='draft')scenarioEditor(doc);
+    else assistantContext('请根据这份草稿继续出题，保留已有内容。检查评分规则后，等我核对再申请发布。',[],
+      {id:doc.id,version:doc.version,title:doc.title,task_count:doc.tasks.length});
+  }
   else if(name==='connect')await assistantConnections();
   else if(name==='info')assistantInfo();
   else if(name==='inbox')await assistantInbox();

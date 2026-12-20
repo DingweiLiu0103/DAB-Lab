@@ -83,10 +83,30 @@ function switchExperimentMode(mode){
   }
   setGuideHelp();
 }
-function newExperiment(clone,batch=[],datasetId=null,benchmark=null) {
+function newExperiment(clone,batch=[],datasetId=null,benchmark=null,options={}) {
   if(clone?.grading_kind==='benchmark')return benchmarkForm(clone.models[0].id,null,clone);
   const models=[...state.models].sort((a,b)=>(b.id==='default')-(a.id==='default'));
   const bank=experimentBank(clone,datasetId);
+  // A fresh installation may have no ready official question. Only auto-select
+  // the built-in pipeline check, never a private business dataset or invoice.
+  if(options.quick&&!clone&&!datasetId&&route.page==='experiments'&&!options.templates&&
+     !bank.groups.some(g=>g.source===bank.source&&g.ready)){
+    const retail=bank.groups.find(g=>g.ready&&g.id==='demo-retail'&&g.tasks.some(t=>t.id==='revenue'));
+    if(retail){
+      datasetId=retail.id;
+      bank.source=retail.source;
+      retail.initial=true;
+      retail.selected=new Set(['revenue']);
+    }
+  }
+  if(options.banks){
+    const targets=bank.groups.filter(g=>options.banks.includes(g.id)&&g.source===bank.source&&g.ready);
+    if(targets.length!==options.banks.length)throw Error('所选题集已变化，请重新选择。');
+    for(const g of targets){
+      g.initial=true;
+      g.selected=new Set(g.tasks.map(t=>t.id));
+    }
+  }
   if(benchmark?.quickRetail){
     const retail=bank.groups.find(g=>g.id==='demo-retail');
     if(retail)retail.selected=new Set(['revenue']);
@@ -94,7 +114,8 @@ function newExperiment(clone,batch=[],datasetId=null,benchmark=null) {
   if(!clone && !datasetId && route.page==='datasets' && bank.groups.some(g=>g.source===datasetView.source))bank.source=datasetView.source;
   const target=state.datasets.find(d=>d.id===datasetId);
   const authorMatch=(d,m)=>d?.authors?.some(a=>a.id===m.id||a.model===m.model);
-  const firstReady=benchmark?.id||models.find(m=>m.has_key&&!authorMatch(target,m))?.id||models.find(m=>m.has_key)?.id;
+  const sources=options.banks?state.datasets.filter(d=>options.banks.includes(d.id)):[target];
+  const firstReady=benchmark?.id||models.find(m=>m.has_key&&!sources.some(d=>authorMatch(d,m)))?.id||models.find(m=>m.has_key)?.id;
   if (!bank.groups.length) {
     const message='请先安装官方数据集或导入本地题目。';
     modal('新建实验',experimentModes()+'<div>'+empty('准备实验',message,action('管理数据集','setup','datasets','btn primary'))+'</div>');
@@ -107,12 +128,17 @@ function newExperiment(clone,batch=[],datasetId=null,benchmark=null) {
   const python=batch.length?batch.some(e=>e.config.python_tool):cfg.python_tool;
   modal(clone?.diagnostic?'诊断复跑':batch.length?'按此批次复跑':clone?'复跑实验':'新建实验',`${clone?'':experimentModes()}<form id="modal-form" class="run-form">
     ${clone?.diagnostic?`<div class="note">只复跑来源实验中勾选的题目，使用当前连接和数据集。新成绩单独保存，点击「开始运行」后才会调用模型。${new Set(clone.models.map(m=>m.id)).size===1?' 请核对当前模型和参数。':''}</div>`:batch.length?batchReplayNote(clone,python):''}
+    ${clone?'':runToolbar()}
     <div class="run-fields">
       <label class="field">名称<input name="name" required maxlength="120" value="${esc(clone?(clone.batch_name||clone.name)+(clone.diagnostic?' · 诊断复跑':' · 复跑'):target?.source?.startsWith('scenario-')?target.name+' · 模型对比':'实验 '+date(new Date().toISOString()))}"></label>
       <div class="repeat-field"><div class="repeat-title"><label for="run-repeats">重复次数</label>${action('设为 5 次','repeat-five','','text-btn')}</div><input id="run-repeats" aria-label="每题重复次数" name="repeats" type="number" min="1" max="20" value="${cfg.repeats||1}" required></div>
       <label class="field" title="各模型共用并发名额，评测同时统计正确率和请求性能"><span>并发数</span><input type="number" name="concurrency" min="1" max="${state.capabilities?.max_concurrency||128}" step="1" value="${cfg.concurrency||benchmark?.concurrency||1}" required></label>
     </div>
-    <div class="form-section">模型 ${firstReady?'<button type="button" id="compare-next" class="text-btn" hidden></button>':action('配置模型','setup','models','text-btn')}</div><div class="checks model-choices">${models.map(m=>`<label class="check"><input type="checkbox" name="model_ids" value="${esc(m.id)}" ${m.has_key?'':'disabled'} ${(clone?clone.models.some(x=>x.id===m.id):m.id===firstReady)&&m.has_key?'checked':''}><span class="check-label">${esc(modelLabel(m))}</span><span class="check-meta">${m.has_key?esc(m.provider&&m.provider!=='custom'?providerName(m):m.model):'需先配置密钥'}</span></label>`).join('')}</div>
+    <div class="form-section run-model-title">模型
+      <button type="button" id="compare-next" class="text-btn" hidden></button>
+      <button type="button" id="run-connect" class="text-btn">${firstReady?'添加模型':'配置模型'}</button>
+    </div><div class="checks model-choices">${models.map(m=>runModelChoice(m,clone?clone.models.some(x=>x.id===m.id):m.id===firstReady)).join('')}</div>
+    ${clone?'<div class="helper" id="run-feedback" role="status"></div>':''}
     <label class="field baseline-field" id="baseline-field" hidden>基线模型<select name="baseline" id="baseline"></select></label>
     ${state.capabilities?.thinking?`<div class="thinking-controls">
       <label for="thinking-mode">思考模式</label>
@@ -153,7 +179,9 @@ function newExperiment(clone,batch=[],datasetId=null,benchmark=null) {
   if(direct) direct.onchange=()=>picker.switchSource(direct.checked||!priorBank?'invoice':priorBank);
   const syncLevels=bindLevels(form);
   const compareNext=$('#compare-next');
-  let candidate;
+  let candidate,budgetWarning,chooseMode,recipe;
+  const simple=()=>form.classList?.contains('quick-run');
+  if(form.querySelectorAll)bindRunConnections(form,models,updateEstimate);
   if(compareNext)compareNext.onclick=()=>{
     const target=$$('#modal-form [name=model_ids]').find(el=>el.value===candidate?.id);
     if(!target||target.disabled||target.checked)return;
@@ -162,8 +190,23 @@ function newExperiment(clone,batch=[],datasetId=null,benchmark=null) {
     target.focus({preventScroll:true});
   };
   form.addEventListener('click',event=>{
+    const fix=event.target.closest('[data-run-fix]');
+    if(fix){
+      const el=form.querySelector(fix.dataset.runFix);
+      if(el?.id==='run-connect')return el.click();
+      el?.focus({preventScroll:true});el?.scrollIntoView({block:'center'});
+      return;
+    }
+    const cover=event.target.closest('[data-budget-cover]');
+    if(cover&&budgetWarning){
+      form.elements.max_batch_calls.value=budgetWarning.cover;
+      updateEstimate();
+      form.querySelector('[type=submit]').focus({preventScroll:true});
+      return;
+    }
     const button=event.target.closest('[data-run-limit]');
     if(!button)return;
+    if(simple())chooseMode(false);
     const input=form.elements[button.dataset.runLimit];
     form.querySelector('.advanced').open=true;
     input.focus({preventScroll:true});
@@ -196,7 +239,9 @@ function newExperiment(clone,batch=[],datasetId=null,benchmark=null) {
     }
     $('#python-options').hidden=vision||text;
     form.querySelector('[data-action=all-architectures]').hidden=vision||text;
-    const architectures=vision?['vision']:text?['text']:$$('#modal-form [name=architectures]:checked').map(x=>x.value);
+    const plan=recommendedPlan($('#data-source').value);
+    if(simple())$('#quick-plan').textContent=($('#data-source').value==='demo'?'示例题仅用于自测 · ':'')+plan[1]+' · 串行 · 接口默认思考模式'+(form.elements.max_trial_tokens.value?' · 已保留 Token 停止线':'');
+    const architectures=simple()?[plan[0]]:vision?['vision']:text?['text']:$$('#modal-form [name=architectures]:checked').map(x=>x.value);
     const {count,mongo,small,preview}=picker.update(event,architectures);
     const chosenIds=new Set(picker.selected().map(s=>s.id));
     const author=m=>state.datasets.some(d=>chosenIds.has(d.id)&&authorMatch(d,m));
@@ -227,7 +272,7 @@ function newExperiment(clone,batch=[],datasetId=null,benchmark=null) {
     const budget=trialEstimate(architectures,selected.length*(compare?2:1),count,repeats,Number(form.elements.max_steps.value),Number(form.elements.max_tokens.value));
     const incompatible=mongo && architectures.includes('single');
     const tooMany=selected.length*count*repeats>10000;
-    $('#run-warning').textContent=!selected.length?'请至少选择一个模型。':!architectures.length?'请至少选择一种架构。':!count?'':incompatible?'Single-Pass SQL 不支持 MongoDB，请调整架构或题目。':tooMany?'每种架构最多 10,000 次试验，请减少模型、题目或重复次数。':!vision && selected.length>1 && (repeats<5||count<10||small)?'本轮可对比样本表现。选型建议至少 10 题，每库 2 题，每题 5 次。':'';
+    $('#run-warning').textContent=!selected.length?(models.some(m=>m.has_key)?'请至少选择一个模型。':'请先点击「配置模型」添加密钥。'):!architectures.length?'请至少选择一种架构。':!count?'请选择已就绪的题目。':incompatible?'Single-Pass SQL 不支持 MongoDB，请调整架构或题目。':tooMany?'每种架构最多 10,000 次试验，请减少模型、题目或重复次数。':!vision && selected.length>1 && (repeats<5||count<10||small)?'本轮可对比样本表现。选型建议至少 10 题，每库 2 题，每题 5 次。':'';
     $('#run-warning').classList.toggle('blocking',incompatible||tooMany);
     const timeout=Number(form.elements.trial_timeout?.value);
     const parallel=Math.min(count*selected.length*repeats,Number(form.elements.concurrency?.value||1));
@@ -236,15 +281,33 @@ function newExperiment(clone,batch=[],datasetId=null,benchmark=null) {
     const calls=callLimit?Math.min(callLimit,budget.calls??Infinity):budget.calls;
     const limit=calls==null?(timeout>0?`每题限时 ${fmt(timeout)} 秒，调用次数不限`:'请填写单题超时'):`最多 ${fmt(calls)} 次模型调用`;
     const shortfall=callLimit&&callLimit<budget.attempts;
-    const adjust=shortfall?`<span class="run-shortfall">上限不足，至少 ${fmt(budget.attempts-callLimit)} 次试验无法调用模型。</span> <button type="button" class="text-btn" data-run-limit="max_batch_calls">调整上限</button>`:
+    budgetWarning=shortfall?{attempts:budget.attempts,limit:callLimit,shortfall:budget.attempts-callLimit,cover:budget.calls||budget.attempts}:null;
+    const adjust=shortfall?`<span class="run-shortfall">上限不足，至少 ${fmt(budget.attempts-callLimit)} 次试验无法调用模型。</span> <button type="button" class="text-btn" data-budget-cover>${budget.calls?'调至':'至少设为'} ${fmt(budgetWarning.cover)} 次</button> <button type="button" class="text-btn" data-run-limit="max_batch_calls">手动调整</button>`:
       calls==null?'<button type="button" class="text-btn" data-run-limit="max_steps">限制轮数</button>':'';
-    $('#run-estimate').innerHTML=!count?'请先选择数据集或题目':!budget.attempts?'请选择模型和架构':
+    let estimateMarkup=!count?'请先选择数据集或题目':!budget.attempts?'请选择模型和架构':
       `<strong>${fmt(budget.attempts)} 次试验</strong> · ${limit}${parallel>1?' · 最多 '+parallel+' 路并发':''}<br>${architectures.length} 架构 × ${compare?'2 种模式 × ':''}${selected.length} 模型 × ${count} 题 × ${repeats} 次${adjust?(shortfall?'<br>':' · ')+adjust:' · 同步统计并发性能'}`;
     $('#token-budget').textContent=callLimit?
       (shortfall?'额度少于试验次数，部分题目将无法运行。':'')+'本批次最多输出 '+fmt(calls*Number(form.elements.max_tokens.value))+' Token，输入量取决于题目和工具返回。':
       budget.calls==null?'不限轮数，模型提交答案或达到单题时限时停止。调用次数和总 Token 用量不设固定上限。':`${iterative?'轮数或时间先达到上限时停止。':''}按每次响应上限计算，最多输出 ${fmt(budget.outputTokens)} token。`;
     if(preview&&count)$('#run-warning').textContent='正在预览题集。请点击「选用」替换已选题，或切回「题集预设」保留原选择。';
-    form.querySelector('[type=submit]').disabled=!!preview || incompatible || tooMany || budget.attempts<1;
+    const submit=form.querySelector('[type=submit]');
+    submit.disabled=!!preview || incompatible || tooMany || budget.attempts<1;
+    submit.title=submit.disabled?$('#run-warning').textContent||'请先选择可用的模型、架构和题目':shortfall?'本次预算不足，需再次确认':'';
+    $('#run-warning').hidden=submit.disabled;
+    submit.setAttribute?.('aria-describedby','run-estimate');
+    if(submit.disabled&&submit.title){
+      const link=!selected.length?(models.some(m=>m.has_key)?['[name=model_ids]:enabled','选择模型']:['#run-connect','配置模型']):
+        !architectures.length?['[name=architectures]','选择架构']:!count?['[data-bank-source][aria-pressed=true]','前往选题']:null;
+      estimateMarkup=esc(submit.title)+(link?` <button type="button" data-run-fix="${link[0]}" class="text-btn">${link[1]}</button>`:'');
+    }
+    // Blur emits "change" between pointerdown and click. Preserve the button
+    // the user pressed if the estimate has not actually changed.
+    const estimate=$('#run-estimate');
+    if(estimate._markup!==estimateMarkup){
+      estimate.innerHTML=estimateMarkup;
+      estimate._markup=estimateMarkup;
+    }
+    recipe?.changed(event);
   }
   form.querySelector('[data-action=all-architectures]').addEventListener('click',()=>{
     $$('#modal-form [name=architectures]').forEach(input=>input.checked=true);
@@ -256,16 +319,24 @@ function newExperiment(clone,batch=[],datasetId=null,benchmark=null) {
   });
   form.addEventListener('change',updateEstimate);
   form.addEventListener('input',event=>{if(event.target.type==='number')updateEstimate(event);});
-  updateEstimate();
+  if(!clone&&form.querySelectorAll){
+    chooseMode=bindRunMode(form,!!options.quick,updateEstimate);
+    recipe=bindRecipes(form,picker,chooseMode,updateEstimate,options);
+    if(options.compare){
+      if(candidate)compareNext.click();
+      else $('#run-feedback').textContent='请选择或添加两个可用模型，运行前可指定对比基线。';
+    }
+  }else updateEstimate();
   bindForm(async f=>{
     const ids=f.getAll('model_ids'),base=f.get('baseline');
     const selection=picker.selected();
     if(!selection.length) throw Error('请先选择已就绪的题目。');
     const vision=$('#data-source').value==='invoice', text=$('#data-source').value==='text';
-    if(!vision && f.getAll('architectures').includes('single') && selection.some(d=>d.mongo)) throw Error('Single-Pass SQL 不支持 MongoDB。');
+    const selectedArch=simple()?[recommendedPlan($('#data-source').value)[0]]:vision?['vision']:text?['text']:f.getAll('architectures');
+    if(selectedArch.includes('single') && selection.some(d=>d.mongo)) throw Error('Single-Pass SQL 不支持 MongoDB。');
     const task_ids=Object.fromEntries(selection.filter(d=>d.ids.length).map(d=>[d.id,d.ids]));
     const payload={
-      name:f.get('name'), model_ids:base?[base,...ids.filter(id=>id!==base)]:ids, architectures:vision?['vision']:text?['text']:f.getAll('architectures'),
+      name:f.get('name'), model_ids:base?[base,...ids.filter(id=>id!==base)]:ids, architectures:selectedArch,
       thinking_mode:f.get('thinking_mode')||'default',thinking_api:f.get('thinking_api')||'template',...syncLevels(),
       dataset_ids:selection.map(d=>d.id),task_ids,python_tool:!vision && !text && f.has('python_tool'),repeats:Number(f.get('repeats')),concurrency:Number(f.get('concurrency')||1),
       max_steps:f.get('max_steps')?Number(f.get('max_steps')):null, max_tokens:Number(f.get('max_tokens')),
@@ -276,7 +347,9 @@ function newExperiment(clone,batch=[],datasetId=null,benchmark=null) {
     const prompt=syncOcrPrompt(vision,vision?picker.selectedInvoice():null);
     if(prompt)payload.ocr_prompt=prompt;
     const batch=await submitExperiment(form,payload,selection.reduce((n,d)=>n+d.count,0));
+    recipe?.complete();
+    if(batch.id&&batch.experiments.length&&!watchedRuns.has(batch.id))watchedRuns.set(batch.id,{id:batch.id,done:0,total:batch.experiments.reduce((sum,e)=>sum+e.total,0)});
     toast(`${batch.experiments.length} 个实验已加入队列`);
     location.hash=batch.experiments.length===1?'experiments/'+batch.experiments[0].id:'report/'+batch.id;
-  });
+  },()=>runBudgetGuard(budgetWarning));
 }

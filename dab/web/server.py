@@ -180,8 +180,16 @@ class Handler(BaseHTTPRequestHandler):
             if path == '/api/agents':
                 return self.send(200, self.server.agents.state(accounts.key(self.headers.get('Cookie'))))
             if path == '/api/state':
-                pending = self.server.agents.pending(accounts.key(self.headers.get('Cookie')))
-                return self.send(200, {**state(), 'username': user, 'agent_pending': pending})
+                owner = accounts.key(self.headers.get('Cookie'))
+                return self.send(
+                    200,
+                    {
+                        **state(),
+                        'username': user,
+                        'agent_pending': self.server.agents.pending(owner),
+                        'agent_busy': self.server.agents.busy(owner),
+                    },
+                )
             parts = path.strip('/').split('/')
             if path == '/api/scenarios':
                 return self.send(200, workshop.summaries())
@@ -411,6 +419,7 @@ class Handler(BaseHTTPRequestHandler):
                     '/api/scenarios/example': exchange.example,
                     '/api/scenarios/package': exchange.package,
                     '/api/scenarios/restore': exchange.restore,
+                    '/api/scenarios/copy': exchange.duplicate,
                     '/api/scenarios/edit': workshop.edit,
                     '/api/scenarios/publish': workshop.publish,
                     '/api/scenarios/preview': agent.preview,

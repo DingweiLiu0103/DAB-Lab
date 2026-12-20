@@ -77,3 +77,69 @@ def restore(body):
     else:
         doc['tasks'] = questions.validate(doc, tasks)
     return s.put('scenarios', doc)
+
+
+def _published_source(ident, revision):
+    """Recover only the pinned task snapshot and its verified, local table."""
+    if not isinstance(ident, str):
+        raise ValueError('请选择要复制的场景题集')
+    ds = s.get('datasets', ident)
+    if ds.get('source') not in ('scenario-text', 'scenario-table'):
+        raise ValueError('仅可复制已发布的文本或表格场景题集')
+    if not revision or revision != ds.get('revision'):
+        raise ValueError('题集版本已变化，请刷新后重新选择')
+    source = dict(
+        kind=ds['source'].removeprefix('scenario-'),
+        title=ds['name'],
+        tasks=ds['tasks'],
+        authors=ds['authors'],
+        brief='请沿用已有题目的业务规则和输出格式，补充场景要求后再出题。',
+        quantity=min(len(ds['tasks']), questions.MAX_PER_TURN),
+        imported=ds.get('imported', False),
+        synthesize=ds.get('synthetic', False),
+    )
+    if source['kind'] == 'table':
+        # A published version has no private scenario text or sample rows. Read only
+        # matching table metadata, even if its original draft now has different tasks.
+        with s.connect() as db:
+            row = db.execute(
+                """SELECT json_extract(payload,'$.table') FROM objects
+                WHERE kind='scenarios' AND json_extract(payload,'$.table.sha256')=?
+                AND (json_type(payload,'$.table.synthetic') IS NOT NULL)=? LIMIT 1""",
+                (ds.get('table_sha256'), int(source['synthesize'])),
+            ).fetchone()
+        if not row:
+            raise ValueError('原始表格元数据不可用，无法复制此版本')
+        source['table'] = json.loads(row[0])
+    return source
+
+
+def duplicate(body):
+    """Fork an exact saved revision into a private, unreviewed local draft."""
+    with s.LOCK:
+        if 'dataset_id' in body:
+            if 'id' in body:
+                raise ValueError('请只选择一个复制来源')
+            source = _published_source(body['dataset_id'], body.get('revision'))
+        else:
+            source = workshop.load(body)
+        doc = dict(
+            id=s.uid(),
+            version=1,
+            title=source['title'][:75] + ' · 副本',
+            kind=source['kind'],
+            brief=source['brief'],
+            quantity=source['quantity'],
+            updated_at=s.now(),
+            authors=source['authors'],
+            turns=[],
+            append=bool(source['tasks']),
+            share_examples=False,
+        )
+        for key in ('synthesize', 'imported', 'table'):
+            if key in source:
+                doc[key] = source[key]
+        doc['tasks'] = questions.validate(doc, source['tasks'])
+        if doc['tasks'] != source['tasks']:
+            raise ValueError('题目重新校验后结果已变化，请先核对原版')
+        return s.put('scenarios', doc)

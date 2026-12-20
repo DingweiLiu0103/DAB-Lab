@@ -55,6 +55,7 @@ async function openScenarios(initialKind='text',existingDrafts){
       <input type="radio" name="kind" value="${key}" ${key===initialKind?'checked':''}>
       <span>${icon(t.icon)}<strong>${t.name}</strong></span><small>${t.note}</small>
     </label>`).join('')}</div>
+    <div class="draft-hint" id="sc-recovery" hidden><span role="status"></span><button type="button" class="text-btn" id="sc-forget">清空暂存</button></div>
     ${scenarioFields({})}
     <div id="sc-table" hidden>
       <label class="sc-checkbox"><input id="sc-synthetic" type="checkbox">没有现成表格，让 AI 合成虚构数据</label>
@@ -82,6 +83,7 @@ async function openScenarios(initialKind='text',existingDrafts){
     $('#sc-synthetic-note').hidden=!synth;
     $('#sc-upload').hidden=synth;
   };
+  bindScenarioDraft(form,initialKind);
   form.onchange();
   $('#sc-import').onclick=()=>restoreScenario();
   $('#sc-demo').onclick=scenarioJob($('#sc-demo'),async()=>{
@@ -115,7 +117,9 @@ async function openScenarios(initialKind='text',existingDrafts){
       if(file.size>4*1024*1024)throw Error('文件超过 4 MB，请缩小范围后重试。');
       payload.file={name:file.name,content:await readFileBase64(file)};
     }
-    scenarioEditor(await scenarioApi('create',payload));
+    const draft=await scenarioApi('create',payload);
+    rememberWork('scenario.'+payload.kind,null);
+    scenarioEditor(draft);
   });
 }
 
