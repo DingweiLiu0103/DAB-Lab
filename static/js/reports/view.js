@@ -153,6 +153,7 @@ async function startDemo(){
     state.experiments=runs;
     Object.assign(reportView,{result:report,demoTrials:trials});
     render();
+    if(location.hash==='#guide')startGuide('report');
   }catch{
     $('#main').innerHTML=empty('示例报告暂不可用','请检查本机服务。','<a class="btn" href="/demo">重新加载</a>');
   }
@@ -211,7 +212,7 @@ function reportsPage() {
   return `<div class="selection-report">
     <div class="report-path">${back}${progress}</div>
     ${heading(title||'实验报告','',controls)}
-    ${route.demo?'<div class="report-scope">合成示例 · 无需密钥，不调用模型，也不保存到实验记录。<small>模型 A 答对全部 3 道订单题，模型 B 答对全部 9 道库存题。两个数据集各占一半，因此两者 Pass@1 都是 50%。打开逐题对比可核对 SQL 和回答。</small></div>':''}
+    ${route.demo?'<div class="report-scope">合成示例 · 无需密钥，不调用模型，也不保存到实验记录。<small>模型 A 答对全部 3 道订单题，模型 B 答对全部 9 道库存题。两个数据集各占一半，因此两者 Pass@1 都是 50%。打开逐题对比可核对 SQL 和回答。</small><button type="button" data-action="guide-topic-help" data-id="report" class="text-btn guide-demo-start">分步看报告</button></div>':''}
     ${runs.some(r=>r.diagnostic)?'<div class="note">诊断复跑 · 仅展示所选题目，原批次成绩不变。</div>':''}
     ${!historical&&scopes.length?`<div class="report-scope">${scopes.map(esc).join('<br>')}<small>上游榜单覆盖 54 题。题集相同的实验仍需核对工具和协议。</small></div>`:''}
     ${ocr&&!historical&&!reviewing?ocrSummary(models,reportView.ocrTrials):''}

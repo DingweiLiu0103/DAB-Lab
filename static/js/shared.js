@@ -95,6 +95,7 @@ function readRoute() {
 }
 
 const paths={
+  guide:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0Zm-5-4-2.5 5.5L8 16l2.5-5.5Z',
   edit:'M15 5l4 4M4 20l4-1 13-13a1.4 1.4 0 0 0 0-2l-1-1a1.4 1.4 0 0 0-2 0L5 16l-1 4Z',
   assistant:'M10 4l2.4 6.6L19 13l-6.6 2.4L10 22l-2.4-6.6L1 13l6.6-2.4ZM19 2l.9 2.1L22 5l-2.1.9L19 8l-.9-2.1L16 5l2.1-.9Z',
   attach:'m8 12 7-7a3.5 3.5 0 0 1 5 5L10 20a5.5 5.5 0 0 1-8-8L12 2M6 15l9-9',
@@ -124,6 +125,7 @@ function modal(title,body) {
   if(!dialog.open)dialogTrigger=document.activeElement;
   $('#dialog-title').textContent=title;
   $('#dialog-body').innerHTML=body;
+  setGuideHelp();
   dialog.showModal();
   dialog.scrollTop=0;
   $('#close-dialog').focus({preventScroll:true});

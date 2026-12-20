@@ -160,7 +160,7 @@ function experimentStarter(){
     ['datasets','book','选择题集','导入表格、场景包或选用官方题库'],
     ['models','model','管理模型',ready?`已配置 ${fmt(ready)} 个模型，可检查连接`:'配置接口、密钥和计费单价']
   ];
-  return `<section class="panel starter">
+  return `${guideWelcome()}<section class="panel starter">
     <header><section><h2>开始第一次评测</h2><p>${intro}</p></section>${start}</header>
     <div>${cards.map(([id,symbol,title,desc])=>`<a href="#${id}">${icon(symbol)}<strong>${title}</strong><span>${desc}</span></a>`).join('')}</div>
     <footer><span>无需密钥</span><a href="/demo" class="demo-link">查看示例报告 ${icon('arrow')}</a>

@@ -28,6 +28,7 @@ module.exports=async function onboarding({page,at,click,close,has,shot}){
   assert.equal(await at('.starter .demo-link').getAttribute('href'),'/demo');
   await shot('first-start');
   await widths('first-start');
+  await require('./guides.cjs')({page,at,click,close,has,shot});
   await click('.starter [data-action=add-model]');
   await at('.connection-form').waitFor();
   await close();
@@ -36,6 +37,10 @@ module.exports=async function onboarding({page,at,click,close,has,shot}){
   assert.ok(await at('#sc-generate').isDisabled());
   assert.ok(await page.locator('.sc-card').count()>=4);
   const title=await at('#sc-title').inputValue();
+  await click('#guide-context');
+  for(let i=0;i<3;i++)await click('[data-tour=next]');
+  assert.equal(await at('#sc-reviewed').isChecked(),false);
+  assert.ok(await at('#sc-publish').isDisabled());
   await close();
   await click('[data-nav=datasets]');
   await has('#ds-draft',title);
@@ -74,6 +79,15 @@ module.exports=async function onboarding({page,at,click,close,has,shot}){
   await has('#assistant-sync','已就绪');
   assert.equal(await page.locator('[name=api_key]').count(),0);
   assert.ok(await at('#assistant-send').isEnabled());
+  // Practising with a working model and a pending prompt must never send it.
+  await click('#guide-entry');
+  await click('[data-action=guide-topic][data-id=assistant]');
+  await has('.guide-card','从一个具体需求开始');
+  assert.equal(await page.locator('[data-tour=fill]').count(),0);
+  await input.press('Enter');
+  await input.press('Control+Enter');
+  await page.keyboard.press('Escape');
+  await at('#guide-layer').waitFor({state:'detached'});
   assert.equal(await input.inputValue(),unsent);
   await has('#assistant-attachment',title);
   await click('[data-nav=experiments]');
@@ -81,6 +95,13 @@ module.exports=async function onboarding({page,at,click,close,has,shot}){
   await has('#run-estimate','1 次模型调用');
   assert.equal(await page.locator('[name=model_ids]:checked').count(),1);
   assert.ok(await at('#compare-next').isHidden());
+  await click('[data-action=experiment-mode][data-id=performance]');
+  await click('#guide-context');
+  await has('.guide-card','并发性能测试');
+  for(let i=0;i<4;i++)await click('[data-tour=next]');
+  assert.ok(await at('#benchmark-form').isVisible());
+  await click('[data-action=experiment-mode][data-id=dataset]');
+  await has('#run-estimate','1 次模型调用');
   await at('[name=architectures][value=react]').check();
   await at('[name=architectures][value=single]').uncheck();
   await has('#run-estimate','调用次数不限');

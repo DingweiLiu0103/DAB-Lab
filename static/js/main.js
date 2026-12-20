@@ -15,7 +15,11 @@ document.addEventListener('click',async event=>{
   }
   const name=b.dataset.action,id=b.dataset.id, prior=b.textContent;
   try {
-    if(name.startsWith('assistant-'))await assistantClick(name.slice(10),id,b);
+    if(name==='guide-center')guideCenter();
+    else if(name==='guide-skip'){markGuide();$('#main').focus({preventScroll:true});}
+    else if(name==='guide-topic'){b.disabled=true;await openGuideTopic(id);}
+    else if(name==='guide-topic-help')startGuide(id);
+    else if(name.startsWith('assistant-'))await assistantClick(name.slice(10),id,b);
     else if(name==='logout') {
       b.disabled=true;
       await api('/api/auth/logout',{});
@@ -222,7 +226,7 @@ $('#dialog').addEventListener('close',()=>{
   $('#dialog-body').replaceChildren();
   if(route.page==='assistant')updateAssistant();
   traceData=null;
-  if(dialogTrigger?.isConnected)dialogTrigger.focus({preventScroll:true});
+  if(!activeGuide&&dialogTrigger?.isConnected)dialogTrigger.focus({preventScroll:true});
   dialogTrigger=null;
 });
 if('scrollRestoration' in history)history.scrollRestoration='manual';
@@ -238,6 +242,7 @@ function lockView(){
   location.reload();
 }
 
+bindGuideControls();
 bindReportControls();
 bindQuestionReview();
 if(demoPage)startDemo();

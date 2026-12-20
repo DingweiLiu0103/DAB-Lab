@@ -16,6 +16,8 @@ async function offlineDemo(browser,preview){
     page.setDefaultTimeout(10000);
     page.on('pageerror',e=>errors.push(e.message));
     page.on('request',r=>{if(!/^(file|data|blob):/.test(r.url()))errors.push(r.url());});
+    // A downloaded example must still work with site storage and network access blocked.
+    await page.addInitScript(()=>Object.defineProperty(window,'localStorage',{get(){throw new Error('blocked');}}));
     await page.goto(preview);
     await page.locator('[data-action=q-jump][data-id$=":loss"]').first().click();
     const rows=page.locator('.q-table tbody tr');
@@ -30,8 +32,19 @@ async function offlineDemo(browser,preview){
     await page.locator('[data-action=export-report]').click();
     const doc=JSON.parse(fs.readFileSync(await (await event).path(),'utf8'));
     assert.equal(doc.groups[0].pairs[0].losses,3);
+    await page.locator('.guide-demo-start').click();
+    for(let i=1;i<=4;i++){
+      await page.locator('.guide-step').filter({hasText:i+' / 4'}).waitFor();
+      await page.locator('[data-tour=next]').click();
+    }
+    assert.equal(await page.locator('#guide-layer').count(),0);
+    assert.equal(await rows.count(),3);
+    const snippets=await page.locator('#q-contents .q-columns .q-first').allInnerTexts();
+    assert.equal(snippets.length,2);
+    assert.match(snippets[0],/paid = 1/);
+    assert.doesNotMatch(snippets[1],/paid = 1/);
     assert.deepEqual(errors,[]);
-    console.log('PASS offline single-page example, swap, SQL and JSON export');
+    console.log('PASS offline example, swap, SQL, JSON export and guided replay without storage');
   }finally{await context.close();}
 }
 

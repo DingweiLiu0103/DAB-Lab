@@ -70,7 +70,13 @@ async function test(){
       await page.locator('#login-submit').click();
       await page.locator('.starter').waitFor();
     };
+    await page.goto(base+'/demo#guide');
+    await page.locator('.guide-step').filter({hasText:'1 / 4'}).waitFor();
+    await page.locator('[data-tour=skip]').click();
     await login(true);
+    await page.locator('#guide-welcome').waitFor();
+    await page.locator('[data-action=guide-skip]').click();
+    assert.ok(await page.locator('#guide-welcome').isHidden());
     await page.locator('.starter [data-action=sample-draft]').click();
     await page.locator('#sc-size').filter({hasText:'6 题'}).waitFor();
     assert.ok(await page.locator('#sc-generate').isDisabled());
@@ -91,6 +97,9 @@ async function test(){
     up('--force-recreate');
     assert.notEqual(compose('ps','-q','web'),previous);
     await login(false);
+    assert.ok(await page.locator('#guide-welcome').isHidden());
+    assert.ok(await page.locator('#guide-entry').isVisible());
+    console.log('PASS Docker public walkthrough, account creation and remembered welcome dismissal');
     const state=await page.evaluate(()=>api('/api/state'));
     assert.equal(state.models[0].name,'Container sample');
     assert.ok(!JSON.stringify(state).includes('fixture-only-container'));

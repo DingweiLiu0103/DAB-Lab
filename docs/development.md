@@ -32,6 +32,7 @@ python start.py --port 8771
 | 修改内容 | 主要文件 |
 | --- | --- |
 | 导航、品牌、路由、通用控件 | [workspace.js](../static/js/workspace.js)、[shared.js](../static/js/shared.js) |
+| 使用引导、控件高亮与键盘交互 | [guide.js](../static/js/guide.js)、[tour.js](../static/js/tour.js)、[guide.css](../static/css/guide.css) |
 | 实验列表、详情、选题、思考等级、OCR 提示词 | [js/experiments](../static/js/experiments/) |
 | 数据集、样本预览和 OCR 错误对照 | [js/datasets](../static/js/datasets/) |
 | 评测助手、操作确认与外部连接 | [js/agents](../static/js/agents/) |

@@ -42,8 +42,8 @@ function scenarioJob(button,job){
   };
 }
 
-async function openScenarios(initialKind='text'){
-  const drafts=await api('/api/scenarios');
+async function openScenarios(initialKind='text',existingDrafts){
+  const drafts=existingDrafts??await api('/api/scenarios');
   modal('AI 构建题集',`<form class="sc-work sc-start" id="sc-start"><fieldset>
     ${drafts.length?`<div class="sc-library">
       <label for="sc-drafts">继续草稿</label>
@@ -89,6 +89,9 @@ async function openScenarios(initialKind='text'){
   });
   $('#sc-example').onclick=()=>{
     const example=scenarioTypes[kind()];
+    const {title,brief,quantity}=scenarioSettings();
+    const changed=title&&title!==example.title||brief&&brief!==example.brief||![4,Number($('#sc-count').defaultValue)].includes(quantity);
+    if(changed&&!confirm('填入示例将替换当前的题集名称、题数和场景说明。继续吗？'))return;
     $('#sc-title').value=example.title;
     $('#sc-brief').value=example.brief;
     $('#sc-count').value=4;

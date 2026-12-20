@@ -81,6 +81,7 @@ function switchExperimentMode(mode){
     const preferred=$('#modal-form [name=model_ids]:checked')?.value;
     benchmarkForm(preferred||state.models.find(m=>m.has_key)?.id,panel);
   }
+  setGuideHelp();
 }
 function newExperiment(clone,batch=[],datasetId=null,benchmark=null) {
   if(clone?.grading_kind==='benchmark')return benchmarkForm(clone.models[0].id,null,clone);
