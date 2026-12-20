@@ -14,13 +14,48 @@ function supplementModels(run,ids){
 function supplementSource(data,draftId){
   return data?.turns.findLast(t=>t.attachment?.draft_id===draftId&&t.references?.some(r=>r.kind==='experiment'));
 }
-function retestModels(data,id){
+function retestPlan(data,id){
   const item=data.actions.findLast(a=>a.embedded&&a.status==='approved'&&a.result.dataset_id===id);
-  if(!item)return [];
+  if(!item)return null;
   const source=supplementSource(data,item.preview.draft_id);
-  if(!source)return [];
+  if(!source)return null;
   const run=state.experiments.find(e=>e.id===source.references.find(r=>r.kind==='experiment').id);
-  return supplementModels(run,source.references.filter(r=>r.kind==='model').map(r=>r.id));
+  const models=supplementModels(run,source.references.filter(r=>r.kind==='model').map(r=>r.id));
+  if(!models.length)return null;
+  const batch=run.batch_id?state.experiments.filter(e=>e.batch_id===run.batch_id):[run];
+  const modes=new Set(batch.map(e=>e.config.thinking_mode));
+  const config={...run.config,python_tool:batch.some(e=>e.config.python_tool)};
+  if(modes.has('on')&&modes.has('off'))config.thinking_mode='compare';
+  const architectures=[...new Set(batch.map(e=>e.config.architecture))];
+  return {models,config,architectures};
+}
+function retestModels(data,id){
+  return retestPlan(data,id)?.models||[];
+}
+function retestChanges(form,plan,architectures,models){
+  const original=plan.config,inputs=form.elements;
+  const labels={thinking_mode:'思考模式',thinking_api:'参数格式',repeats:'重复次数',concurrency:'并发数',
+    max_tokens:'输出上限',max_steps:'循环轮数',max_trial_tokens:'累计停止线',max_batch_calls:'调用预算',
+    trial_timeout:'超时',temperature:'温度'};
+  const changed=[];
+  if(models.map(m=>m.id).join()!==plan.models.map(m=>m.id).join())changed.push('模型或基线');
+  if([...architectures].sort().join()!==[...plan.architectures].sort().join())changed.push('架构');
+  for(const [key,label] of Object.entries(labels)){
+    const input=inputs[key];
+    if(!input||input.disabled)continue;
+    if(key==='thinking_api'&&['default','level'].includes(inputs.thinking_mode.value))continue;
+    if(String(original[key]??'')!==input.value)changed.push(label);
+  }
+  if(!!original.python_tool!==(!inputs.python_tool.disabled&&inputs.python_tool.checked))changed.push('Python 工具');
+  return changed;
+}
+function retestInstruction(plan){
+  const {models,config:c,architectures}=plan;
+  const settings={architectures,thinking_mode:c.thinking_mode,thinking_api:c.thinking_api,repeats:c.repeats,
+    concurrency:c.concurrency,max_tokens:c.max_tokens,max_steps:c.max_steps,max_batch_calls:c.max_batch_calls};
+  const params=Object.fromEntries(Object.entries(settings).filter(([,v])=>v!=null));
+  return '，使用引用的 '+models.length+' 个模型按顺序复测全部题目，按原参数 '+JSON.stringify(params)+
+    ' 生成申请。原温度 '+c.temperature+'，单题超时 '+c.trial_timeout+' 秒。如工具不支持原设置或预算不足，请说明差异并等待确认。';
 }
 function supplementChoices(report,review){
   const choices=[];

@@ -224,6 +224,37 @@ class Hub:
             grant.last_tool = name
             return item.execute(grant, parse(item.args, arguments))
 
+    def recover(self, owner, body):
+        """Resume a saved write in the last interrupted turn without rerunning the model."""
+        spec = parse(author.Version, body)
+        with self.lock:
+            grant = self.chats.get(owner)
+            self.require(grant)
+            turn = grant.turns[-1] if grant.turns else None
+            if not turn or grant.running or turn.status not in ('error', 'stopped'):
+                raise ValueError('没有可恢复的中断轮次')
+            last = next((s for s in reversed(turn.trace) if s['ok'] and s.get('draft_id')), {})
+            if (
+                last.get('name') != 'write_questions'
+                or last.get('draft_id') != spec.draft_id
+                or last.get('version') != spec.version
+                or any(s.get('action_id') for s in turn.trace)
+            ):
+                raise ValueError('请重新查看草稿或已有申请')
+            receipt = author.request_publish(grant, spec)
+            turn.trace.append(
+                dict(
+                    name='request_publish',
+                    label='手动恢复核对',
+                    ok=True,
+                    action_id=receipt['action_id'],
+                    call=turn.calls,
+                    elapsed_ms=0,
+                )
+            )
+            turn.revision += 1
+            return receipt
+
     def revise(self, owner, body):
         """Browser-only review. Replacing a pending request never grants the model access to the edits."""
         spec = parse(Revision, body)

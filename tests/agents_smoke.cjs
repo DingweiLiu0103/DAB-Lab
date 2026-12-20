@@ -112,6 +112,14 @@ async function run(firstRun){
     await at('#assistant-reviewed').waitFor();
     assert.equal(await page.locator('#dialog .assistant-questions li').count(),2);
     await shot('assistant-publish');
+    await click('#answer-check summary');
+    await at('#answer-check select').selectOption('second');
+    await click('#answer-check button');
+    await has('#answer-check [role=status]','待复核 1 题');
+    await shot('answer-review');
+    assert.ok(await at('#assistant-reviewed').isDisabled());
+    await at('#answer-check input').check();
+    assert.ok(await at('#assistant-reviewed').isEnabled());
     const first=await at('[data-action=assistant-review]').getAttribute('data-id');
     await at('#assistant-reviewed').check();
     await click('#review-edit');
@@ -195,12 +203,42 @@ async function run(firstRun){
     await click('#modal-form button[type=submit]');
     await has('#assistant-progress','按原模型复测');
     assert.deepEqual(await sceneCount(),[...sizes,3].sort());
+    // One connection can still represent two thinking modes in the original batch.
+    // Exercise preflight only, then return to the unmodified two-model experiment.
+    await page.evaluate(()=>{
+      const data=structuredClone(assistantState.data);
+      const source=data.turns.findLast(t=>t.references.some(r=>r.kind==='experiment'));
+      source.references=source.references.filter(r=>r.id!=='second');
+      const id=document.querySelector('#assistant-progress [data-action=assistant-start]').dataset.id;
+      const original=state.experiments,run=original[0];
+      try{
+        state.experiments=['off','on'].map((mode,i)=>({...run,id:i?'paired':run.id,
+          batch_id:'thinking-pair',models:run.models.slice(0,1),config:{...run.config,thinking_mode:mode,
+            thinking_api:'template',max_tokens:3072,max_batch_calls:12,repeats:2,concurrency:2}}));
+        const retest=retestPlan(data,id);
+        newExperiment(null,[],id,null,{compare:true,modelIds:retest.models.map(m=>m.id),retest});
+      }finally{state.experiments=original;}
+    });
+    for(const [field,value] of Object.entries({thinking_mode:'compare',thinking_api:'template',repeats:'2',
+      concurrency:'2',max_tokens:'3072'}))assert.equal(await at('[name='+field+']').inputValue(),value);
+    await has('#run-estimate','12 次试验');
+    await click('#modal-form button[type=submit]');
+    await has('.run-review','核对思考模式对比');
+    assert.doesNotMatch(await at('.run-review').innerText(),/与原批次不同|单模型试跑/);
+    await click('.run-review .ghost');
+    await close();
     await click('#assistant-progress [data-action=assistant-start]');
     await has('#run-estimate','6 次试验');
+    assert.equal(await at('[name=max_tokens]').inputValue(),'2048');
+    assert.equal(await at('[name=trial_timeout]').inputValue(),'300');
+    assert.equal(await at('[name=max_batch_calls]').inputValue(),'4');
+    await has('#run-estimate','上限不足');
+    await click('[data-budget-cover]');
     assert.equal(await page.locator('[name=model_ids]:checked').count(),2);
     assert.equal(await at('#baseline').inputValue(),'default');
     await click('#modal-form button[type=submit]');
     await has('.run-review','6 次模型调用');
+    await has('.run-review','与原批次不同 · 调用预算');
     await shot('retest-375');
     await click('.run-review .ghost');
     assert.equal(await page.evaluate(()=>state.experiments.length),1);
@@ -215,6 +253,19 @@ async function run(firstRun){
     await page.goto(base+'/#assistant');
     console.log('PASS scoped question outcomes, targeted copy, human approval, original model selection and separate retest');
 
+    await click('[data-action=assistant-reset]');
+    await at('.assistant-intro').waitFor();
+    await at('#assistant-message').fill('测试已保存的工单中断恢复');
+    await click('#assistant-send');
+    await has('#assistant-progress','已保存 2 题');
+    await click('[data-action=assistant-recover]');
+    await at('#assistant-reviewed').waitFor();
+    assert.equal(await at('#assistant-reviewed').isChecked(),false);
+    assert.equal(await page.locator('#dialog .assistant-questions li').count(),2);
+    await at('#assistant-reviewed').check();
+    await click('#modal-form button[type=submit]');
+    await has('#assistant-progress','已发布 2 题');
+    await at('#assistant-progress [data-action=assistant-recover]').waitFor({state:'hidden'});
     await click('[data-action=assistant-reset]');
     await at('.assistant-intro').waitFor();
     await click('[data-action=assistant-attach]');

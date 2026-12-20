@@ -95,6 +95,7 @@ document.addEventListener('click',async event=>{
     else if(name==='q-clear'){reportView.review.chosen.clear();render();}
     else if(name==='q-swap'){const v=reportView.review;v.reverse=!v.reverse;v.chosen.clear();render();}
     else if(name==='q-detail')showQuestion(Number(id));
+    else if(name==='q-cutoff'){b.disabled=true;await replayCutoff(Number(id));}
     else if(name==='q-replay'){b.disabled=true;await replayQuestions();}
     else if(name==='replay-failures')replayDetail(id);
     else if (name==='report-tab') { reportView.tab=id; render(); }

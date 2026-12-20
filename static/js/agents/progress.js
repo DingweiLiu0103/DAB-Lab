@@ -45,9 +45,14 @@ function assistantProgress(data){
     pendingAction=activeAction=current;
     if(current.kind==='publish')button('修改题目','revise',current.action_id);
     buttons.push(action(current.kind==='publish'?'核对并发布':current.kind==='run'?'核对并启动':'查看申请','assistant-review',current.action_id,'btn small primary'));
-  }else if(['stopped','error'].includes(turn.status)){
+  }else if(['stopped','error'].includes(turn.status)&&!turn.trace.some(s=>s.action_id)){
     title=turn.status==='stopped'?'本轮已停止':'本轮未完成';
-    button('重新编辑','reuse',turn.id);
+    const saved=turn.trace.findLast(s=>s.ok&&s.draft_id);
+    if(saved?.name==='write_questions'&&saved.task_count){
+      title+=' · 已保存 '+fmt(saved.task_count)+' 题';
+      button('继续核对','recover',JSON.stringify([saved.draft_id,saved.version]));
+      button('继续出题','continue',saved.draft_id);
+    }else button('重新编辑','reuse',turn.id);
   }else if(useRun){
     const result=groupRuns(state.experiments.filter(e=>e.batch_id===run.batch_id))[0];
     if(!result)return null;
@@ -69,8 +74,13 @@ function assistantProgress(data){
     activeAction=choice;
     title='已发布 '+fmt(choice.preview.task_count)+' 题';
     const retry=retestModels(data,choice.result.dataset_id).length;
-    button(retry?'按原模型复测':'选择模型','start',choice.result.dataset_id);
-    buttons.push(action(retry?'让助手复测':'让助手对比','assistant-compare',choice.result.dataset_id,'btn small primary'));
+    if(retry){
+      buttons.push(action('按原模型复测','assistant-start',choice.result.dataset_id,'btn small primary'));
+      button('让助手复测','compare',choice.result.dataset_id);
+    }else{
+      button('选择模型','start',choice.result.dataset_id);
+      buttons.push(action('让助手对比','assistant-compare',choice.result.dataset_id,'btn small primary'));
+    }
   }else if(choice&&choice.status!=='approved'){
     title=assistantKinds[choice.kind]+assistantStatuses[choice.status];
     if(draft?.draft_id)button('检查草稿','draft',draft.draft_id);

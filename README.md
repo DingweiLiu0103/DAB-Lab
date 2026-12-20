@@ -71,7 +71,7 @@ npm.cmd ci --prefix agent-runtime --omit=dev --ignore-scripts --no-fund --no-aud
 
 平台内嵌官方 DeepSeek Harness 的对话循环，并复用其 Web 端的流式 Markdown、工具步骤、输入菜单和滚动交互。已有智能体可以通过「接入智能体」使用同一套工具。支持 MCP、HTTP 和按授权下载的 OpenAPI 定义。[权限、费用与可运行示例](docs/agents.md)
 
-报告中的「针对弱项补题」会先列出可复查的题目。选择参考范围和追加题数，创建场景副本，再检查并发送给助手。核对新题后发布，可用原模型复测。旧题集和成绩保留。[补题与复测](docs/usage.md#从报告补题复测)
+报告中的「针对弱项补题」会先列出可复查的题目。选择参考范围和追加题数，创建场景副本，再检查并发送给助手。发布前可用[独立验题](docs/scenarios.md#发布前独立验题)发现答案分歧。复测会沿用原模型和实验参数，报告支持单独提高输出上限复跑截断题。旧题集和成绩保留。[补题与复测](docs/usage.md#从报告补题复测)
 
 ![评测助手与草稿发布确认](docs/screenshots/assistant-draft.png)
 

@@ -30,6 +30,7 @@
     "js/datasets/ocr.js",
     "js/datasets/invoice-import.js",
     "js/datasets/scenarios.js",
+    "js/datasets/verification.js",
     "js/datasets/scenario-editor.js",
     "js/home.js",
     "js/experiments/list.js",

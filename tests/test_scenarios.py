@@ -17,7 +17,7 @@ from dab.datasets import catalog
 from dab.evaluation import engine, experiments, grading
 from dab.models import client
 from dab.reports import analysis_report
-from dab.scenarios import agent, bridge, exchange, questions, tables, workshop
+from dab.scenarios import agent, bridge, exchange, questions, tables, verification, workshop
 from tests import test_auth
 
 TEXT = dict(title='工单路由', kind='text', quantity=1, brief='private-note')
@@ -56,6 +56,56 @@ class ScenarioTests(unittest.TestCase):
 
     def publish(self, doc):
         return workshop.publish({**key(doc), 'reviewed': True})
+
+    def test_blind_check_has_no_answer_key_or_side_effects(self):
+        doc = self.seed()
+        model = s.get('models', 'candidate')
+        body = dict(
+            **key(doc),
+            model_id=model['id'],
+            model=model['model'],
+            base_url=model['base_url'],
+            task_id='case-01',
+        )
+        with patch.object(client, 'api_call', return_value=({'content': '另一答案'}, USAGE)) as call:
+            self.assertEqual(verification.verify(body), {'status': 'conflict', 'answer': '另一答案'})
+            sent = str(call.call_args.args[1])
+            self.assertIn(LABEL['question'], sent)
+            for private in (LABEL['expected'], TEXT['brief'], TEXT['title']):
+                self.assertNotIn(private, sent)
+            self.assertEqual(workshop.load(body), doc)
+            for change in ({'version': 0}, {'task_id': 'bad'}, {'model': 'other'}, {'base_url': 'other'}):
+                with self.assertRaises(ValueError):
+                    verification.verify({**body, **change})
+            call.assert_called_once()
+
+        def concurrent_edit(*args, **kwargs):
+            workshop.edit({**key(doc), 'tasks': [{**LABEL, 'expected': '新版'}]})
+            return {'content': LABEL['expected']}, USAGE
+
+        with patch.object(client, 'api_call', side_effect=concurrent_edit), self.assertRaises(ValueError):
+            verification.verify(body)
+
+    def test_blind_check_uses_strict_grading_and_rejects_partial_answers(self):
+        doc = self.seed(tasks=[dict(question='一加一', expected=2, validator='numeric')])
+        model = s.get('models', 'default')
+        body = dict(
+            **key(doc),
+            model_id=model['id'],
+            model=model['model'],
+            base_url=model['base_url'],
+            task_id='case-01',
+        )
+        for raw, finish, status in (
+            ('2', 'length', 'incomplete'),
+            ('', 'stop', 'incomplete'),
+            ('是2', 'stop', 'incomplete'),
+            ('2.0', 'stop', 'match'),
+            ('1', 'stop', 'conflict'),
+        ):
+            reply = ({'content': raw}, {'finish_reason': finish})
+            with patch.object(client, 'api_call', return_value=reply):
+                self.assertEqual(verification.verify(body)['status'], status)
 
     def test_immutable_publication_and_revision_conflicts(self):
         doc = self.seed()

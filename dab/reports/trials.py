@@ -93,4 +93,9 @@ def read(body):
         != (did, tid, mid, repeat)
     ):
         raise ValueError('试验重复或与快照不一致，无法对照')
+    score = analysis_report._score(trial, dataset.get('source') == 'dab-official')
+    validator = task.get('validator') if exp['config'].get('architecture') == 'text' else None
+    failure = analysis_report._failure(trial, score, validator)
+    if failure in ('输出截断', '格式不符', '数值错误'):
+        context['failure_reason'] = failure
     return {**context, **{k: trial[k] for k in DETAIL if k in trial}}

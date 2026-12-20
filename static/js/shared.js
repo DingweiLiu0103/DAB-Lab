@@ -83,6 +83,7 @@ function resultLabel(r) {
   if (r.budget_stop) return '<span class="badge">'+(r.budget_stop==='unknown_usage'?'用量未知':'预算停止')+' · 未评分</span>';
   if (r.validation_error) return '<span class="badge failed">判分异常</span>';
   if (r.status === 'cancelled') return badge('cancelled');
+  if (r.failure_reason) return '<span class="badge failed">'+esc(r.failure_reason)+'</span>';
   if (r.status === 'failed') return '<span class="badge failed">运行失败</span>';
   if (r.passed === null || r.passed === undefined) return '<span class="badge">待评分</span>';
   return `<span class="badge ${r.passed ? 'completed' : 'failed'}">${r.passed ? '通过' : '未通过'}</span>`;

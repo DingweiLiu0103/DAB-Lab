@@ -119,6 +119,19 @@ def messages(task, manifest):
     ]
 
 
+def invalid_format(answer, validator):
+    if validator == 'numeric':
+        try:
+            return isinstance(answer, bool) or not math.isfinite(float(answer))
+        except (ValueError, TypeError, OverflowError):
+            return True
+    if validator == 'json':
+        return not isinstance(answer, dict)
+    if validator == 'set':
+        return not isinstance(answer, list) or any(not isinstance(x, str) for x in answer)
+    return False
+
+
 def parse_answer(raw, validator):
     if not isinstance(raw, str) or not raw.strip():
         raise ValueError('模型未输出可评分的答案')

@@ -288,9 +288,15 @@ async function assistantClick(name,id,button){
   else if(name==='info')assistantInfo();
   else if(name==='inbox')await assistantInbox();
   else if(name==='review'||name==='revise')await assistantReview(id,name==='revise');
+  else if(name==='recover'){
+    const [draft_id,version]=JSON.parse(id);
+    const receipt=await assistantApi('recover',{draft_id,version});
+    await assistantReview(receipt.action_id);
+  }
   else if(name==='start'){
-    const modelIds=retestModels(assistantState.data,id).map(m=>m.id);
-    newExperiment(null,[],id,null,{quick:true,compare:true,modelIds});
+    const retest=retestPlan(assistantState.data,id);
+    const modelIds=retest?.models.map(m=>m.id);
+    newExperiment(null,[],id,null,{quick:!retest,compare:true,modelIds,retest});
   }
   else if(name==='compare'||name==='analyze'){
     const recent=assistantState.data.actions.filter(a=>a.embedded&&a.status==='approved').slice(-8);
@@ -298,10 +304,11 @@ async function assistantClick(name,id,button){
       const latest=recent.filter(x=>x.kind==='publish').at(-1)?.result;
       const target=latest?.dataset_id===id?'「'+latest.title+'」':'（ID '+id+'）';
       const ds=state.datasets.find(d=>d.id===id);
-      const models=retestModels(assistantState.data,id);
+      const plan=retestPlan(assistantState.data,id);
+      const models=plan?.models||[];
       const refs=ds?[{kind:'dataset',id,name:ds.name}]:[];
       for(const m of models)refs.push({kind:'model',id:m.id,name:m.name});
-      const instruction=models.length?'，使用引用的 '+models.length+' 个模型按顺序复测全部题目，先生成申请。':'对比两个模型，先查看可用模型并生成评测申请。';
+      const instruction=plan?retestInstruction(plan):'对比两个模型，先查看可用模型并生成评测申请。';
       assistantContext('请用刚发布的题集'+target+instruction,refs);
     }else{
       const latest=recent.filter(x=>x.kind==='run').at(-1)?.result;

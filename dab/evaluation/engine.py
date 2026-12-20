@@ -199,6 +199,7 @@ PROTOCOL_FILES = (
     "dab/scenarios/bridge.py",
     "dab/scenarios/exchange.py",
     "dab/scenarios/questions.py",
+    "dab/scenarios/verification.py",
     "dab/scenarios/tables.py",
     "dab/scenarios/workshop.py",
     "dab/web/server.py",

@@ -91,6 +91,7 @@ function scenarioEditor(doc,preferred='',undo=null){
     </div><div class="sc-review" role="region" aria-label="核对题目和答案" tabindex="0">
       <div class="sc-line"><h3 id="sc-size">核对题目</h3><button class="text-btn" type="button" id="sc-jump-author">返回出题</button><button id="sc-add" class="text-btn" type="button">＋ 手动加题</button></div>
       <div class="helper">${pending?'AI 将依据场景合成一张表，答案由工作台执行 SQL 算出。':table?'修改 SQL 后请重新校验。逐题确认查询口径和本地答案。':'逐题确认信息完整、答案唯一。集合每行填一项，JSON 按字段和类型匹配。'}</div>
+      <div id="answer-check"></div>
       <div id="sc-empty"><b>还没有题目</b><p>${pending?'填写场景后点击「生成表格和题目」，':'用智能体出题或手动添加，'}<br>在这里核对答案和评分方式。</p></div>
       <div id="sc-cards">${doc.tasks.map(t=>scenarioCard(t,table)).join('')}</div>
       ${undo?'<button type="button" id="sc-undo" class="text-btn">恢复上轮题目</button>':''}
@@ -128,7 +129,8 @@ function scenarioEditor(doc,preferred='',undo=null){
     $('#sc-sharing').textContent='发送场景、补充要求和最近对话'+ref+(doc.table?'，以及列名、类型和行数':'')+'。请先核对敏感信息。';
     if(!pending&&$('#sc-generate').textContent!==$('#sc-generate').dataset.busy)$('#sc-generate').textContent=!n?'生成题目':$('#sc-append').checked?'追加题目':'更新题集';
     $('#sc-empty').hidden=n>0;
-    verify.disabled=dirty||!n;
+    if(dirty)$('#answer-check').replaceChildren();
+    verify.disabled=dirty||!n||!!$('#answer-check :is(select:disabled,input:not(:checked))');
     publish.disabled=!verify.checked||verify.disabled;
     publish.title=dirty?'请先校验并保存修改':!n?'请先生成或手动添加题目':!verify.checked?'请核对题目和答案后勾选确认':'';
     $('#sc-generate').title=models.length?'':'请先配置出题模型，也可以手动加题';
@@ -156,6 +158,7 @@ function scenarioEditor(doc,preferred='',undo=null){
   $('#sc-model')?.addEventListener('change',endpoint);
   endpoint();
   if(doc.table?.synthetic) $('.sc-table-preview').open=true;
+  bindVerification(doc,verify,rendered);
   verify.onchange=rendered;
   pane.oninput=event=>{
     const target=event.target;
@@ -195,6 +198,7 @@ function scenarioEditor(doc,preferred='',undo=null){
     dirty=false;
     verify.checked=false;
     if(table)$$('.sc-card output').forEach((el,i)=>el.textContent=doc.tasks[i].expected);
+    bindVerification(doc,verify,rendered);
     $('.sc-header h3').textContent=doc.title;
     $('.sc-info summary').textContent='场景说明 · 本轮 '+doc.quantity+' 题';
     rendered();

@@ -57,6 +57,9 @@ Docker 默认项目 `dab-lab`、服务 `web`、容器 `dab-lab-web-1`。保留 C
 - `question_outcomes` 复用 `dab/reports/analysis_report.py` 的判分逻辑，只返回题号、标签与统计。核对未完成、异常和重复记录。仅实验权限的连接只能读取自己发起的实验。`tests/mcp_smoke.cjs` 还会检查分页与基线互换。
 - `static/js/agents/supplement.js` 从报告或逐题勾选进入补题，按已发布版本创建独立副本，显式发送后才交给助手。复测核查模型连接与基线，保留旧题集和成绩。用 `tests/agents_smoke.cjs` 完整验证人工修订、补题与复测。
 
+- 验题入口为 `static/js/datasets/verification.js` 和浏览器专用的 `/api/scenarios/verify`。逐题调用只发送题面和输出要求，复用正式判分，调用前后检查草稿版本。验题结果不得自动改写草稿。中断后用 `/api/agents/recover` 恢复待确认申请，必须来自同一会话最后一轮的有效写入。
+- 报告的 `misses` 标识格式和数值错题，`errors` 单列运行异常与截断。修改分类时核对补题范围、逐题筛选与智能体统计。复测预算不足不得自动提额。浏览器测试覆盖人工核对、恢复审批和预算调整。
+
 ## 添加一个智能体工具
 
 1. 在 `dab/agents/author.py` 或 `evaluation.py` 定义继承 `Args` 的请求和带 `@tool` 的函数。使用明确的参数、权限和中文说明。工具说明及参数来自同一注册表，新增模块需在服务启动时导入。

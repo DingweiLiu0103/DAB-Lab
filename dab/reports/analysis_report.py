@@ -10,6 +10,7 @@ from statistics import fmean
 
 from dab.datasets import scopes
 from dab.models import providers, thinking_levels
+from dab.scenarios.questions import invalid_format
 
 BOOTSTRAP_DRAWS = 2000
 # These are local interpretation thresholds, not requirements of the benchmark.
@@ -137,7 +138,17 @@ def _score(row, official):
     return int(value)
 
 
-def _failure(row, score):
+def _failure(row, score, validator=None):
+    # A finish reason belongs to the final model step, not an earlier tool turn.
+    if score == 0 and row.get('status') in ('failed', 'completed') and not row.get('budget_stop'):
+        last = next((e for e in reversed(row.get('trace') or []) if e.get('event') == 'model'), {})
+        if (last.get('usage') or {}).get('finish_reason') in ('length', 'max_tokens'):
+            return '输出截断'
+        if validator and row['status'] == 'completed':
+            if invalid_format(row.get('answer'), validator):
+                return '格式不符'
+            if validator == 'numeric':
+                return '数值错误'
     if row.get('budget_stop'):
         return '用量未知' if row['budget_stop'] == 'unknown_usage' else '预算停止'
     if _validator_error(row):
@@ -228,8 +239,11 @@ def _question_trials(model, exp, rows, tasks, repeats, datasets):
         scored = _score(row, key[0] in official)
         question = questions[key[:2]]
         question['scores'][key[2]] = scored
-        failure = _failure(row, scored)
-        if failure and failure != '答案未通过':
+        validator = tasks[key[:2]].get('validator') if exp['config'].get('architecture') == 'text' else None
+        failure = _failure(row, scored, validator)
+        if failure in ('格式不符', '数值错误'):
+            question.setdefault('misses', {})[key[2]] = failure
+        elif failure and failure != '答案未通过':
             question['errors'][key[2]] = failure
         trials.append((key, row, scored, failure))
     return questions, trials, invalid

@@ -103,3 +103,9 @@
   .sc-approval{gap:4px}
   .sc-approval .sc-checkbox{font-size:12px}
 }
+#answer-check:not(:empty){margin:10px 0;min-width:0;overflow-wrap:anywhere;font-size:13px}
+#answer-check summary{cursor:pointer;color:var(--accent);font-weight:600}
+#answer-check .verify-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#answer-check select{flex:1;min-width:100px;max-width:100%}
+#answer-check [role=status]:not(:empty){color:var(--accent);margin-top:8px}
+#answer-check .sc-checkbox{align-items:flex-start;white-space:normal;line-height:1.6;margin-top:8px}

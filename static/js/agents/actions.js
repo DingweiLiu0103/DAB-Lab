@@ -109,7 +109,7 @@ function assistantRunSummary(p,destinations){
   return `<div class="assistant-facts">
     ${keyval('数据集',esc(p.dataset.name)+' · '+fmt(p.task_count)+' 题')}
     ${keyval('评测架构',p.architectures.map(v=>names[v]).join(' / '))}
-    ${keyval('运行参数',`每题 ${p.repeats} 次 · 并发 ${p.concurrency} · 思考${esc(thinkingNames[p.thinking_mode])}`)}
+    ${keyval('运行参数',`每题 ${p.repeats} 次 · 并发 ${p.concurrency} · 思考${esc(thinkingNames[p.thinking_mode])}${p.thinking_api?' · '+esc(p.thinking_api):''}`)}
     ${keyval('调用上限',`${fmt(p.trials)} 次运行 · 最多 ${fmt(p.max_batch_calls)} 次请求`)}
     ${keyval('输出上限',`每次 ${fmt(p.max_tokens)} Token`)}
     ${p.architectures.some(v=>['react','plan'].includes(v))?keyval('执行步数','每次最多 '+p.max_steps+' 步'):''}
@@ -183,17 +183,18 @@ async function assistantReview(id,edit=false){
   const data=await fetchAssistant(),a=data.actions.find(item=>item.action_id===id);
   if(!a||a.status!=='pending'){updateAssistant();throw Error('请求已过期或已处理。');}
   const p=a.preview;
-  let content='',valid=true,editable=null;
+  let content='',valid=true,editable=null,reviewDoc;
   if(a.kind==='publish'){
     const doc=await scenarioApi(p.draft_id);
     valid=doc.version===p.version;
+    if(valid)reviewDoc=doc;
     if(valid&&a.embedded&&!data.busy)editable=doc;
     if(edit&&editable)return assistantEditReview(a,doc);
     content=valid?`<p class="helper">${scenarioTypes[doc.kind].name} · ${fmt(doc.tasks.length)} 题 · 版本 ${doc.version}</p>
       ${doc.table?scenarioTableInfo(doc.table):''}
       ${a.origin?'<p class="helper">修改已保存，原申请已失效。请重新核对以下内容。</p>':''}
       ${editable?'<button type="button" class="text-btn" id="review-edit">修改题目与答案</button>':''}
-      ${assistantQuestionList(doc.tasks)}`:'<p class="assistant-error">草稿已变化，请拒绝旧请求并重新提交。</p>';
+      <div id="answer-check"></div>${assistantQuestionList(doc.tasks)}`:'<p class="assistant-error">草稿已变化，请拒绝旧请求并重新提交。</p>';
   }else if(a.kind==='run')content=assistantRunSummary(p,a.destinations);
   else content='<p>停止后将保留已经完成的结果，正在处理的模型请求仍可能产生费用。</p>';
   const verb=assistantKinds[a.kind];
@@ -203,6 +204,9 @@ async function assistantReview(id,edit=false){
     ${a.kind==='publish'&&valid?'<label class="sc-checkbox"><input type="checkbox" required id="assistant-reviewed">已核对题目、评分方式和答案</label>':''}
     ${formActions('确认'+verb,'<button type="button" id="assistant-reject" class="text-btn">拒绝请求</button>')}
   </form>`);
+  if(reviewDoc)bindVerification(reviewDoc,$('#assistant-reviewed'),()=>{
+    $('#modal-form [type="submit"]').disabled=$('#assistant-reviewed').disabled;
+  });
   if(editable)$('#review-edit').onclick=()=>assistantEditReview(a,editable);
   if(!valid)$('#modal-form [type="submit"]').disabled=true;
   const reject=$('#assistant-reject');

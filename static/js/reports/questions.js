@@ -1,6 +1,6 @@
 // IDs and grading outcomes come from the report. Fetch only the visible pair of traces.
 const questionKey=q=>JSON.stringify([q.dataset_id,q.task_id]);
-const questionFilters={all:'全部',loss:'退步',win:'提升',tie:'持平',wrong:'错题',errors:'异常',missing:'未完整判分'};
+const questionFilters={all:'全部',loss:'退步',win:'提升',tie:'持平',wrong:'错题',cutoff:'输出截断',format:'格式不符',numeric:'数值错误',errors:'异常',missing:'未完整判分'};
 function questionPanels(report){
   const options=[], lookup=new Map();
   for(const g of report.groups){
@@ -55,13 +55,14 @@ function reviewRows(panel,reversed){
     const avg=xs=>xs.reduce((total,x)=>total+x,0)/xs.length;
     const delta=panel.history&&b&&!missing?avg(b.scores)-avg(a.scores):paired.length?avg(paired):null;
     const change=delta===null?'':delta<0?'loss':delta>0?'win':'tie';
-    const issues=[...new Set(sides.flatMap(q=>Object.values(q.errors)))];
+    const issues=[...new Set(sides.flatMap(q=>[...Object.values(q.errors),...Object.values(q.misses||{})]))];
     const fields=Object.keys(last.wrong_fields);
     const fixes=panel.prompts?Object.keys(a.wrong_fields).filter(k=>a.wrong_fields[k].some(i=>!fieldMistakes(b,k).includes(i))):[];
     const added=panel.prompts?fields.filter(k=>b.wrong_fields[k].some(i=>!fieldMistakes(a,k).includes(i))):[];
     const broken=panel.prompts&&a.scores.some((v,j)=>v===1&&b.scores[j]===0);
     const fixed=panel.prompts&&a.scores.some((v,j)=>v===0&&b.scores[j]===1);
     return {i,a,b,key:questionKey(a),prompt:prompts.get(questionKey(a)),file:files.get(questionKey(a)),label:names.get(a.dataset_id)||a.dataset_id,fields,fixes,added,broken,fixed,issues,
+      cutoff:issues.includes('输出截断'),format:issues.includes('格式不符'),numeric:issues.includes('数值错误'),
       delta,paired:paired.length,change,missing,errors,wrong};
   });
 }
@@ -150,6 +151,12 @@ function questionsPanel(){
   }).join('');
   const replay=view.chosen.size?'复跑所选 '+view.chosen.size+' 题':'复跑筛选结果 '+visible.length+' 题';
   const canRun=view.chosen.size||view.field||view.filter!=='all'||view.query.trim();
+  const retries=models.flatMap((m,i)=>{
+    const run=state.experiments.find(e=>e.id===m.experiment_id);
+    const n=cutoffKeys(m).size;
+    if(!n||live||!(run?.config?.max_tokens<16384))return [];
+    return [action((pair?esc(names[i])+' · ':'')+'提高上限复跑 '+n+' 道截断题','q-cutoff',String(i),'text-btn')];
+  });
   const compact=panel.history&&!panel.prompts?'历史共同题按两侧各自的重复次数计算通过率。':hint;
   return `<section class="panel question-review">
     <div class="q-controls">
@@ -159,7 +166,7 @@ function questionsPanel(){
       <div class="q-toolbar">${filterButtons(categories,view.filter,'q-filter')}
         <input id="q-query" type="search" aria-label="搜索题号、场景题干、标签、文件名、数据集或错误" placeholder="${panel.g.grading_kind==='invoice'||panel.prompts?'文件名、题号或字段':rows.some(r=>r.prompt)?'题干、能力标签或题号':'题号、数据集或错误'}" value="${esc(view.query)}"></div>
       <div class="q-toolbar"><p class="helper">${esc(panel.note||'')} ${compact} ${pair?'错题按候选统计。':''}运行异常单列，可与已判分结果重合。</p>
-      ${route.demo?'':`<div class="q-run">${supplementButton(reportView.result,ctx)}${view.chosen.size?action('清空勾选','q-clear','','text-btn'):''}
+      ${route.demo?'':`<div class="q-run">${retries.join('')}${supplementButton(reportView.result,ctx)}${view.chosen.size?action('清空勾选','q-clear','','text-btn'):''}
         <button type="button" class="btn small" data-action="q-replay" ${!canRun||live||(!visible.length&&!view.chosen.size)?'disabled':''}>${live?'实验进行中':canRun?replay:'勾选或筛选后复跑'}</button></div>`}</div>
     </div>
     ${visible.length?`<div class="table-wrap"><table class="q-table" data-pair="${pair}"><thead><tr>
@@ -217,7 +224,7 @@ function showQuestion(index){
   }
   if(first<0)first=Math.max(0,a.scores.findIndex((v,i)=>v===0||b?.scores[i]===0||a.errors[i]||b?.errors[i]));
   const options=Array.from({length:count},(_,i)=>{
-    const marks=[a,b].filter(Boolean).map(s=>s.errors[i]||(s.scores[i]==null?'未评分':s.scores[i]?'通过':'未通过'));
+    const marks=[a,b].filter(Boolean).map(s=>s.errors[i]||s.misses?.[i]||(s.scores[i]==null?'未评分':s.scores[i]?'通过':'未通过'));
     return `<option value="${i}" ${i===first?'selected':''}>第 ${i+1} 次 · ${esc(marks.join(' / '))}</option>`;
   }).join('');
   modal(row.label+' · '+a.task_id,`<div class="trial-compare">
@@ -250,6 +257,22 @@ function showQuestion(index){
     }catch(e){if(ticket===version)content.innerHTML=empty('无法读取此试验',e.message);}
   };
   select.onchange();
+}
+function cutoffKeys(model){
+  return new Set((model.questions||[]).filter(q=>Object.values(q.errors).includes('输出截断')).map(questionKey));
+}
+async function replayCutoff(index){
+  if(route.demo)return;
+  const current=route,m=reviewState().models[index],keys=cutoffKeys(m);
+  const snap=await api('/api/experiments/'+encodeURIComponent(m.experiment_id)+'/snapshot');
+  if(current!==route||$('#dialog').open)return;
+  const model=snap.models.find(x=>x.id===m.model_id);
+  if(!model||!keys.size||!supplementModels(snap,[model.id]).length)throw Error('原模型连接已变化，请重新选择。');
+  const old=snap.config.max_tokens;
+  const next=Math.min(16384,Math.max(8192,old*2));
+  diagnosticForm({...snap,config:{...snap.config,max_tokens:next}},keys,'errors',[snap.id],[model]);
+  $('#modal-form details.advanced').open=true;
+  $('#modal-form .note').textContent='仅复跑该模型的 '+keys.size+' 道截断题。每次输出上限由 '+fmt(old)+' 提至 '+fmt(next)+' Token，费用可能增加。确认运行后单独保存成绩。';
 }
 function diagnosticForm(snapshot,keys,kind,ids,models){
   const selected=snapshot.manifest.datasets.map(d=>({...d,tasks:d.tasks.filter(t=>keys.has(questionKey({dataset_id:d.id,task_id:t.id})))})).filter(d=>d.tasks.length);

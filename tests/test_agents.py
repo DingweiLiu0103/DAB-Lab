@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
 from dab import storage as s
-from dab.agents import registry, runtime, workspace
+from dab.agents import harness, registry, runtime, workspace
 from dab.models import client
 from dab.scenarios import workshop
 from tests import test_auth
@@ -103,6 +103,30 @@ class AgentTests(unittest.TestCase):
         grant = self.issue()
         self.accounts.reset('other', 'Other-password-261')
         self.invoke(grant, 'lab_catalog', status=401)
+
+    def test_recover_requires_interrupted_saved_write_and_separate_approval(self):
+        hub = workspace.Hub(self.accounts)
+        key = self.accounts.key(self.cookie)
+        grant = hub.chat(key)
+        doc = hub.dispatch(grant, 'create_draft', dict(title='工单', brief='核对', kind='text'))
+        doc = hub.dispatch(grant, 'write_questions', {**ref(doc), 'mode': 'replace', 'tasks': [LABEL]})
+        turn = harness.Turn('恢复', 'default', 'A', 4)
+        grant.turns.append(turn)
+        turn.trace.append(dict(name='write_questions', ok=True, **ref(doc)))
+        with self.assertRaises(ValueError):
+            hub.recover(key, ref(doc))
+        turn.status = 'error'
+        with self.assertRaises(ValueError):
+            hub.recover(key, {**ref(doc), 'version': 99})
+        with patch.object(client, 'api_call') as call:
+            receipt = hub.recover(key, ref(doc))
+            self.assertEqual(receipt['status'], 'pending')
+            with self.assertRaises(ValueError):
+                hub.recover(key, ref(doc))
+            call.assert_not_called()
+        self.assertEqual(turn.trace[-1]['action_id'], receipt['action_id'])
+        decision = hub.decide(key, dict(action_id=receipt['action_id'], approve=True))
+        self.assertIn('dataset_id', decision['result'])
 
     def test_browser_revisions_require_a_new_approval_without_sharing_corrections(self):
         hub = workspace.Hub(self.accounts)
@@ -242,8 +266,10 @@ class AgentTests(unittest.TestCase):
             max_steps=3,
             repeats=2,
             thinking_mode='compare',
+            thinking_api='direct',
         )
         plan = self.invoke(actor, 'request_experiment', request)
+        self.assertEqual(plan['preview']['thinking_api'], 'direct')
         self.assertEqual(plan['preview']['trials'], 24)
         self.assertEqual(plan['preview']['max_batch_calls'], 64)
         self.invoke(other, 'get_action', dict(action_id=plan['action_id']), 400)
@@ -266,6 +292,7 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(len(s.history()), 6)
         target = dict(experiment_id=s.history()[0]['id'])
         for row in s.history():
+            self.assertEqual(row['config']['thinking_api'], 'direct')
             self.assertEqual(row['config']['max_batch_calls'], 64)
             self.assertFalse(row['config']['python_tool'])
         for method in ('experiment_status', 'compare_models', 'request_cancel'):

@@ -51,14 +51,16 @@ function runReview(form,plan){
   const compare=models.length>1;
   const method=plan.architectures.map(key=>arch[key]||key).join(' / ');
   const settings=[method,plan.parallel>1?'最多 '+fmt(plan.parallel)+' 路并发':'串行',plan.thinking].filter(Boolean).join(' · ');
-  const summary=compare?'核对模型对比':'核对单模型试跑';
+  const summary=compare?'核对模型对比':plan.compareThinking?'核对思考模式对比':'核对单模型试跑';
   const details=source==='invoice'?'整份票据将发往所选模型接口。':source==='table'?'题目和表结构将发往所选接口。使用智能体时也可能发送查询结果。':
     source==='demo'?'仅用于自测流程，不计入官方成绩。':'所选题目会发送到模型接口，可能产生费用。';
   box.innerHTML=`<div class="dialog-top"><h2 id="review-heading">${summary}</h2></div>
     <div class="review-body"><h3>${esc(form.elements.name.value)}</h3>
       <dl>${models.map(m=>`<div><dt>${compare?(m.id===baseline?'基线':'对比'):'模型'}</dt><dd>${esc(modelLabel(m))}${m.model!==modelLabel(m)?' · '+esc(m.model):''}</dd></div>`).join('')}
       ${sets.map(s=>`<div><dt>题集</dt><dd>${esc(s.name)} · ${s.count} 题</dd></div>`).join('')}</dl>
-      <p>${count} 题 · 每题 ${repeats} 次 · ${fmt(attempts)} 次试验</p><strong>${esc(limit)}</strong>
+      <p>${count} 题 · 每题 ${repeats} 次 · ${fmt(attempts)} 次试验</p>
+      ${plan.changes?.length?`<p class="helper">与原批次不同 · ${esc(plan.changes.join('、'))}</p>`:''}
+      <p class="helper">${esc(plan.thinking||'')} · 每次输出上限 ${fmt(plan.maxTokens)} Token</p><strong>${esc(limit)}</strong>
       <details class="helper"><summary>评测方式与用量</summary><p>${esc(settings)}</p>
         ${plan.output==null?'未设置总输出上限。':'按单次上限计算，最多输出 '+fmt(plan.output)+' Token。'}输入量和实际费用取决于题目、工具和模型计价。</details>
       <p class="helper">${details}${author?' 部分模型参与了出题，请留意独立性。':''}</p>

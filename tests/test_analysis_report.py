@@ -6,6 +6,26 @@ from tests.fixtures import experiment
 
 
 class AnalysisTests(unittest.TestCase):
+    def test_text_failure_reasons_preserve_grades_and_wrong_question_scope(self):
+        exp = experiment(models=('a',), sizes=(4,), repeats=1)
+        exp['config']['architecture'] = 'text'
+        for task, row, answer in zip(
+            exp['manifest']['datasets'][0]['tasks'], exp['results'], ('答案是2', '3', '', '2')
+        ):
+            task.update(validator='numeric', expected=2)
+            row.update(answer=answer, passed=answer == '2')
+        exp['results'][2]['status'] = 'failed'
+        for row in exp['results'][2:]:
+            row['trace'][0]['usage']['finish_reason'] = 'length'
+        model = build_report([exp])['groups'][0]['models'][0]
+        self.assertEqual(model['failures'], {'输出截断': 1, '数值错误': 1, '格式不符': 1})
+        self.assertEqual(model['pass1'], 0.25)
+        first, second, third, last = model['questions']
+        self.assertFalse(first['errors'] or second['errors'] or last['errors'])
+        self.assertEqual(first['misses'][0], '格式不符')
+        self.assertEqual(third['errors'][0], '输出截断')
+        self.assertNotIn('答案是2', json.dumps(model, ensure_ascii=False))
+
     def test_empty_and_single(self):
         self.assertEqual(build_report([])['status'], 'empty')
         report = build_report([experiment(models=['a'], repeats=1)])

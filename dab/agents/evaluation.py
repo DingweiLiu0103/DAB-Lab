@@ -92,6 +92,7 @@ class Plan(Args):
         default_factory=list, max_length=3, description='默认按数据集自动选择一种架构'
     )
     thinking_mode: Literal['default', 'off', 'on', 'compare'] = 'default'
+    thinking_api: Literal['auto', 'template', 'direct'] = Field(default=None, description='思考开关请求格式')
     repeats: int = Field(default=1, ge=1, le=10)
     concurrency: int = Field(default=1, ge=1, le=min(engine.MAX_CONCURRENCY, 8))
     max_steps: int = Field(default=5, ge=1, le=16, description='每次 ReAct 或规划后的最大执行步数')
@@ -144,8 +145,11 @@ def prepare(args):
         trial_timeout=300,
         temperature=0,
     )
+    if args.thinking_api and args.thinking_mode != 'default':
+        config['thinking_api'] = args.thinking_api
     preview = dict(
         name=args.name,
+        thinking_api=config.get('thinking_api'),
         models=[model_info(m) for m in models],
         dataset=dataset_info(ds),
         task_count=count,

@@ -26,7 +26,7 @@ from dab.evaluation.experiments import (
 )
 from dab.models import benchmark, connections, providers
 from dab.reports import analysis_report, demo, history_report, summary_report, trials
-from dab.scenarios import agent, bridge, exchange, workshop
+from dab.scenarios import agent, bridge, exchange, verification, workshop
 
 from . import assets, auth
 
@@ -425,6 +425,7 @@ class Handler(BaseHTTPRequestHandler):
                     '/api/scenarios/copy': exchange.duplicate,
                     '/api/scenarios/edit': workshop.edit,
                     '/api/scenarios/publish': workshop.publish,
+                    '/api/scenarios/verify': verification.verify,
                     '/api/scenarios/preview': agent.preview,
                     '/api/scenarios/generate': agent.generate,
                     '/api/scenarios/link': self.server.scenario_grants.issue,

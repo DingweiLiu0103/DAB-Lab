@@ -237,7 +237,10 @@ def assistant_stream(handler, body):
             emit({'tool_calls': [dict(index=index, id=call['id'], function=dict(name=name, arguments=''))]})
             emit({'tool_calls': [dict(index=index, function=dict(arguments=args[:6]))]})
             emit({'tool_calls': [dict(index=index, function=dict(arguments=args[6:]))]})
-        emit({}, 'tool_calls' if 'tool_calls' in message else 'stop')
+        interrupted = '测试已保存的工单中断恢复' in latest and any(
+            c['function']['name'] == 'request_publish' for c in message.get('tool_calls', [])
+        )
+        emit({}, 'length' if interrupted else 'tool_calls' if 'tool_calls' in message else 'stop')
         handler.wfile.write(
             b'data: {"choices":[],"usage":{"prompt_tokens":15,"completion_tokens":20}}\n\ndata: [DONE]\n\n'
         )

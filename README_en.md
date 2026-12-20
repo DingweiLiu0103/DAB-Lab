@@ -85,7 +85,7 @@ The interface and detailed guides are in Chinese. The steps below include the la
 
 ## Build a dataset for your team
 
-Use **快捷操作** on the experiments page to resume a setup, compare models, import data, or reuse a template. **快速评测** picks a protocol for the selected task and runs each question once. **专业评测** lets you adjust repetitions, concurrency, architecture, and limits. Review the call estimate before starting. You can compare published scenario versions or copy one into a new draft without changing existing results.
+Use **快捷操作** on the experiments page to resume a setup, compare models, import data, or reuse a template. **快速评测** picks a protocol for the selected task and runs each question once. **专业评测** lets you adjust repetitions, concurrency, architecture, and limits. Review the call estimate before starting. You can compare published scenario versions or copy one into a new draft without changing existing results. Before publishing, you can ask a model to solve each text question without seeing the answer key. Review disagreements manually. Retests reuse the original settings and show changes before submission. You can also rerun just the truncated questions with a higher output limit.
 
 Open **数据集 → AI 构建题集** (Datasets → Build with AI). Describe a text task, upload a CSV or Excel sheet, or have AI generate a small synthetic table. **试用完整样例** opens a ready-to-edit example without an API key. [Scenario walkthrough](docs/scenarios.md)
 

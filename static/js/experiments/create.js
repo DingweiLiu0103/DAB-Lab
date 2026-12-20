@@ -112,16 +112,17 @@ function newExperiment(clone,batch=[],datasetId=null,benchmark=null,options={}) 
     modal('新建实验',experimentModes()+'<div>'+empty('准备实验',message,action('管理数据集','setup','datasets','btn primary'))+'</div>');
     return;
   }
-  const cfg=clone?.config||(benchmark?.quickRetail||target?.source==='scenario-table'?{architecture:'single'}:{}), available=state.capabilities?.python;
+  const cfg=options.retest?.config||clone?.config||(benchmark?.quickRetail||target?.source==='scenario-table'?{architecture:'single'}:{}), available=state.capabilities?.python;
   const modes=new Set(batch.map(e=>e.config.thinking_mode||'default'));
   const thinking=modes.size>1?'compare':cfg.thinking_mode||'default';
-  const chosenArchitectures=['vision','text'].includes(cfg.architecture)?['react']:batch.length?batch.map(e=>e.config.architecture):[cfg.architecture||'react'];
+  const chosenArchitectures=options.retest?.architectures||(['vision','text'].includes(cfg.architecture)?['react']:batch.length?batch.map(e=>e.config.architecture):[cfg.architecture||'react']);
   const python=batch.length?batch.some(e=>e.config.python_tool):cfg.python_tool;
-  modal(clone?.diagnostic?'诊断复跑':batch.length?'按此批次复跑':clone?'复跑实验':options.compare?'发起模型对比':'新建实验',`${clone?'':experimentModes()}<form id="modal-form" class="run-form">
+  modal(options.retest?'补题复测':clone?.diagnostic?'诊断复跑':batch.length?'按此批次复跑':clone?'复跑实验':options.compare?'发起模型对比':'新建实验',`${clone?'':experimentModes()}<form id="modal-form" class="run-form">
     ${clone?.diagnostic?`<div class="note">只复跑来源实验中勾选的题目，使用当前连接和数据集。新成绩单独保存，点击「开始运行」后才会调用模型。${new Set(clone.models.map(m=>m.id)).size===1?' 请核对当前模型和参数。':''}</div>`:batch.length?batchReplayNote(clone,python):''}
+    ${options.retest?`<div class="helper">已沿用原批次参数，复测新版全部题目。请核对思考模式、输出上限和调用预算。</div>`:''}
     ${clone?'':runToolbar()}${suggest?runShortcuts(bank):''}
     <div class="run-fields">
-      <label class="field">名称<input name="name" required maxlength="120" value="${esc(clone?(clone.batch_name||clone.name)+(clone.diagnostic?' · 诊断复跑':' · 复跑'):target?.source?.startsWith('scenario-')?target.name+' · 模型对比':'实验 '+date(new Date().toISOString()))}"></label>
+      <label class="field">名称<input name="name" required maxlength="120" value="${esc(clone?(clone.batch_name||clone.name)+(clone.diagnostic?' · 诊断复跑':' · 复跑'):options.retest?target.name+' · 补题复测':target?.source?.startsWith('scenario-')?target.name+' · 模型对比':'实验 '+date(new Date().toISOString()))}"></label>
       <div class="repeat-field"><div class="repeat-title"><label for="run-repeats">重复次数</label>${action('设为 5 次','repeat-five','','text-btn')}</div><input id="run-repeats" aria-label="每题重复次数" name="repeats" type="number" min="1" max="20" value="${cfg.repeats||1}" required></div>
       <label class="field" title="各模型共用并发名额，评测同时统计正确率和请求性能"><span>并发数</span><input type="number" name="concurrency" min="1" max="${state.capabilities?.max_concurrency||128}" step="1" value="${cfg.concurrency||benchmark?.concurrency||1}" required></label>
     </div>
@@ -265,7 +266,7 @@ function newExperiment(clone,batch=[],datasetId=null,benchmark=null,options={}) 
     }
     const hint=$('#comparison-hint');
     if(hint){
-      hint.hidden=!options.compare||selected.length!==1;
+      hint.hidden=!options.compare||selected.length!==1||form.elements.thinking_mode?.value==='compare';
       if(!hint.hidden)hint.textContent=candidate?'当前为单模型试跑，加入第二个模型即可对比。':
         models.some(m=>m.has_key&&!selected.includes(m.id)&&author(m))?'其他可用模型参与过出题，未自动勾选。可手动加入，或先单模型试跑。':
         '可以先用一个模型试跑，添加第二个模型后即可对比。';
@@ -326,15 +327,16 @@ function newExperiment(clone,batch=[],datasetId=null,benchmark=null,options={}) 
         return {...s,name:name+version};
       });
       const modelNames=ordered.map(m=>modelLabel(m));
-      const subject=ordered.length>1?modelNames[0]+'（基线） vs '+modelNames.slice(1).join('、'):ordered.length?modelNames[0]+' · 单模型试跑':'';
+      const subject=ordered.length>1?modelNames[0]+'（基线） vs '+modelNames.slice(1).join('、'):ordered.length?modelNames[0]+(compare?' · 思考模式对比':' · 单模型试跑'):'';
       const names=sets.map(s=>s.name).join('、');
       if(!submit.disabled){
         const full=subject+' · '+names;
         const brief=(sets.length>1?sets[0].name+' 等 '+sets.length+' 组':names)+' · '+subject;
         estimateMarkup=`<span class="run-scope" title="${esc(full)}">${esc(brief)}</span>`+estimateMarkup;
       }
-      submit.textContent=options.compare?(ordered.length===1?'核对单模型试跑':'核对模型对比'):'开始运行';
-      reviewPlan={sets,models:ordered,source:type,baseline:baseline.value,limit,count,repeats,attempts:budget.attempts,
+      submit.textContent=options.compare?(ordered.length===1?(compare?'核对思考模式对比':'核对单模型试跑'):'核对模型对比'):'开始运行';
+      reviewPlan={sets,changes:options.retest?retestChanges(form,options.retest,architectures,ordered):null,
+        compareThinking:compare,maxTokens:Number(form.elements.max_tokens.value),models:ordered,source:type,baseline:baseline.value,limit,count,repeats,attempts:budget.attempts,
         architectures,parallel,thinking:form.elements.thinking_mode?.selectedOptions?.[0]?.textContent,
         output:calls==null?null:calls*Number(form.elements.max_tokens.value),
         author:!$('#author-note').hidden,shortfall:budgetWarning?.shortfall};
