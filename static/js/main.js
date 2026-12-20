@@ -122,6 +122,20 @@ document.addEventListener('click',async event=>{
     else if(name==='detail-tab'){ui.detailTab=id;if(id==='logs'&&!ui.selectedLog&&!liveStatus(detail.status))ui.selectedLog=detail.results.at(-1)?.id||'';render();}
     else if(name==='add-model')modelForm();else if(name==='edit-model')modelForm(id);
     else if(name==='build-scenario'){b.disabled=true;await openScenarios();}
+    else if(name==='sample-draft'){
+      b.disabled=true;
+      const doc=await scenarioApi('example',{kind:'text'});
+      if(b.isConnected)scenarioEditor(doc);
+    }
+    else if(name==='resume-draft'||name==='discuss-draft'){
+      b.disabled=true;
+      const doc=await scenarioApi($('#ds-draft').value);
+      if(!b.isConnected)return;
+      if(name==='resume-draft')scenarioEditor(doc);
+      else assistantSelect(doc,true);
+    }
+    else if(name==='import-table'){b.disabled=true;await openScenarios('table');}
+    else if(name==='import-scenario')restoreScenario();
     else if(name==='import-invoices')importInvoices();
     else if(name==='import-json')importJson();else if(name==='import-dab')importDab();
     else if(name==='install-official'){
@@ -204,7 +218,9 @@ $('#close-dialog').addEventListener('click',closeModal);
 $('#dialog').addEventListener('cancel',event=>{if(!mayCloseDialog())event.preventDefault();});
 $('#dialog').addEventListener('close',()=>{
   if($('#dialog').open)return;
-  if($('#sc-editor')||$('.agent-dialog'))$('#dialog-body').replaceChildren();
+  if($('#sc-editor')&&route.page==='datasets')refresh();
+  $('#dialog-body').replaceChildren();
+  if(route.page==='assistant')updateAssistant();
   traceData=null;
   if(dialogTrigger?.isConnected)dialogTrigger.focus({preventScroll:true});
   dialogTrigger=null;
@@ -217,6 +233,7 @@ const sessionEvents=!demoPage&&typeof BroadcastChannel==='function'?new Broadcas
 function lockView(){
   if(locking)return;
   locking=true;
+  disposeAssistant();
   document.body.hidden=true;
   location.reload();
 }
@@ -256,7 +273,7 @@ function startWorkspace(){
   setInterval(()=>{
     if(document.hidden)return;
     const paused=$('#dialog').open || document.activeElement?.matches('input:not([type=checkbox]),textarea,select') || $$('.dropdown[open]').length;
-    if(route.page==='assistant'&&!$('#dialog').open&&(assistantState.data?.busy||(paused&&refreshTick%5===4)))pollAssistant();
+    if(route.page==='assistant'&&!$('#dialog').open&&!assistantStream&&(assistantState.data?.busy||(paused&&refreshTick%5===4)))pollAssistant();
     const runningSweep=!paused&&route.id&&detail?.grading_kind==='benchmark'&&liveStatus(detail.status);
     if(++refreshTick%5&&!runningSweep)return;
     if(paused)checkSession();

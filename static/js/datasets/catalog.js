@@ -171,7 +171,8 @@ function installButton(spec,version) {
 }
 function datasetManagement(row) {
   const {data,versions,saved}=row;
-  const check=saved && row.source!=='text' && !dbErrors.has(row.key)?action('检查连接','check-db',saved.id,'text-btn'):'';
+  const ask=saved&&row.ready?action('让助手设计评测','assistant-from-dataset',saved.id,'text-btn'):'';
+  const check=(saved && row.source!=='text' && !dbErrors.has(row.key)?action('检查连接','check-db',saved.id,'text-btn'):'')+ask;
   const error=dbErrors.has(row.key)?`<p class="ds-error">${esc(dbErrors.get(row.key))}</p>`:'';
   if(!versions) return `<div class="ds-settings"><span>${esc(data.revision||'未指定版本')}</span>${check}
     ${['text','table'].includes(row.source)?action('查看题目和答案','dataset-detail',saved.id,'text-btn'):row.source!=='official'?action('评分答案','answers',saved.id,'text-btn'):'<span>未匹配当前官方版本，请检查题库。</span>'}</div>${error}`;
@@ -220,6 +221,7 @@ function bindDatasetControls() {
     if(!dsManage) $('#ds-search')?.focus({preventScroll:true});
   });
   host.addEventListener('change',event=>{
+    if(event.target.id==='ds-draft')selectedScenarioDraft=event.target.value;
     const key=event.target.dataset.dsSelect;
     if(!key) return;
     if(key==='source'){
@@ -236,11 +238,26 @@ function bindDatasetControls() {
     render();
   });
 }
+let selectedScenarioDraft='';
+function draftShelf(){
+  if(state.drafts===null)return `<div class="note" role="status">草稿暂时无法加载。${action('重新加载','refresh','','text-btn')}</div>`;
+  if(!state.drafts?.length)return '';
+  const options=state.drafts.map(d=>{
+    const title=`${d.title} · ${scenarioTypes[d.kind].name} · ${fmt(d.task_count)} 题 · ${date(d.updated_at)}`;
+    return `<option value="${esc(d.id)}" ${d.id===selectedScenarioDraft?'selected':''}>${esc(title)}</option>`;
+  });
+  return `<section class="panel ds-draft-shelf">
+    <label for="ds-draft">场景草稿 <span>${fmt(options.length)}</span></label>
+    <select id="ds-draft">${options.join('')}</select>
+    <div>${action('继续编辑','resume-draft','','btn small')}
+      ${action(icon('assistant')+'交给助手','discuss-draft','','btn small')}</div>
+  </section>`;
+}
 function datasetsPage() {
   const rows=datasetRows(), visible=rows.filter(datasetVisible);
   const error=state.official_dab?.error;
-  return heading('数据集','',action('AI 构建题集','build-scenario')+`<details class="dropdown import-menu"><summary class="btn">导入</summary><div class="dropdown-menu">${action('导入票据','import-invoices','','menu-item')}${action('从本地目录导入','import-dab','','menu-item')}${action('导入 JSON','import-json','','menu-item')}</div></details>`+action(icon('plus')+'新建实验','new','','btn primary'))+
-    `<section class="panel ds-panel">
+  return heading('数据集','',action('AI 构建题集','build-scenario')+`<details class="dropdown import-menu"><summary class="btn">导入</summary><div class="dropdown-menu">${action('CSV 或 Excel 表格','import-table','','menu-item')}${action('场景包','import-scenario','','menu-item')}${action('导入票据','import-invoices','','menu-item')}${action('从本地目录导入','import-dab','','menu-item')}${action('导入 JSON','import-json','','menu-item')}</div></details>`+action(icon('plus')+'新建实验','new','','btn primary'))+
+    draftShelf()+`<section class="panel ds-panel">
       ${datasetControls(rows,visible)}
       ${state.invoice_warning?'<div class="note error" role="alert">'+esc(state.invoice_warning)+'</div>':''}
       ${error?`<div class="note error" role="alert">${esc(error)}</div>`:''}

@@ -81,6 +81,46 @@ class ProviderTests(unittest.TestCase):
                 self.assertIs(body['enable_thinking'], False)
         self.assertEqual(len(self.requests), 2 * (len(providers.CATALOG) - 1))
 
+    def test_assistant_sdk_stream_uses_the_configured_provider_once(self):
+        from tests.test_streaming import DONE, event
+
+        seen = []
+
+        def send(transport, request):
+            self.requests.append(request)
+            return httpx.Response(
+                200,
+                headers={'Content-Type': 'text/event-stream'},
+                content=event({'reasoning_content': 'private'})
+                + event({'content': '工作'})
+                + event({'content': '台'}, 'stop')
+                + b'data: {"choices":[],"usage":{"completion_tokens":3}}\n\n'
+                + DONE,
+            )
+
+        with patch.object(httpx.HTTPTransport, 'handle_request', send):
+            msg, usage = client.api_call(
+                self.model('deepseek'),
+                [{'role': 'user', 'content': 'hi'}],
+                on_delta=lambda s, _: seen.append(s),
+            )
+        self.assertEqual(len(self.requests), 1)
+        body = json.loads(self.requests[0].content)
+        self.assertTrue(body['stream'])
+        self.assertTrue(body['stream_options']['include_usage'])
+        self.assertEqual(''.join(seen), '工作台')
+        self.assertEqual(msg['content'], '工作台')
+        self.assertTrue(usage['reasoning_detected'])
+        self.assertEqual(usage['completion_tokens'], 3)
+
+    def test_rejected_stream_options_give_a_manual_next_step_without_retry(self):
+        for code in [400, 422]:
+            self.status = code
+            with self.assertRaisesRegex(ValueError, '关闭「流式回复」后手动重试') as exc:
+                client.api_call(self.model('deepseek'), [], on_delta=lambda *_: None)
+            self.assertNotIn('do-not-echo', str(exc.exception))
+        self.assertEqual(len(self.requests), 2)
+
     def test_secrets_and_no_retries(self):
         m = self.model('deepseek')
         with patch.dict(os.environ, {'DAB_API_KEY': 'unrelated'}):

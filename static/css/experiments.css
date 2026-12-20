@@ -84,6 +84,18 @@ em{font-style:normal;color:var(--muted)}
 .home-table .child-name{padding-left:44px}
 .starter{padding:28px}
 .starter h2{font-size:18px}
+.starter header,.starter footer{display:flex;align-items:center;gap:12px 22px;flex-wrap:wrap}
+.starter header section{flex:1 1 360px}
+.starter header p{color:var(--muted);margin:6px 0 0;line-height:1.65}
+.starter footer{margin-top:22px;color:var(--muted)}
+.starter footer :is(.text-btn,a){display:inline-flex;align-items:center;gap:5px;color:var(--accent);font-size:14px;padding:4px 0}
+.starter footer svg{width:14px;height:14px}
+.starter footer a:hover{text-decoration:underline}
+@media(max-width:480px){
+  .starter header .btn{width:100%}
+  .starter footer{gap:5px 16px;margin-top:16px}
+  .starter footer span{width:100%}
+}
 .starter>div{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:20px}
 .starter>div a{display:grid;gap:10px;padding:22px;border:1px solid var(--line);border-radius:10px}
 .starter>div a:hover{border-color:var(--focus);background:var(--wash)}

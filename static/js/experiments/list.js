@@ -147,6 +147,27 @@ function rowsForGroup(g) {
     <td class="op-cell"><div class="row-actions"><a href="${report}">报告${icon('link')}</a>${replayControl(g)}${deleteControl(g.rows)}</div></td>
     </tr>${batch && open?g.rows.map(r=>`<tr class="child-line" data-arch="${esc(r.config.architecture)}"><td class="child-name" title="${esc(archHelp[r.config.architecture])}"><a href="#experiments/${esc(r.id)}">${icon(r.config.architecture)}${arch[r.config.architecture]}${thinkingSuffix(r.config)}</a></td><td class="arch-cell">每题 ${r.config.repeats} 次</td><td class="status-cell">${badge(r.status)}</td><td class="progress-cell">${r.stats.completed} <em>/</em> ${r.total}</td><td class="numeric score-cell">${result(r)}</td><td class="created-cell">${Number(r.stats.seconds||0).toFixed(1)} s</td><td class="op-cell numeric"><a href="#experiments/${esc(r.id)}">查看详情</a>${deleteControl([r])}</td></tr>`).join(''):''}`;
 }
+function experimentStarter(){
+  const ready=state.models.filter(m=>m.has_key).length;
+  const retail=state.datasets.some(d=>d.id==='demo-retail');
+  const intro=!ready?'先连接一个模型。你也可以先用示例了解出题和评分流程。':
+    retail?'用一道订单求和题熟悉评测流程。确认运行后才会调用模型，可能产生费用。':
+      '选择题集和被测模型，在运行前核对预计调用量。';
+  const start=!ready?action(icon('plus')+'配置第一个模型','add-model','','btn primary'):
+    retail?action(icon('run')+'试跑一道示例题','quick-retail','','btn primary'):'';
+  const cards=[
+    ['assistant','assistant','让助手出题','描述业务场景，生成可评分的题目'],
+    ['datasets','book','选择题集','导入表格、场景包或选用官方题库'],
+    ['models','model','管理模型',ready?`已配置 ${fmt(ready)} 个模型，可检查连接`:'配置接口、密钥和计费单价']
+  ];
+  return `<section class="panel starter">
+    <header><section><h2>开始第一次评测</h2><p>${intro}</p></section>${start}</header>
+    <div>${cards.map(([id,symbol,title,desc])=>`<a href="#${id}">${icon(symbol)}<strong>${title}</strong><span>${desc}</span></a>`).join('')}</div>
+    <footer><span>无需密钥</span><a href="/demo" class="demo-link">查看示例报告 ${icon('arrow')}</a>
+      ${action('创建示例草稿'+icon('arrow'),'sample-draft','','text-btn')}</footer>
+  </section>`;
+}
+
 function experimentsPage() {
   const groups=groupRuns(state.experiments);
   const active=groups.find(g=>g.status==='running')||groups.find(g=>g.status==='queued');
@@ -160,14 +181,7 @@ function experimentsPage() {
   const filtered=keyword || home.architecture!=='all' || ui.filter!=='all';
   const controls=(groups.some(g=>g.first.grading_kind!=='benchmark')?action(icon('compare')+'对比实验','compare-runs'):'')+action(icon('plus')+'新建实验','new','','btn primary');
   const headingHtml=heading('实验记录','',controls);
-  if(!groups.length) return headingHtml+`<section class="panel starter"><h2>开始第一次评测</h2><a class="demo-link" href="/demo">先看示例报告 · 无需密钥 →</a>
-    ${state.datasets.some(d=>d.id==='demo-retail')?action('试跑 Retail 单题','quick-retail','','text-btn retail-link'):''}
-    ${action('用 AI 构建自己的题集','build-scenario','','text-btn retail-link')}
-    <p>${state.models.some(m=>m.has_key)?'模型已配置。新建实验时，可以先选几道自测题，检查运行结果。':'先配置模型连接，再选择数据集。建议用少量自测题试跑，模型调用可能产生费用。'}</p><div>${[
-    ['models','model','模型连接',state.models.some(m=>m.has_key)?'已配置':'添加模型'],
-    ['datasets','book','数据集',state.datasets.some(d=>d.source==='dab-official')?'管理题目':'接入官方题库'],
-    ['new','run','创建实验','选择架构与参数']
-  ].map(([id,symbol,title,desc])=>`<a ${id==='new'?'href="#experiments" data-action="new"':'href="#'+id+'"'}>${icon(symbol)}<strong>${title}</strong><span>${desc} ${icon('arrow')}</span></a>`).join('')}</div></section>`;
+  if(!groups.length)return headingHtml+experimentStarter();
   const labels=[['all','全部 '+groups.length],['active','进行中'],['completed','已完成'],['failed','有失败项']];
   return headingHtml+(active && !filtered?spotlight(active):'')+`<section class="panel records">
     <div class="filters">

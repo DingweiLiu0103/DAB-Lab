@@ -6,3 +6,6 @@
 /requirements.txt text eol=lf
 /agent-runtime/*.mjs text eol=lf
 /agent-runtime/*.json text eol=lf
+/assistant-ui/** text eol=lf
+/static/dsh-chat.js text eol=lf linguist-generated=true
+/static/dsh-LICENSES.txt text eol=lf linguist-generated=true

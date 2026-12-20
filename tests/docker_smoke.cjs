@@ -71,8 +71,7 @@ async function test(){
       await page.locator('.starter').waitFor();
     };
     await login(true);
-    await page.locator('.starter [data-action=build-scenario]').click();
-    await page.locator('#sc-demo').click();
+    await page.locator('.starter [data-action=sample-draft]').click();
     await page.locator('#sc-size').filter({hasText:'6 题'}).waitFor();
     assert.ok(await page.locator('#sc-generate').isDisabled());
     await page.locator('#close-dialog').click();
@@ -141,21 +140,21 @@ async function test(){
       'server.serve_forever()'
     ].join('\n'));
     run('python','-c','import time,pathlib\nfor _ in range(100):\n if pathlib.Path("/tmp/test-model-ready").is_file(): break\n time.sleep(.05)\nelse: raise TimeoutError()');
-    const agent=await page.evaluate(async()=>{
-      const state=await api('/api/agents');
-      if(!state.runtime.ready)throw Error(state.runtime.message);
-      await api('/api/agents/chat',{model_id:'default',prompt:'查看可用模型'});
-      for(let i=0;i<100;i++){
-        const view=await api('/api/agents');
-        if(!view.busy)return view.turns[0];
-        await new Promise(resolve=>setTimeout(resolve,80));
-      }
-    });
+    await page.locator('.starter a[href="#assistant"]').click();
+    await page.waitForFunction(()=>assistantView&&assistantState.data?.runtime.ready);
+    await page.locator('#assistant-message').fill('查看可用模型');
+    await page.locator('#assistant-send').click();
+    await page.locator('.dsh-markdown').filter({hasText:'Container model available'}).waitFor();
+    await page.waitForFunction(()=>!assistantState.data.busy);
+    const agent=await page.evaluate(async()=>(await api('/api/agents')).turns[0]);
+    const notices=await page.request.get(base+'/dsh-LICENSES.txt');
+    assert.ok(notices.ok());
+    assert.match(await notices.text(),/Copyright \(c\) 2026 DeepSeek/);
     assert.equal(agent.status,'done',agent.error);
     assert.equal(agent.text,'Container model available');
     assert.equal(agent.trace[0].name,'lab_catalog');
     assert.equal(agent.usage.calls,2);
-    console.log('PASS Docker project and web container naming, embedded DSH loop, model and catalog tool');
+    console.log('PASS Docker project and web container naming, embedded DSH loop, Web renderer, notices, model and catalog tool');
     const experiment=await page.evaluate(async draft=>{
       const doc=await api('/api/scenarios/generate',{id:draft.id,version:draft.version,model_id:'default'});
       const saved=await api('/api/scenarios/publish',{id:doc.id,version:doc.version,reviewed:true});

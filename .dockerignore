@@ -19,6 +19,7 @@
 !static/**/*.js
 !static/**/*.css
 !static/*.js
+!static/dsh-LICENSES.txt
 !static/*.html
 !static/bundles.json
 !static/logo.png

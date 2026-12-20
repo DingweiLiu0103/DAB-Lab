@@ -130,11 +130,20 @@ async function run(){
     }
     await click('[data-action=quick-retail]');
     await has('#run-estimate','1 次试验');
-    await el('#modal-form [name=model_ids][value=second]').check();
+    await has('#compare-next','Reader B');
+    await click('#compare-next');
+    assert.ok(await el('#modal-form [name=model_ids][value=second]').isChecked());
+    assert.equal(await el('#baseline').inputValue(),'default');
     await el('#modal-form [name=name]').fill('Retail · A 与 B');
     await click('.advanced summary');
+    await el('[name=max_batch_calls]').fill('1');
+    await click('.advanced summary');
+    await has('#run-estimate','至少 1 次试验无法调用模型');
+    await click('[data-run-limit=max_batch_calls]');
+    assert.equal(await page.evaluate(()=>document.activeElement.name),'max_batch_calls');
     await el('[name=max_batch_calls]').fill('2');
     await has('#run-estimate','2 次模型调用');
+    assert.equal(await page.locator('.run-shortfall').count(),0);
     await shot('retail');
     const batch=await submit();
     await has('.failure-replay','2 / 2');

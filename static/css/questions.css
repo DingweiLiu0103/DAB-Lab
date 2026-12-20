@@ -1,8 +1,5 @@
 .demo-page main#main{width:min(calc(100% - 28px),1320px);margin-inline:auto;padding-inline:0}
 .demo-page #main .report-path{padding-left:0}
-.demo-link{display:inline-block;color:var(--accent);font-size:13px;margin-top:12px}
-.demo-link:hover{text-decoration:underline}
-.starter .retail-link{margin-left:18px;font-size:13px}
 /* Use the same toolbar, table and trial log components as the standard report. */
 .q-controls{padding:16px 18px;display:grid;gap:13px}
 .q-toolbar,.q-sides,.q-run,.failure-replay{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}

@@ -9,8 +9,9 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 
-async function run(){
-  const child=spawn(process.env.PYTHON||'python',['-m','tests.browser_fixture'],{stdio:['pipe','pipe','inherit'],windowsHide:true});
+async function run(firstRun){
+  const env={...process.env,DAB_TEST_FIRST_RUN:firstRun?'1':'0'};
+  const child=spawn(process.env.PYTHON||'python',['-m','tests.browser_fixture'],{env,stdio:['pipe','pipe','inherit'],windowsHide:true});
   const output=createInterface({input:child.stdout})[Symbol.asyncIterator]();
   let browser,page,passed=false;
   const issues=[];
@@ -48,6 +49,7 @@ async function run(){
       if(prompt)await at('#assistant-message').fill(prompt);
       await click('#assistant-send');
       await has('.assistant-reply',expected);
+      await has('#assistant-sync','已就绪');
       assert.equal(await at('#assistant-message').inputValue(),'');
     }
     await page.goto(base);
@@ -58,6 +60,12 @@ async function run(){
     await at('#confirm').fill(password);
     await click('#login-submit');
     await at('.starter').waitFor();
+    if(firstRun){
+      await require('./onboarding.cjs')({page,at,click,close,has,shot});
+      assert.deepEqual(issues,[]);
+      passed=true;
+      return;
+    }
     await click('[data-nav=assistant]');
     await has('#assistant-sync','已就绪');
     await at('.assistant-intro').waitFor();
@@ -67,6 +75,11 @@ async function run(){
     assert.match(await at('#assistant-message').inputValue(),/工单/);
     await send('请为售后工单分流设计两道题，覆盖单一诉求与多重诉求。请检查标准答案并申请发布。','已生成 2 道');
     assert.equal(await page.locator('.assistant-step').count(),3);
+    await click('[data-turn-process]');
+    await at('.assistant-step').waitFor({state:'hidden'});
+    assert.ok(await at('[data-action=assistant-review]').isVisible());
+    await click('[data-turn-process]');
+    await at('.assistant-step').waitFor({state:'visible'});
     assert.equal(await page.locator('.assistant-error').count(),0);
     await shot('assistant-draft');
     await mobile('assistant-draft');
@@ -90,8 +103,13 @@ async function run(){
     await mobile('assistant-results');
     await click('.assistant-links a[href^="#report/"]');
     await at('#report-content').waitFor();
-    await click('[data-nav=assistant]');
+    await shot('assistant-report-handoff');
+    await click('[data-action=assistant-from-report]');
     await has('.assistant-reply','Reader B 通过一题');
+    await has('#assistant-references','售后工单');
+    assert.match(await at('#assistant-message').inputValue(),/分析引用实验/);
+    assert.equal(await page.locator('.assistant-turn').count(),3);
+    await click('[data-action=assistant-unref]');
     console.log('PASS DSH create, validate, approve publication, run two models, compare and open report');
 
     await click('[data-action=assistant-reset]');
@@ -154,6 +172,39 @@ async function run(){
     await click('[data-revoke]');
     await page.locator('[data-revoke]').waitFor({state:'detached'});
     await close();
+    await require('./assistant_live.cjs')({page,shot,click,has,mobile});
+    const touch=await browser.newPage({
+      storageState:await page.context().storageState(),isMobile:true,hasTouch:true,locale:'zh-CN',
+      viewport:{width:360,height:780},colorScheme:'dark'
+    });
+    touch.setDefaultTimeout(12000);
+    touch.on('dialog',d=>d.accept());
+    touch.on('pageerror',e=>issues.push(e.message));
+    await touch.route('**/*',r=>{
+      const url=r.request().url();
+      if(url.startsWith(base+'/'))return r.continue();
+      issues.push(url);
+      return r.abort();
+    });
+    await touch.goto(base+'/#assistant');
+    await touch.locator('.assistant-text h3').waitFor();
+    await touch.locator('[data-action=assistant-reset]').tap();
+    await touch.locator('.assistant-intro').waitFor();
+    const compose=touch.locator('#assistant-message');
+    await compose.fill('安全渲染测试');
+    await compose.press('Enter');
+    assert.equal(await compose.inputValue(),'安全渲染测试\n');
+    assert.equal(await touch.locator('.assistant-turn').count(),0);
+    await touch.locator('#assistant-mention').tap();
+    await touch.locator('#assistant-menu [role=option]').filter({hasText:'Retail'}).first().tap();
+    await touch.locator('#assistant-references').filter({hasText:'Retail'}).waitFor();
+    assert.equal(await compose.inputValue(),'安全渲染测试\n');
+    await touch.locator('#assistant-send').tap();
+    await touch.locator('.assistant-text h3').waitFor();
+    assert.equal(await touch.locator('.assistant-turn').count(),1);
+    assert.ok(await touch.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    await touch.close();
+    console.log('PASS touch keyboard newline, reference picker and explicit send');
     assert.deepEqual(issues,[]);
     console.log('PASS local upload privacy, package restore, scoped connection, OpenAPI download and revocation');
     passed=true;
@@ -165,7 +216,15 @@ async function run(){
     await browser?.close();
     child.stdin.end('\n');
     const end=await output.next();
-    if(end.value&&passed)console.log('PASS isolated model HTTP requests',JSON.parse(end.value).requests);
+    if(passed){
+      const {requests,declined,reconnected}=JSON.parse(end.value);
+      if(firstRun)assert.equal(requests,0);
+      else{
+        assert.equal(declined,1,'no automatic retries after HTTP 422');
+        assert.equal(reconnected,1,'reconnecting the event stream must not rerun a model');
+      }
+      console.log('PASS isolated model HTTP requests',requests);
+    }
   }
 }
-run().catch(e=>{console.error(e.stack?.slice(-1250));process.exitCode=1;});
+run(true).then(()=>run(false)).catch(e=>{console.error(e.stack?.slice(-1250));process.exitCode=1;});

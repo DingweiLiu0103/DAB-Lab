@@ -78,6 +78,8 @@ class LoginTests(unittest.TestCase):
     def test_assets_are_limited_to_public_endpoints(self):
         for path, marker in [
             ("/app.js", b"function newExperiment("),
+            ("/dsh-chat.js", b"DeepSeek Harness Web"),
+            ("/dsh-LICENSES.txt", b"Copyright (c) 2026 DeepSeek"),
             ("/reports.js", b"function benchmarkChart("),
             ("/style.css", b".brand-wordmark"),
             ("/login.js", b"/api/auth/"),

@@ -63,16 +63,20 @@ npm.cmd ci --prefix agent-runtime --omit=dev --ignore-scripts --no-fund --no-aud
 
 ### 和评测助手对话
 
-打开[评测助手](http://127.0.0.1:8770/#assistant)，在「模型连接」配置一个支持工具调用的模型。例如，发送「帮我为售后工单分流设计 6 道可评分的题，覆盖多重诉求。先让我核对答案，再比较模型 A 和 B」。也可上传 CSV、Excel 或导入同事分享的场景包。发布和启动实验前会列出待确认内容。
+第一次使用时，可以先在「实验记录」点击「查看示例报告」或「创建示例草稿」。这两个操作都不需要模型密钥。
 
-平台内嵌官方 DeepSeek Harness 的对话循环。已有智能体可以通过「接入智能体」使用同一套工具。支持 MCP、HTTP 和按授权下载的 OpenAPI 定义。[权限、费用与可运行示例](docs/agents.md)
+打开[评测助手](http://127.0.0.1:8770/#assistant)，选择一个支持工具调用的模型。还没配置模型时，点击「配置模型」，保存后可继续编辑消息。例如，发送「帮我为售后工单分流设计 6 道可评分的题，覆盖多重诉求。先让我核对答案，再比较模型 A 和 B」。也可上传 CSV、Excel 或导入同事分享的场景包。发布和启动实验前会列出待确认内容。
+
+在输入框键入 `/` 选择常用任务，键入 `@` 引用题集、模型或实验。题集详情里的「让助手设计评测」和报告里的「助手解读」也能直接带入相关记录。发送前可以修改或移除引用。
+
+平台内嵌官方 DeepSeek Harness 的对话循环，并复用其 Web 端的流式 Markdown、工具步骤、输入菜单和滚动交互。已有智能体可以通过「接入智能体」使用同一套工具。支持 MCP、HTTP 和按授权下载的 OpenAPI 定义。[权限、费用与可运行示例](docs/agents.md)
 
 ![评测助手与草稿发布确认](docs/screenshots/assistant-draft.png)
 
 ### 用一道题验证评测流程
 
 1. 打开「模型连接 → 添加模型」，选择[预置供应商或自定义接口](docs/usage.md#模型供应商)，填写模型 ID 和密钥后保存。
-2. 首次使用时，在「实验记录」点击「试跑 Retail 单题」，检查模型后点击「开始运行」。如果已有记录，按下面的步骤手动选题。
+2. 首次使用时，在「实验记录」点击「试跑一道示例题」，检查模型后点击「开始运行」。如果已有记录，按下面的步骤手动选题。
 3. 进入「新建实验 → 数据集评测」，只选一个模型，架构只选 **Single-Pass SQL**，重复次数设为 **1**。
    切换到「系统自测」，展开「Retail · 管线自测」的「选题」，只勾选 `revenue`，点击「开始运行」。
 4. 在「实验记录」中点击实验名称，查看模型生成的 SQL 和判分结果。这道题要求汇总所有已付款订单的金额，正确答案是 **470**。
@@ -161,4 +165,4 @@ npm.cmd ci --prefix agent-runtime --omit=dev --ignore-scripts --no-fund --no-aud
 
 ## 许可证
 
-DAB Lab 的原创代码采用 [MIT 许可证](LICENSE)。[Data Agent Benchmark 的数据集、题目和验证器](official/README.md)以及其他第三方材料仍受各自权利人的条款约束。
+DAB Lab 的原创代码采用 [MIT 许可证](LICENSE)。DeepSeek Harness 和相关依赖的声明见[运行时许可](agent-runtime/THIRD_PARTY_NOTICES.txt)和[浏览器组件许可](static/dsh-LICENSES.txt)。[Data Agent Benchmark 的数据集、题目和验证器](official/README.md)以及其他第三方材料仍受各自权利人的条款约束。

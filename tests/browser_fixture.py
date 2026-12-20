@@ -48,6 +48,37 @@ def assistant_reply(body):
             ]
         }
 
+    if '展示对比表' in prompt:
+        return {
+            'content': (
+                '## 工单分流对比\n\n**Reader A** 的通过率更高，Reader B 的平均响应更快。\n\n'
+                '| 模型 | 通过率 | 平均耗时 | 样本量 |\n|:---|---:|---:|---:|\n'
+                '| Reader A | 95% | 1.2 秒 | 20 |\n| Reader B | 90% | 0.8 秒 | 20 |\n\n'
+                '> 同一份题集上，两个模型相差 1 道题。\n\n'
+                '```sql\nSELECT category, COUNT(*) AS total\nFROM records\nGROUP BY category;\n```\n\n'
+                '下一步可以按类别查看误判。'
+            )
+        }
+    if '断线重连' in prompt:
+        return {'content': '\n\n'.join(f'检查序号 {i}。' for i in range(1, 141))}
+    if '演示滚动' in prompt:
+        return {'content': '\n\n'.join(f'第 {i} 组的示例结果已就绪。' for i in range(1, 57))}
+    if '安全渲染测试' in prompt:
+        return {
+            'content': (
+                '### 输入检查\n\n1. 先看 **中文**标点。\n2. 再看行内 `x < 1` 和 $x^2$。\n\n'
+                '[示例](https://example.org/) [错误协议](javascript:alert(0)) [本地](file:///example)\n\n'
+                '![不要加载](https://example.invalid/pixel) ![不要加载本地图片](/api/state)\n\n'
+                '<button data-action="assistant-reset">不能点击</button>\n\n'
+                '```json\n{"value": "<img src=x>"}\n```\n\n检查完成。'
+            )
+        }
+    if '兼容测试' in prompt:
+        assert ctx['references'][0]['id'] == 'demo-retail'
+        assert set(ctx['references'][0]) == {'name', 'id', 'kind'}
+        assert not body.get('stream')
+    if any(marker in prompt for marker in ('停止测试', '断流测试', '兼容测试')):
+        return {'content': '完整响应'}
     if '分析实验' in prompt:
         if not replies:
             return call(
@@ -111,6 +142,60 @@ def assistant_reply(body):
     return {'content': '已生成 2 道工单分类题，分别覆盖单一诉求和多重诉求。请核对答案，确认后即可对比模型。'}
 
 
+def assistant_stream(handler, body):
+    """OpenAI-compatible fragmented SSE, sent without external model traffic."""
+    assert body['stream_options']['include_usage']
+    latest = next(m['content'] for m in reversed(body['messages']) if m['role'] == 'user')
+    if '拒绝流式参数' in latest:
+        handler.server.declined += 1
+        handler.send_error(422)
+        return
+    if '断线重连' in latest:
+        handler.server.reconnected += 1
+    message = assistant_reply(body)
+    handler.send_response(200)
+    handler.send_header('Content-Type', 'text/event-stream')
+    handler.end_headers()
+
+    def emit(delta, reason=None):
+        payload = {'choices': [{'index': 0, 'delta': delta, 'finish_reason': reason}]}
+        handler.wfile.write(('data: ' + json.dumps(payload, ensure_ascii=False) + '\r\n\r\n').encode())
+        handler.wfile.flush()
+
+    try:
+        emit({'role': 'assistant', 'reasoning_content': 'fixture-hidden-reasoning'})
+        emit({'content': '<thi'})
+        emit({'content': 'nk>private-thinking</thi'})
+        emit({'content': 'nk>'})
+        detailed = any(marker in latest for marker in ('展示对比表', '演示滚动', '断线重连'))
+        if '停止测试' in latest:
+            emit({'content': '这是保留的部分回复'})
+            for _ in range(75):
+                time.sleep(0.06)
+                emit({'content': '。'})
+        if '断流测试' in latest:
+            emit({'content': '只收到半段'})
+            return
+        content = message.get('content', '')
+        if detailed:
+            for i in range(0, len(content), 19):
+                emit({'content': content[i : i + 19]})
+                time.sleep(0.085)
+        elif content:
+            emit({'content': content})
+        for index, call in enumerate(message.get('tool_calls', [])):
+            name, args = call['function']['name'], call['function']['arguments']
+            emit({'tool_calls': [dict(index=index, id=call['id'], function=dict(name=name, arguments=''))]})
+            emit({'tool_calls': [dict(index=index, function=dict(arguments=args[:6]))]})
+            emit({'tool_calls': [dict(index=index, function=dict(arguments=args[6:]))]})
+        emit({}, 'tool_calls' if 'tool_calls' in message else 'stop')
+        handler.wfile.write(
+            b'data: {"choices":[],"usage":{"prompt_tokens":15,"completion_tokens":20}}\n\ndata: [DONE]\n\n'
+        )
+    except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+        pass
+
+
 class Model(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -122,6 +207,8 @@ class Model(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         content = body['messages'][1 if not body.get('stream') else 0]['content']
         self.server.calls += 1
+        if body.get('stream') and 'DAB_LAB_ASSISTANT' in body['messages'][0]['content']:
+            return assistant_stream(self, body)
         if body.get('stream'):
             tokens = len(content.splitlines()[0].split()) - 1 + 24
             events = [
@@ -225,11 +312,14 @@ class Model(BaseHTTPRequestHandler):
 
 def main():
     data = os.environ.get('DAB_TEST_FILES')
+    first_run = os.environ.get('DAB_TEST_FIRST_RUN') == '1'
     for var in tuple(os.environ):
         if var.startswith('DAB_'):
             os.environ.pop(var)
     with tempfile.TemporaryDirectory() as folder, ThreadingHTTPServer(('127.0.0.1', 0), Model) as model:
-        os.environ.update(DAB_DATA_DIR=folder, DAB_API_KEY='local-fixture')
+        os.environ['DAB_DATA_DIR'] = folder
+        if not first_run:
+            os.environ['DAB_API_KEY'] = 'local-fixture'
         if data:
             os.environ['DAB_OFFICIAL_DATA_DIR'] = str(Path(data).resolve())
         from dab import storage
@@ -244,10 +334,11 @@ def main():
         storage.seed()
         preview = Path(folder) / 'demo.html'
         preview.write_text(demo.standalone(), encoding='utf-8')
-        model.calls = 0
+        model.calls = model.declined = model.reconnected = 0
         url = f'http://127.0.0.1:{model.server_port}/v1'
         reader = storage.patch('models', 'default', dict(name='Reader A', model='reader-a', base_url=url))
-        storage.put('models', dict(reader, id='second', name='Reader B', model='reader-b'))
+        if not first_run:
+            storage.put('models', dict(reader, id='second', name='Reader B', model='reader-b'))
         with server.Server(('127.0.0.1', 0), server.Handler) as app:
             for http in (model, app):
                 threading.Thread(target=http.serve_forever, args=(0.05,), daemon=True).start()
@@ -277,7 +368,10 @@ def main():
                         doc = offline_report.export(run['batch_id'], prefix, Path(folder))
                         assert doc['groups'][0]['question_scope']['key'] == 'starter'
                         verified += verify_report.verify(json.loads(prefix.with_suffix('.json').read_bytes()))
-            print(json.dumps(dict(requests=model.calls, verified=verified)), flush=True)
+            stats = dict(requests=model.calls, verified=verified)
+            if model.declined or model.reconnected:
+                stats.update(declined=model.declined, reconnected=model.reconnected)
+            print(json.dumps(stats), flush=True)
 
 
 if __name__ == '__main__':

@@ -345,6 +345,76 @@ class AgentTests(unittest.TestCase):
         self.assertFalse(self.web()['turns'])
         self.assertEqual(len(workshop.summaries()), 1)
 
+    def test_references_use_only_local_metadata_and_validate_before_sending(self):
+        self.need_runtime()
+        item = {'kind': 'model', 'id': 'default'}
+        with patch.object(client, 'api_call', return_value=({'content': '已收到引用'}, {})) as mock:
+            for refs in (
+                [item] * 7,
+                [{**item, 'name': 'spoof'}],
+                [dict(kind='model', id='missing')],
+                [dict(kind='files', id='default')],
+            ):
+                self.web('/chat', dict(prompt='试用', model_id='default', references=refs), 400)
+            mock.assert_not_called()
+            self.chat_turn(references=[item, item, {'kind': 'dataset', 'id': 'demo-retail'}])
+            result = self.wait_turn()
+            self.assertEqual(result['status'], 'done')
+            self.assertEqual(len(result['references']), 2)
+            self.assertEqual(result['references'][0], {**item, 'name': s.get('models', 'default')['name']})
+            self.assertEqual(set(result['references'][1]), {'id', 'kind', 'name'})
+            text = mock.call_args.args[1][-1]['content']
+            self.assertNotIn('never-disclose-key', text)
+            self.assertNotIn('base_url', text)
+            self.assertIn('demo-retail', text)
+
+    def test_turn_stream_authorization_snapshot_append_and_disposal(self):
+        self.need_runtime()
+        ready, resume = threading.Event(), threading.Event()
+
+        def provider(*args, on_delta, **kwargs):
+            on_delta('开头', 'answer')
+            ready.set()
+            resume.wait(8)
+            on_delta('结尾', 'answer')
+            return {'content': '开头结尾'}, {}
+
+        with patch.object(client, 'api_call', side_effect=provider) as mock:
+            turn = self.chat_turn()
+            path = '/api/agents/events/' + turn['id']
+            try:
+                self.assertTrue(ready.wait(5))
+                self.request(path, status=401)
+                self.request(path, headers={'Authorization': 'Bearer ' + self.issue()['token']}, status=401)
+                self.request(
+                    path, cookie=self.cookie, headers={'Origin': 'https://other.invalid'}, status=403
+                )
+                _, other = self.request('/api/auth/login', self.login)
+                self.request(path, cookie=other.split(';')[0], status=204)
+                reader = test_auth.LocalClient('127.0.0.1', self.port, timeout=8)
+                self.addCleanup(reader.close)
+                reader.request('GET', path, headers={'Cookie': self.cookie})
+                response = reader.getresponse()
+                self.assertEqual(response.status, 200)
+                self.assertIn('text/event-stream', response.getheader('Content-Type'))
+                self.assertEqual(response.getheader('Cache-Control'), 'no-store')
+                first = json.loads(response.readline().removeprefix(b'data: '))['turn']
+                self.assertEqual(first['status'], 'running')
+                self.assertEqual(first['text'], '开头')
+                self.assertNotIn('never-disclose-key', repr(first))
+            finally:
+                resume.set()
+            chunks = response.read().decode().splitlines()
+            updates = [json.loads(line[6:]) for line in chunks if line.startswith('data: ')]
+            self.assertEqual(updates[0]['base'], first['revision'])
+            self.assertEqual(updates[0]['patch']['append'], '结尾')
+            self.assertEqual(updates[-1]['patch']['status'], 'done')
+            snap = self.request(path, cookie=self.cookie)[0]
+            self.assertEqual(json.loads(snap[6:])['turn']['text'], '开头结尾')
+            self.assertEqual(mock.call_count, 1)
+            self.web('/reset', {})
+            self.request(path, cookie=self.cookie, status=204)
+
     def test_stop_and_limit_prevent_more_calls_and_writes(self):
         self.need_runtime()
         release = threading.Event()

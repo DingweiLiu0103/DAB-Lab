@@ -111,7 +111,7 @@ function newExperiment(clone,batch=[],datasetId=null,benchmark=null) {
       <div class="repeat-field"><div class="repeat-title"><label for="run-repeats">重复次数</label>${action('设为 5 次','repeat-five','','text-btn')}</div><input id="run-repeats" aria-label="每题重复次数" name="repeats" type="number" min="1" max="20" value="${cfg.repeats||1}" required></div>
       <label class="field" title="各模型共用并发名额，评测同时统计正确率和请求性能"><span>并发数</span><input type="number" name="concurrency" min="1" max="${state.capabilities?.max_concurrency||128}" step="1" value="${cfg.concurrency||benchmark?.concurrency||1}" required></label>
     </div>
-    <div class="form-section">模型 ${firstReady?'':action('配置模型','setup','models','text-btn')}</div><div class="checks model-choices">${models.map(m=>`<label class="check"><input type="checkbox" name="model_ids" value="${esc(m.id)}" ${m.has_key?'':'disabled'} ${(clone?clone.models.some(x=>x.id===m.id):m.id===firstReady)&&m.has_key?'checked':''}><span class="check-label">${esc(modelLabel(m))}</span><span class="check-meta">${m.has_key?esc(m.provider&&m.provider!=='custom'?providerName(m):m.model):'需先配置密钥'}</span></label>`).join('')}</div>
+    <div class="form-section">模型 ${firstReady?'<button type="button" id="compare-next" class="text-btn" hidden></button>':action('配置模型','setup','models','text-btn')}</div><div class="checks model-choices">${models.map(m=>`<label class="check"><input type="checkbox" name="model_ids" value="${esc(m.id)}" ${m.has_key?'':'disabled'} ${(clone?clone.models.some(x=>x.id===m.id):m.id===firstReady)&&m.has_key?'checked':''}><span class="check-label">${esc(modelLabel(m))}</span><span class="check-meta">${m.has_key?esc(m.provider&&m.provider!=='custom'?providerName(m):m.model):'需先配置密钥'}</span></label>`).join('')}</div>
     <label class="field baseline-field" id="baseline-field" hidden>基线模型<select name="baseline" id="baseline"></select></label>
     ${state.capabilities?.thinking?`<div class="thinking-controls">
       <label for="thinking-mode">思考模式</label>
@@ -151,6 +151,23 @@ function newExperiment(clone,batch=[],datasetId=null,benchmark=null) {
   let priorChoices=null;
   if(direct) direct.onchange=()=>picker.switchSource(direct.checked||!priorBank?'invoice':priorBank);
   const syncLevels=bindLevels(form);
+  const compareNext=$('#compare-next');
+  let candidate;
+  if(compareNext)compareNext.onclick=()=>{
+    const target=$$('#modal-form [name=model_ids]').find(el=>el.value===candidate?.id);
+    if(!target||target.disabled||target.checked)return;
+    target.checked=true;
+    target.dispatchEvent(new Event('change',{bubbles:true}));
+    target.focus({preventScroll:true});
+  };
+  form.addEventListener('click',event=>{
+    const button=event.target.closest('[data-run-limit]');
+    if(!button)return;
+    const input=form.elements[button.dataset.runLimit];
+    form.querySelector('.advanced').open=true;
+    input.focus({preventScroll:true});
+    input.scrollIntoView({block:'center'});
+  });
   function updateEstimate(event) {
     const selected=$$('#modal-form [name=model_ids]:checked').map(x=>x.value);
     const vision=$('#data-source').value==='invoice', text=$('#data-source').value==='text';
@@ -181,7 +198,15 @@ function newExperiment(clone,batch=[],datasetId=null,benchmark=null) {
     const architectures=vision?['vision']:text?['text']:$$('#modal-form [name=architectures]:checked').map(x=>x.value);
     const {count,mongo,small,preview}=picker.update(event,architectures);
     const chosenIds=new Set(picker.selected().map(s=>s.id));
-    $('#author-note').hidden=!state.datasets.some(d=>chosenIds.has(d.id)&&models.some(m=>selected.includes(m.id)&&authorMatch(d,m)));
+    const author=m=>state.datasets.some(d=>chosenIds.has(d.id)&&authorMatch(d,m));
+    $('#author-note').hidden=!models.some(m=>selected.includes(m.id)&&author(m));
+    if(compareNext){
+      const current=selected.length===1&&models.find(m=>m.id===selected[0]);
+      const eligible=current?models.filter(m=>m.has_key&&m.id!==current.id&&!author(m)):[];
+      candidate=eligible.find(m=>m.model!==current.model)||eligible[0];
+      compareNext.hidden=!candidate;
+      if(candidate)compareNext.textContent=compareNext.title=`加入 ${modelLabel(candidate)} 对比`;
+    }
     const baseline=$('#baseline'),prior=baseline.value || clone?.models[0]?.id;
     if (!event || event.target.name==='model_ids') {
       baseline.innerHTML=selected.map(id=>`<option value="${esc(id)}" ${id===prior?'selected':''}>${esc(modelLabel(models.find(m=>m.id===id)))}</option>`).join('');
@@ -208,10 +233,14 @@ function newExperiment(clone,batch=[],datasetId=null,benchmark=null) {
     const callLimit=Number(form.elements.max_batch_calls?.value)||null;
     if(form.elements.max_trial_tokens)form.elements.max_trial_tokens.disabled=!iterative;
     const calls=callLimit?Math.min(callLimit,budget.calls??Infinity):budget.calls;
-    const limit=calls==null?(timeout>0?`每题限时 ${fmt(timeout)} 秒`:'请填写单题超时'):`最多 ${fmt(calls)} 次模型调用`;
-    $('#run-estimate').innerHTML=!count?'请先选择数据集或题目':`<strong>${fmt(budget.attempts)} 次试验</strong> · 同步统计并发性能 · ${limit}${parallel>1?' · 最多 '+parallel+' 路并发':''}<br> ${architectures.length} 架构 × ${compare?'2 种模式 × ':''}${selected.length} 模型 × ${count} 题 × ${repeats} 次`;
+    const limit=calls==null?(timeout>0?`每题限时 ${fmt(timeout)} 秒，调用次数不限`:'请填写单题超时'):`最多 ${fmt(calls)} 次模型调用`;
+    const shortfall=callLimit&&callLimit<budget.attempts;
+    const adjust=shortfall?`<span class="run-shortfall">上限不足，至少 ${fmt(budget.attempts-callLimit)} 次试验无法调用模型。</span> <button type="button" class="text-btn" data-run-limit="max_batch_calls">调整上限</button>`:
+      calls==null?'<button type="button" class="text-btn" data-run-limit="max_steps">限制轮数</button>':'';
+    $('#run-estimate').innerHTML=!count?'请先选择数据集或题目':!budget.attempts?'请选择模型和架构':
+      `<strong>${fmt(budget.attempts)} 次试验</strong> · ${limit}${parallel>1?' · 最多 '+parallel+' 路并发':''}<br>${architectures.length} 架构 × ${compare?'2 种模式 × ':''}${selected.length} 模型 × ${count} 题 × ${repeats} 次${adjust?(shortfall?'<br>':' · ')+adjust:' · 同步统计并发性能'}`;
     $('#token-budget').textContent=callLimit?
-      (callLimit<budget.attempts?'额度少于试验次数，部分题目将无法运行。':'')+'本批次最多输出 '+fmt(calls*Number(form.elements.max_tokens.value))+' Token，输入量取决于题目和工具返回。':
+      (shortfall?'额度少于试验次数，部分题目将无法运行。':'')+'本批次最多输出 '+fmt(calls*Number(form.elements.max_tokens.value))+' Token，输入量取决于题目和工具返回。':
       budget.calls==null?'不限轮数，模型提交答案或达到单题时限时停止。调用次数和总 Token 用量不设固定上限。':`${iterative?'轮数或时间先达到上限时停止。':''}按每次响应上限计算，最多输出 ${fmt(budget.outputTokens)} token。`;
     if(preview&&count)$('#run-warning').textContent='正在预览题集。请点击「选用」替换已选题，或切回「题集预设」保留原选择。';
     form.querySelector('[type=submit]').disabled=!!preview || incompatible || tooMany || budget.attempts<1;

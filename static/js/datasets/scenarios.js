@@ -42,7 +42,7 @@ function scenarioJob(button,job){
   };
 }
 
-async function openScenarios(){
+async function openScenarios(initialKind='text'){
   const drafts=await api('/api/scenarios');
   modal('AI 构建题集',`<form class="sc-work sc-start" id="sc-start"><fieldset>
     ${drafts.length?`<div class="sc-library">
@@ -52,7 +52,7 @@ async function openScenarios(){
     </div>`:''}
     <div class="sc-line"><h3>定义评测场景</h3><button type="button" class="text-btn" id="sc-import">导入场景包</button><button class="text-btn" id="sc-example" type="button">填入示例</button></div>
     <div class="sc-types">${Object.entries(scenarioTypes).map(([key,t])=>`<label class="sc-type">
-      <input type="radio" name="kind" value="${key}" ${key==='text'?'checked':''}>
+      <input type="radio" name="kind" value="${key}" ${key===initialKind?'checked':''}>
       <span>${icon(t.icon)}<strong>${t.name}</strong></span><small>${t.note}</small>
     </label>`).join('')}</div>
     ${scenarioFields({})}
@@ -82,6 +82,7 @@ async function openScenarios(){
     $('#sc-synthetic-note').hidden=!synth;
     $('#sc-upload').hidden=synth;
   };
+  form.onchange();
   $('#sc-import').onclick=()=>restoreScenario();
   $('#sc-demo').onclick=scenarioJob($('#sc-demo'),async()=>{
     scenarioEditor(await scenarioApi('example',{kind:kind()}));

@@ -189,9 +189,8 @@ function scenarioEditor(doc,preferred='',undo=null){
   on('#sc-library',async()=>{savedOnly();await openScenarios();});
   on('#sc-assistant',async()=>{
     savedOnly();
-    assistantSelect(doc);
+    if(!assistantSelect(doc,true))return;
     $('#dialog').close();
-    if(route.page!=='assistant')location.hash='assistant';
     toast('草稿已选中，发送消息后助手可查看并修改这份草稿。');
   });
   on('#sc-export',async()=>{

@@ -47,14 +47,7 @@ def create(body):
 
 
 def summaries():
-    return [
-        {
-            **{k: d[k] for k in ('id', 'title', 'kind', 'updated_at', 'version')},
-            'task_count': len(d['tasks']),
-            'published': d.get('published'),
-        }
-        for d in s.all_of('scenarios')
-    ]
+    return s.scenario_summaries()
 
 
 def get(ident):

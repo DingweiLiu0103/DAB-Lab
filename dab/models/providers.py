@@ -114,7 +114,7 @@ def _tls():
     return ssl.create_default_context(cafile=certifi.where())
 
 
-def sdk_request(model, key, timeout, payload=None):
+def sdk_request(model, key, timeout, payload=None, *, on_delta=None):
     import httpx
     import openai
 
@@ -146,6 +146,10 @@ def sdk_request(model, key, timeout, payload=None):
                     args['max_completion_tokens'] = args.pop('max_tokens')
                 response = client.chat.completions.with_streaming_response.create(**args, extra_body=extra)
             with response as result:
+                if on_delta is not None:
+                    from . import streaming
+
+                    return streaming.completion(result.iter_bytes(), on_delta)
                 data = bytearray()
                 for chunk in result.iter_bytes():
                     data.extend(chunk)

@@ -63,7 +63,11 @@ To start the app again, run the last command from the repository root. Append `-
 
 ### Work with the evaluation assistant
 
-Save a model that supports tool calls, then open [评测助手](http://127.0.0.1:8770/#assistant). Describe a scenario, upload a CSV or Excel file, or import a shared scenario package. The embedded DeepSeek Harness agent can draft and validate questions, propose a comparison and interpret aggregate results. Review questions and confirm the models and call budget before the run starts.
+Start with **查看示例报告** (View demo report) or **创建示例草稿** (Create a sample draft) on the empty experiment list. Both work without an API key.
+
+Open [评测助手](http://127.0.0.1:8770/#assistant) and choose a model with tool calling support. You can set up a connection in place and keep your draft message. Describe a scenario, upload a CSV or Excel file, or import a shared scenario package. The embedded DeepSeek Harness agent can draft and validate questions, propose a comparison and interpret aggregate results. Review questions and confirm the models and call budget before the run starts.
+
+The chat uses DeepSeek Harness Web components for incremental Markdown, tool steps, keyboard menus and scroll behavior. Type `/` for common tasks or `@` to reference a saved dataset, model or experiment. **助手解读** opens the assistant with a report’s experiments selected. Only **添加资料** and explicit draft handoffs grant access to edit a draft when you send the message.
 
 Under **接入智能体** you can issue a temporary scoped token for another agent, copy an MCP configuration or download the OpenAPI definition. See the [tool guide and Python examples](docs/agents.md).
 
@@ -72,7 +76,7 @@ Under **接入智能体** you can issue a temporary scoped token for another age
 The interface and detailed guides are in Chinese. The steps below include the labels you’ll see on screen.
 
 1. Open **模型连接 → 添加模型** (Model connections → Add model). Choose a [provider or custom endpoint](docs/usage.md#模型供应商), enter the model ID and API key, then save.
-2. If you have no runs yet, click **试跑 Retail 单题** (Try one Retail question) under **实验记录** (Experiments). Check your model and click **开始运行** (Start). For an existing workspace, select the question manually in the next step.
+2. If you have no runs yet, click **试跑一道示例题** (Try one Retail question) under **实验记录** (Experiments). Check your model and click **开始运行** (Start). For an existing workspace, select the question manually in the next step.
 3. Go to **新建实验 → 数据集评测** (New experiment → Dataset evaluation). Choose one model, select only **Single-Pass SQL** and set the repeat count to **1**.
    Under **系统自测** (Self-test), open **选题** (Select questions) for **Retail · 管线自测**. Select only `revenue` and click **开始运行** (Start).
 4. Open the run by name under **实验记录** (Experiments). Inspect the generated SQL and grade. The question asks for the sum of all paid orders. The expected answer is **470**.
@@ -159,4 +163,4 @@ The full test suite requires **Node.js** and uses temporary directories and mock
 
 ## License
 
-DAB Lab’s original code is available under the [MIT License](LICENSE). [Data Agent Benchmark datasets, questions and verifiers](official/README.md) and other third-party materials remain subject to their respective owners’ terms.
+DAB Lab’s original code is available under the [MIT License](LICENSE). See the [runtime notices](agent-runtime/THIRD_PARTY_NOTICES.txt) and [browser component notices](static/dsh-LICENSES.txt) for DeepSeek Harness and other dependencies. [Data Agent Benchmark datasets, questions and verifiers](official/README.md) and other third-party materials remain subject to their respective owners’ terms.

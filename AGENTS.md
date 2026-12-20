@@ -37,7 +37,14 @@ Docker 默认项目 `dab-lab`、服务 `web`、容器 `dab-lab-web-1`。保留 C
 | 题集、OCR 与官方任务 | `dab/datasets/`、`dab/scenarios/`、`official/lock.json` | 草稿按版本校验，发布生成不可变快照。真实表格的参考答案由本地只读 SQL 计算 |
 | 实验和报告 | `dab/evaluation/experiments.py`、`engine.py`、`grading.py`、`dab/reports/` | 复用批次队列、并发预算、断点和判分逻辑。保留官方与自测结果的区别 |
 | 助手和外部工具 | `dab/agents/`、`agent-runtime/worker.mjs`、`static/js/agents/` | 同一工具供 DSH、MCP、HTTP 调用。人审操作通过独立的浏览器会话完成 |
+| 助手对话渲染 | [assistant-ui/src](assistant-ui/src/)、`static/css/transcript.css`、`static/js/agents/live.js` | DSH 渲染正文，工作台创建审批控件。保留中文输入、文本回退和滚动位置，重连只读取已存在的回复 |
 | 浏览器页面 | `static/index.html`、`static/bundles.json`、`static/js/`、`static/css/` | 原生脚本共享作用域，清单每个文件只登记一次，`js/main.js` 保持最后。界面沿用中文、现有 CSS 变量、移动端和深色模式 |
+
+## 修改助手或前端
+
+- [对话组件](docs/development.md#更新助手对话组件)在进入助手时加载。修改源代码或锁文件后，依次执行 `npm.cmd ci --prefix assistant-ui --ignore-scripts --no-audit --no-fund`、`npm.cmd run build --prefix assistant-ui` 和 `npm.cmd run check --prefix assistant-ui`。一起提交生成的 `static/dsh-chat.js`、`static/dsh-LICENSES.txt`，不要手工编辑生成文件。普通部署只需要安装 `agent-runtime`。
+- 由 `dab/models/streaming.py` 拼接完整工具调用，私有思考字段和原始工具参数不进入浏览器事件。`@` 引用按类型和 ID 在服务端重新解析。已有草稿的可编辑授权另行核对版本。更换助手模型要开新对话。
+- 用 `node tests/agents_smoke.cjs` 验证无密钥初次使用、桌面和窄屏、中文输入、引用、工具确认、断线恢复和停止。用 `node tests/browser_smoke.cjs` 验证选题、比较模型、预算、报告和本地场景。检查真实页面，注意焦点、长文本、滚动与深色模式。
 
 ## 添加一个智能体工具
 

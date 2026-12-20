@@ -159,6 +159,7 @@ function paint(html, force = false) {
   const scrollable = '#main .table-wrap, #main .sweep-table, #main pre';
   const scrolls = samePage?$$(scrollable).map(el => [el.scrollLeft,el.scrollTop]):[];
   const y = samePage?window.scrollY:0;
+  if(main.querySelector('.assistant-panel'))disposeAssistant();
   main.innerHTML = html; lastView = html;
   const search=main.querySelector('input[type=search]');
   if(search){
@@ -207,7 +208,11 @@ async function refresh() {
   refreshing=true;
   const requested = {...route};
   try {
-    const next = await api('/api/state');
+    const [next,drafts]=await Promise.all([
+      api('/api/state'),
+      requested.page==='datasets'?api('/api/scenarios').catch(()=>null):undefined
+    ]);
+    if(requested.page==='datasets')next.drafts=drafts;
     let result = null;
     if (requested.id) {
       const path='/api/experiments/'+requested.id;
@@ -215,12 +220,14 @@ async function refresh() {
       result=await Promise.all([api(path),run?.grading_kind==='benchmark'?null:api(path+'/compare')]);
     }
     if (requested.reportKey) await loadReport(next, requested);
-    if (requested.page==='assistant') await fetchAssistant();
+    if (requested.page==='assistant'&&!assistantStream) await fetchAssistant();
     if (requested.page==='experiments'&&!requested.id)loadOcrList(next).then(updated=>{
       if(updated&&route.page==='experiments'&&!route.id&&!$('#dialog').open)render();
     }).catch(()=>{});
     state=next;
-    $('#account-name').textContent=state.username||'';
+    const account=$('#account-name');
+    account.textContent=state.username||'';
+    account.parentElement.setAttribute('aria-label',state.username?state.username+' 的账号菜单':'账号菜单');
     if (requested.page !== route.page || requested.id !== route.id || requested.reportKey !== route.reportKey) return;
     if (result) [detail,comparison]=result;
     $('#sync-state').textContent = state.experiments.some(e => liveStatus(e.status)) || state.official_dab?.datasets?.some(d=>d.install?.status==='running') ? '运行中' : '';

@@ -13,6 +13,8 @@
     "js/shared.js",
     "js/workspace.js",
     "js/models.js",
+    "js/agents/references.js",
+    "js/agents/live.js",
     "js/agents/workspace.js",
     "js/agents/actions.js",
     "js/agents/connections.js",
@@ -54,6 +56,7 @@
     "css/branding.css",
     "css/benchmark.css",
     "css/workspace.css",
-    "css/assistant.css"
+    "css/assistant.css",
+    "css/transcript.css"
   ]
 }

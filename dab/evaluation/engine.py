@@ -224,6 +224,7 @@ PROTOCOL_FILES = (
     "dab/datasets/official_dab.py",
     "dab/datasets/validator_runner.py",
     "dab/models/client.py",
+    "dab/models/streaming.py",
     "dab/models/benchmark.py",
     "dab/models/connections.py",
     "dab/models/providers.py",

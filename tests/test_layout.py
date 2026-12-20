@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -48,6 +49,13 @@ class LayoutTests(unittest.TestCase):
                 if path.name != "__init__.py":
                     self.assertIn(path.relative_to(ROOT).as_posix(), files)
 
+    def test_classic_script_handlers_are_unique(self):
+        names = []
+        for script in ('app.js', 'reports.js'):
+            source = assets.read_asset(script)[0].decode('utf8')
+            names.extend(re.findall(r'^(?:async )?function (\w+)\s*\(', source, re.M))
+        self.assertEqual([], sorted({name for name in names if names.count(name) > 1}))
+
     def test_every_frontend_section_is_loaded_once(self):
         bundles = json.loads((STATIC / "bundles.json").read_bytes())
         sections = [path for group in bundles.values() for path in group]
@@ -64,9 +72,9 @@ class LayoutTests(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("node"), "Node.js required for syntax checks")
     def test_browser_scripts_parse_with_startup_hooks(self):
-        for name in ("app.js", "reports.js", "login.js", "retry.js"):
+        for name in ("app.js", "reports.js", "login.js", "retry.js", "dsh-chat.js"):
             with self.subTest(name=name):
-                kind = "module" if name == "retry.js" else "commonjs"
+                kind = "module" if name in ("retry.js", "dsh-chat.js") else "commonjs"
                 source, _ = assets.read_asset(name)
                 proc = subprocess.run(
                     ["node", "--check", "--input-type=" + kind],

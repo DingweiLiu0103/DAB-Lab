@@ -1,6 +1,7 @@
 """Stateless Streamable HTTP and versioned JSON endpoints for the same scoped tools."""
 
 import json
+import time
 from urllib.parse import urlparse
 
 from dab.scenarios.bridge import PROTOCOLS
@@ -26,6 +27,61 @@ def web(hub, owner, path, body):
     if name not in handlers:
         raise ValueError('助手操作不存在')
     return handlers[name](owner, body)
+
+
+def _frames(hub, grant, turn):
+    """Bound updates to 20 fps. A reconnect always starts with a full snapshot."""
+    previous = None
+    while True:
+        with hub.changed:
+            if previous:
+                hub.changed.wait_for(
+                    lambda: turn.revision != previous['revision'] or grant.expires <= time.time(), timeout=3
+                )
+            hub.require(grant)
+            current = turn.public()
+        if previous is None:
+            yield {'turn': current}
+        elif current['revision'] == previous['revision']:
+            yield None
+        else:
+            patch = {k: v for k, v in current.items() if v != previous[k]}
+            if 'text' in patch and current['text'].startswith(previous['text']):
+                patch['append'] = patch.pop('text')[len(previous['text']) :]
+            yield {'base': previous['revision'], 'patch': patch}
+        if current['status'] != 'running':
+            return
+        previous = current
+        time.sleep(0.05)
+
+
+def events(handler, owner, ident):
+    """Read only one login's existing turn. A stream never extends its idle time."""
+    hub = handler.server.agents
+    with hub.lock:
+        grant = hub.chats.get(owner)
+        turn = next((t for t in grant.turns if t.id == ident), None) if grant else None
+        if not turn or turn.watchers >= 4 or grant.expires <= time.time():
+            return handler.send(204, b'')
+        turn.watchers += 1
+    try:
+        handler.close_connection = True
+        handler.connection.settimeout(8)
+        handler.send_response(200)
+        handler.common_headers('text/event-stream; charset=utf-8')
+        handler.send_header('Connection', 'close')
+        handler.send_header('X-Accel-Buffering', 'no')
+        handler.end_headers()
+        for event in _frames(hub, grant, turn):
+            line = ': keep-alive' if event is None else 'data: ' + json.dumps(event, separators=(',', ':'))
+            handler.wfile.write((line + '\n\n').encode('utf8'))
+            handler.wfile.flush()
+    except (OSError, Unauthorized):
+        # Navigation and logout only detach the reader, never replay a model call.
+        pass
+    finally:
+        with hub.lock:
+            turn.watchers -= 1
 
 
 def _error(ident, code, message):

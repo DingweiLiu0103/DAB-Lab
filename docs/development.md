@@ -41,6 +41,21 @@ python start.py --port 8771
 
 [资源清单](../static/bundles.json) 按顺序定义 `/reports.js`、`/app.js` 和 `/style.css`。服务读取源码后直接拼接，保存后刷新即可。各脚本仍共享浏览器作用域，避免重名。新增文件只登记一次，保持 `js/main.js` 最后执行。样式顺序会影响层叠结果。新增独立资源地址时同步检查 [assets.py](../dab/web/assets.py) 的公开名单。
 
+### 更新助手对话组件
+
+仓库包含可直接运行的 [浏览器模块](../static/dsh-chat.js)。Windows 和 Docker 启动时直接使用它。只有修改或检查组件的开发者需要安装 [assistant-ui](../assistant-ui/) 的构建依赖。使用 Node.js 24，在根目录运行以下命令。
+
+```powershell
+npm.cmd ci --prefix assistant-ui --ignore-scripts --no-audit --no-fund
+npm.cmd run build --prefix assistant-ui
+npm.cmd run check --prefix assistant-ui
+```
+
+- [构建脚本](../assistant-ui/build.mjs)读取版本锁定的 DSH Web 组件，限制链接和媒体目标，将上游 CSS 模块名映射到 [transcript.css](../static/css/transcript.css)。构建会生成 `static/dsh-chat.js` 和 [许可声明](../static/dsh-LICENSES.txt)，两者一起提交。`check` 在内存中重建并逐字比较。
+- [对话挂载](../assistant-ui/src/transcript.jsx)按消息复用渲染节点，正文交给 DSH 的增量 Markdown，按钮和审批卡片由工作台创建。[菜单](../assistant-ui/src/triggers.js)只检索当前工作区可见条目。不要把模型返回值作为 HTML、工具操作或本地文件路径执行。
+- [模型流](../dab/models/streaming.py)只将公开正文和阶段送给 [助手](../dab/agents/harness.py)。[浏览器订阅](../static/js/agents/live.js)用当前登录会话读取 `GET /api/agents/events/{turn_id}`。首帧为快照，后续按版本追加或替换。失联时重新读取状态，页面切换时移除订阅，任何重连都不得重新提交聊天请求。
+- 升级依赖时复查上游渲染边界、第三方许可和锁文件。用 `node tests/agents_smoke.cjs` 测试新工作区、中文输入、选择引用、断流、停止、审批和小屏深色模式。再运行 Docker 检查，确认运行镜像带有浏览器模块和许可声明。
+
 ## 评测版本和本地数据
 
 - 新增影响实验结果的 Python 模块时，更新 [engine.PROTOCOL_FILES](../dab/evaluation/engine.py)。工作台按文件字节计算指纹。评测代码变化后需重启服务，旧版中断实验只能使用原版继续，或复制配置新建实验。已保存的历史结果仍可查看。
@@ -56,7 +71,7 @@ python -m unittest tests.test_layout tests.test_frontend -v
 python -m unittest tests.test_batches tests.test_providers tests.test_thinking -v
 python -m unittest tests.test_official tests.test_invoice -v
 $env:DAB_REQUIRE_DSH = '1'
-python -m unittest tests.test_scenarios tests.test_container tests.test_agents -v
+python -m unittest tests.test_scenarios tests.test_container tests.test_agents tests.test_streaming tests.test_providers -v
 python -m unittest discover -s tests -v
 ```
 

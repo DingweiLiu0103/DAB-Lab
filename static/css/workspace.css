@@ -78,7 +78,7 @@
   .live-method strong{color:var(--series)}
   main#main .starter{padding:clamp(20px,3vw,42px)}
   .starter h2{font-size:1.45rem}
-  .starter p{font-size:1rem;color:var(--muted);margin:8px 0 24px;line-height:1.75}
+  .starter header p{font-size:1rem;line-height:1.75}
   .starter>div a{border-radius:14px;gap:6px}
   .starter>div a>svg{width:42px;height:42px;padding:10px;background:var(--soft);border-radius:12px;margin-bottom:8px}
   .starter strong{font-size:1.08rem}

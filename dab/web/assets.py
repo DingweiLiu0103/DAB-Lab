@@ -7,6 +7,8 @@ from dab.paths import STATIC
 
 PUBLIC = {
     "/app.js": "app.js",
+    "/dsh-chat.js": "dsh-chat.js",
+    "/dsh-LICENSES.txt": "dsh-LICENSES.txt",
     "/reports.js": "reports.js",
     "/login.js": "login.js",
     "/retry.js": "retry.js",

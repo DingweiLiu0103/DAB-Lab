@@ -164,6 +164,7 @@ function reportsPage() {
   const canReplay=route.batchId && runs.length>0;
   const controls=route.demo?action('导出 JSON','export-report')+action('查看退步的 3 题','q-jump',report?.groups[0].group_id+':B:loss','btn primary'):(route.batchId && active.some(e=>!e.cancel_requested)?action('取消批次','cancel-batch',route.batchId,'btn danger'):'')+
     (route.batchId?'':action('选择实验','compare-runs'))+
+    (report&&!route.history&&runs.length>0&&runs.length<=6?action(icon('assistant')+'助手解读','assistant-from-report'):'')+
     (report?`<details class="dropdown"><summary class="btn">导出报告</summary>
       <div class="dropdown-menu">
         <button type="button" data-action="share-report" title="仅导出当前实验，使用模型代号，不含逐题记录与提示词">分享摘要 HTML</button>

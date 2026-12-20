@@ -37,6 +37,9 @@
 .catalog-context{font-size:13px;color:var(--muted);margin-bottom:10px}
 main .ds-panel .ds-tools .ds-search{margin-left:auto}
 main .ds-panel .ds-tools :is(select,input.search){height:36px;min-height:36px;font:14px var(--ui);border-radius:4px;padding-block:0}
+#compare-next{max-width:70%;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;vertical-align:middle}
+.run-estimate .text-btn{font-size:inherit;font-weight:550}
+.run-estimate .run-shortfall{color:var(--red);font-weight:550}
 #modal-form .run-fields{align-items:end}
 #modal-form .run-fields :is(label.field,.repeat-field,.repeat-title){font:550 14px/22px var(--ui)}
 #modal-form .run-fields input{height:40px;min-height:40px;padding-block:0}

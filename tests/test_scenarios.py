@@ -78,6 +78,24 @@ class ScenarioTests(unittest.TestCase):
         self.assertEqual(len(workshop.summaries()), 1)
         self.assertNotIn('tasks', workshop.summaries()[0])
 
+    def test_draft_picker_orders_by_last_edit_and_only_returns_summary(self):
+        updated = self.seed()
+        other = workshop.create(TEXT)
+        changed = workshop.edit({**key(updated), 'title': '最新草稿'})
+        latest, earlier = workshop.summaries()
+        self.assertEqual(earlier['id'], other['id'])
+        self.assertEqual(
+            latest,
+            {
+                **key(changed),
+                'kind': 'text',
+                'title': '最新草稿',
+                'task_count': 1,
+                'updated_at': changed['updated_at'],
+                'published': None,
+            },
+        )
+
     def test_structured_answer_contract_and_invalid_inputs(self):
         for value in (True, 0, 21, 1.5, '1'):
             with self.assertRaises(ValueError):

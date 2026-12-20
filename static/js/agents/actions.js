@@ -1,13 +1,48 @@
 // Import bytes only over the authenticated local channel. The agent gets a draft ID on send.
-function assistantSelect(doc){
-  assistantState.draft={id:doc.id,version:doc.version,title:doc.title,task_count:doc.tasks.length};
-  if(!assistantState.text){
-    const prompt=doc.kind==='text'?'请按这份草稿的场景说明，设计 3 道有唯一答案的文本题，附标准答案和评分规则。':
-      doc.table?'请根据选中的表格结构出 3 道有唯一答案的分析题，使用本地参考 SQL 校验，完成后申请发布。':
-        '请按草稿要求合成表格并编写 3 道分析题，使用参考 SQL 校验。';
-    assistantPrompt(doc.tasks.length?'请查看选中的场景草稿，检查题目能否客观评分，指出覆盖不足的地方。':prompt);
-  }
+function assistantSelect(doc,open=false){
+  const draft={id:doc.id,version:doc.version,title:doc.title,task_count:doc.tasks.length};
+  const prompt=doc.kind==='text'?'请按这份草稿的场景说明，设计 3 道有唯一答案的文本题，附标准答案和评分规则。':
+    doc.table?'请根据选中的表格结构出 3 道有唯一答案的分析题，使用本地参考 SQL 校验，完成后申请发布。':
+      '请按草稿要求合成表格并编写 3 道分析题，使用参考 SQL 校验。';
+  const message=doc.tasks.length?'请查看选中的场景草稿，检查题目能否客观评分，指出覆盖不足的地方。':prompt;
+  if(open)return assistantContext(message,[],draft);
+  assistantState.draft=draft;
+  if(!assistantState.text)assistantPrompt(message);
   updateAssistant();
+}
+
+function bindAssistantDrop(panel){
+  const files=e=>e.dataTransfer?.types.includes('Files');
+  panel.ondragover=e=>{
+    if(!files(e))return;
+    e.preventDefault();
+    panel.classList.add('dragging');
+  };
+  panel.ondragleave=e=>{if(!panel.contains(e.relatedTarget))panel.classList.remove('dragging');};
+  panel.ondrop=async e=>{
+    panel.classList.remove('dragging');
+    if(!files(e))return;
+    e.preventDefault();
+    const [file,...extra]=e.dataTransfer.files;
+    if(assistantState.data?.busy||assistantState.sending)return toast('请等本轮结束后再添加资料。');
+    if(!file||extra.length||!/\.(xlsx|csv|json)$/i.test(file.name)||file.size>4*1024*1024)
+      return toast('请拖入一份不超过 4 MB 的 CSV、XLSX 或场景包。');
+    const transfer=new DataTransfer();
+    transfer.items.add(file);
+    try{
+      const pack=/\.json$/i.test(file.name);
+      if(pack)assistantImportPackage();
+      else await assistantAttach();
+      const input=$(pack?'#sc-package':'#assistant-file');
+      if(!input)return;
+      input.files=transfer.files;
+      input.dispatchEvent(new Event('change',{bubbles:true}));
+    }catch(err){toast(err.message);}
+  };
+}
+
+function assistantImportPackage(){
+  restoreScenario(doc=>{assistantSelect(doc);$('#dialog').close();},assistantAttach);
 }
 
 async function assistantAttach(){
@@ -24,7 +59,7 @@ async function assistantAttach(){
       <label class="field">业务说明<textarea name="brief" maxlength="4000" required rows="2" placeholder="希望考察哪些指标，有哪些计算规则？"></textarea></label>
       ${formActions('导入并选用','<button class="text-btn" type="button" id="assistant-package">导入场景包</button>')}
     </form></div>`);
-  $('#assistant-package').onclick=()=>restoreScenario(doc=>{assistantSelect(doc);$('#dialog').close();},assistantAttach);
+  $('#assistant-package').onclick=assistantImportPackage;
   if(drafts.length)$('#assistant-existing').onclick=async()=>{
     try{assistantSelect(await scenarioApi($('#assistant-drafts').value));closeModal();}
     catch(e){$('#form-error').textContent=e.message;}

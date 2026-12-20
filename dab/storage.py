@@ -154,6 +154,23 @@ def history():
         ]
 
 
+def scenario_summaries():
+    """Project only the fields used by draft pickers, without decoding full tables into Python."""
+    with connect() as db:
+        return [
+            dict(row)
+            for row in db.execute("""
+                SELECT id, json_extract(payload,'$.title') AS title,
+                    json_extract(payload,'$.kind') AS kind,
+                    json_extract(payload,'$.updated_at') AS updated_at,
+                    json_extract(payload,'$.version') AS version,
+                    json_array_length(payload,'$.tasks') AS task_count,
+                    json_extract(payload,'$.published') AS published
+                FROM objects WHERE kind='scenarios'
+                ORDER BY updated_at DESC, rowid DESC""")
+        ]
+
+
 def cancel_requested(ident):
     with connect() as db:
         row = db.execute(

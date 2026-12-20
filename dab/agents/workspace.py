@@ -133,6 +133,7 @@ class Hub:
     def __init__(self, accounts):
         self.accounts = accounts
         self.lock = threading.RLock()
+        self.changed = threading.Condition(self.lock)
         self.external = {}
         self.chats = {}
 
@@ -156,6 +157,7 @@ class Hub:
                 if owner is None or g.owner == owner:
                     g.invalidate()
             self._prune()
+            self.changed.notify_all()
 
     def lookup(self, token):
         with self.lock:
@@ -199,6 +201,7 @@ class Hub:
         with self.lock:
             self.chat(owner).invalidate()
             self._prune()
+            self.changed.notify_all()
         return {'ok': True}
 
     def dispatch(self, grant, name, arguments):

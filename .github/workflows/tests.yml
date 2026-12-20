@@ -28,6 +28,11 @@ jobs:
           node-version: '24'
       - name: Install DeepSeek Harness core
         run: npm ci --prefix agent-runtime --omit=dev --ignore-scripts --no-fund --no-audit
+      - name: Check the embedded assistant UI and third-party notices
+        run: |
+          npm ci --prefix assistant-ui --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run check --prefix assistant-ui
       - name: Install dependencies
         run: python -m pip install -r requirements.txt
       - name: Check dependencies

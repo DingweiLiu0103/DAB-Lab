@@ -98,17 +98,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header('Retry-After', str(retry_after))
         if cookie:
             self.send_header('Set-Cookie', cookie)
-        self.send_header('Cross-Origin-Resource-Policy', 'same-origin')
-        self.send_header('X-Frame-Options', 'DENY')
-        self.send_header('Content-Type', ctype)
         self.send_header('Content-Length', str(len(data)))
-        self.send_header('Cache-Control', 'no-store')
-        self.send_header('X-Content-Type-Options', 'nosniff')
-        self.send_header('Referrer-Policy', 'no-referrer')
-        self.send_header(
-            'Content-Security-Policy',
-            "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
-        )
+        self.common_headers(ctype)
         if filename:
             self.send_header('Content-Disposition', f'attachment; filename="{filename}"')
         try:
@@ -117,6 +108,18 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             # A tab can close while polling. Do not attempt a second response on a dead socket.
             self.close_connection = True
+
+    def common_headers(self, ctype):
+        self.send_header('Cross-Origin-Resource-Policy', 'same-origin')
+        self.send_header('X-Frame-Options', 'DENY')
+        self.send_header('Content-Type', ctype)
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('Referrer-Policy', 'no-referrer')
+        self.send_header(
+            'Content-Security-Policy',
+            "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+        )
 
     def allowed(self, write=False):
         host = self.headers.get('Host', '')
@@ -170,6 +173,10 @@ class Handler(BaseHTTPRequestHandler):
                 )
             if not user:
                 return self.send(401, {'error': '请先登录。'})
+            if path.startswith('/api/agents/events/'):
+                return transport.events(
+                    self, accounts.key(self.headers.get('Cookie')), path.removeprefix('/api/agents/events/')
+                )
             if path == '/api/agents':
                 return self.send(200, self.server.agents.state(accounts.key(self.headers.get('Cookie'))))
             if path == '/api/state':
