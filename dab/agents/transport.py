@@ -19,6 +19,7 @@ def web(hub, owner, path, body):
         'connections': hub.issue,
         'revoke': hub.revoke,
         'decide': hub.decide,
+        'revise': hub.revise,
         'chat': lambda key, b: harness.start(hub, key, b),
         'stop': lambda key, b: harness.stop(hub, key, b),
         'reset': lambda key, b: hub.reset(key),

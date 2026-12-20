@@ -36,6 +36,12 @@ class DraftId(Args):
     draft_id: Id
 
 
+class ReadDraft(DraftId):
+    task_ids: list[Id] = Field(
+        default_factory=list, max_length=100, description='可只读指定题号，留空读取全部'
+    )
+
+
 class Version(DraftId):
     version: int = Field(ge=1, description='最近一次工具返回的草稿版本')
 
@@ -62,6 +68,10 @@ class Write(Version):
 
 def remember(grant, doc):
     grant.drafts[doc['id']] = doc['version']
+    return draft_summary(doc)
+
+
+def draft_summary(doc):
     info = dict(
         draft_id=doc['id'],
         version=doc['version'],
@@ -113,18 +123,22 @@ def import_scenario(grant, args: ImportScenario):
 
 
 @tool('datasets', '查看草稿')
-def get_draft(grant, args: DraftId):
+def get_draft(grant, args: ReadDraft):
     """读取此连接的题目、评分规则、表结构和版本。表格不返回样例行或查询结果。"""
     doc = owned(grant, args.draft_id)
+    selected = set(args.task_ids)
+    tasks = [t for t in doc['tasks'] if not selected or t['id'] in selected]
+    if selected and len(tasks) != len(selected):
+        raise ValueError('草稿中没有指定题号')
     keys = (
-        ('question', 'tags', 'sql')
+        ('id', 'question', 'tags', 'sql')
         if doc['kind'] == 'table'
-        else ('question', 'tags', 'validator', 'expected')
+        else ('id', 'question', 'tags', 'validator', 'expected')
     )
     return {
         **remember(grant, doc),
         'brief': doc['brief'],
-        'tasks': [{key: task[key] for key in keys} for task in doc['tasks']],
+        'tasks': [{key: task[key] for key in keys} for task in tasks],
     }
 
 

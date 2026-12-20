@@ -71,6 +71,8 @@ npm.cmd ci --prefix agent-runtime --omit=dev --ignore-scripts --no-fund --no-aud
 
 平台内嵌官方 DeepSeek Harness 的对话循环，并复用其 Web 端的流式 Markdown、工具步骤、输入菜单和滚动交互。已有智能体可以通过「接入智能体」使用同一套工具。支持 MCP、HTTP 和按授权下载的 OpenAPI 定义。[权限、费用与可运行示例](docs/agents.md)
 
+报告中的「针对弱项补题」会先列出可复查的题目。选择参考范围和追加题数，创建场景副本，再检查并发送给助手。核对新题后发布，可用原模型复测。旧题集和成绩保留。[补题与复测](docs/usage.md#从报告补题复测)
+
 ![评测助手与草稿发布确认](docs/screenshots/assistant-draft.png)
 
 ### 用一道题验证评测流程
@@ -85,7 +87,7 @@ npm.cmd ci --prefix agent-runtime --omit=dev --ignore-scripts --no-fund --no-aud
 
 ## 用自己的业务场景比较模型
 
-已有连接时，在「实验记录」打开「快捷操作」，可继续未完成的实验、对比模型、导入数据或应用模板。新建实验默认打开快速评测。切换到专业评测可以调整架构、重复次数、并发和预算。开始前会显示预计调用量，结果页可直接查看退步题或错题。[快速评测和实验模板](docs/usage.md#快速评测和实验模板)
+在「实验记录 → 快捷操作」选择「发起模型对比」，选定题集、基线和候选模型，核对调用上限后运行。只接入一个模型也能先试跑。「对比已有实验」用于查看历史成绩。未完成的实验可从「模板与草稿」逐份恢复。[快速评测和实验模板](docs/usage.md#快速评测和实验模板)
 
 打开「数据集 → AI 构建题集」写下场景。可以直接做文本分类、信息提取和规则计算，也能上传 CSV / Excel，或者让 AI 生成一张虚构数据表。点击「试用完整样例」可以无需密钥先体验编题、核对和发布。
 
@@ -107,7 +109,7 @@ npm.cmd ci --prefix agent-runtime --omit=dev --ignore-scripts --no-fund --no-aud
 
 | 按来源和能力筛选数据集 | 对比长短上下文的并发性能 |
 | :---: | :---: |
-| [![数据集目录中的官方 DAB 筛选结果和数据库状态](docs/screenshots/datasets.png)](docs/screenshots/datasets.png) | [![不同并发数下的单请求耗时、总耗时、吞吐量和输出速度](docs/screenshots/concurrency.png)](docs/screenshots/concurrency.png) |
+| [![数据集目录中的已发布场景、最近使用的题集和官方数据库状态](docs/screenshots/datasets.png)](docs/screenshots/datasets.png) | [![不同并发数下的单请求耗时、总耗时、吞吐量和输出速度](docs/screenshots/concurrency.png)](docs/screenshots/concurrency.png) |
 
 ## 读懂对比报告
 
@@ -139,7 +141,7 @@ npm.cmd ci --prefix agent-runtime --omit=dev --ignore-scripts --no-fund --no-aud
 
 生成题目时会发送场景说明和当前出题材料，点击「预览发送内容」可核对范围。业务表格默认只附列名、类型和行数。正式评测时模型会收到任务所需的输入，包括查询结果或票据图片。请只使用获准处理这些数据的接口。请勿将密钥、真实票据、运行库或含敏感信息的导出文件提交到仓库。
 
-当前标签页会暂存未提交的场景文字、实验配置和报告阅读位置。退出登录会清除这些暂存。主动保存的实验模板会留在当前浏览器，包含模板名称、模型和题目编号及常规参数。模板不含 API Key、文件、题目正文或自定义提示词。共用设备时，请从「实验模板」删除不再使用的配置。
+当前标签页会暂存未提交的场景文字、实验配置和报告阅读位置。退出登录会清除这些暂存。主动保存的实验模板会留在当前浏览器，包含模板名称、模型和题目编号及常规参数。模板不含 API Key、文件、题目正文或自定义提示词。共用设备时，请从「实验模板与草稿」删除不再使用的配置。
 
 ## 开发与反馈
 

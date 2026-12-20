@@ -74,7 +74,7 @@ async function assistantAttach(){
 }
 
 const assistantKinds={publish:'发布题集',run:'启动评测',cancel:'取消实验'};
-const assistantStatuses={pending:'待确认',approved:'已确认',rejected:'已拒绝',expired:'已过期',failed:'未执行'};
+const assistantStatuses={pending:'待确认',approved:'已确认',rejected:'已拒绝',expired:'已过期',failed:'未执行',replaced:'已由新版替代'};
 function assistantCard(a){
   const p=a.preview,r=a.result,active=a.status==='pending';
   const note=a.kind==='run'?`${p.models.map(m=>m.name).join(' / ')} · ${p.dataset.name} · ${fmt(p.trials)} 次运行 · 最多 ${fmt(p.max_batch_calls)} 次模型请求`:
@@ -121,19 +121,79 @@ function assistantRunSummary(p,destinations){
   <p class="helper">题目与必要的图片、表结构或查询结果将发送给上述模型，按供应商规则计费。单次运行限时 300 秒，累计 Token 达 32,768 后停止继续请求。</p>`;
 }
 
-async function assistantReview(id){
+function assistantQuestionList(tasks,start=0){
+  return `<ol class="assistant-questions" start="${start+1}">${tasks.map(q=>`<li><b>${esc(q.question)}</b>
+    <div>${esc(q.sql?'计算结果':scenarioAnswers[q.validator]?.[0]||q.validator)} · ${esc(scenarioAnswer(q.expected,q.validator))}</div>
+    ${q.tags?.length?`<small>${esc(q.tags.join(' · '))}</small>`:''}
+    ${q.sql?`<code>${esc(q.sql)}</code>`:''}</li>`).join('')}</ol>`;
+}
+function assistantEditReview(request,doc){
+  const table=doc.kind==='table';
+  modal('修改题目与答案',`<form id="modal-form" class="agent-dialog agent-revision">
+    <h3>${esc(doc.title)} · ${doc.tasks.length} 题</h3>
+    <p class="helper">修改只保存在当前工作区。校验通过后会替换旧申请，仍须重新核对才能发布。</p>
+    ${table?scenarioTableInfo(doc.table):''}
+    ${doc.tasks.map((t,i)=>scenarioCard(t,table,i)).join('')}
+    <div class="inline-error" role="alert" id="form-error"></div>
+    <div class="form-actions"><button type="button" class="btn ghost" id="review-back">返回核对</button>
+      <button type="submit" class="btn primary" disabled>校验并保存</button></div>
+    </form>`);
+  const form=$('#modal-form'),submit=form.querySelector('[type=submit]'),back=$('#review-back');
+  const error=$('#form-error');
+  form.oninput=e=>{
+    form.dataset.dirty='true';
+    submit.disabled=false;
+    const el=e.target,card=el.closest('.sc-card');
+    if(el.matches('.sc-sql'))card.querySelector('output').textContent='等待校验';
+    if(el.matches('.sc-validator'))card.querySelector('.sc-expected').placeholder=scenarioAnswers[el.value][1];
+  };
+  back.onclick=async()=>{
+    if(!mayCloseDialog())return;
+    try{await assistantReview(request.action_id);}catch(e){error.textContent=e.message;}
+  };
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if(modalBusy||submit.disabled)return;
+    let saved=false;
+    modalBusy=submit.disabled=back.disabled=$('#close-dialog').disabled=true;
+    submit.textContent='正在校验…';
+    form.querySelectorAll('.sc-card').forEach(card=>card.inert=true);
+    try{
+      const reply=await assistantApi('revise',{action_id:request.action_id,version:doc.version,tasks:readScenarioCards(table)});
+      saved=true;
+      form.dataset.dirty='false';
+      if(form.isConnected)await assistantReview(reply.action_id);
+    }catch(e){
+      if(saved){
+        $('#dialog').close();
+        toast('修改已保存，请从操作记录重新核对新版申请。');
+      }else{
+        error.textContent=e instanceof TypeError?'连接中断，请关闭后从操作记录核对保存结果。':e.message;
+        error.scrollIntoView({block:'center'});
+      }
+    }finally{
+      modalBusy=submit.disabled=back.disabled=$('#close-dialog').disabled=false;
+      submit.textContent='校验并保存';
+      form.querySelectorAll('.sc-card').forEach(card=>card.inert=false);
+    }
+  };
+}
+
+async function assistantReview(id,edit=false){
   const data=await fetchAssistant(),a=data.actions.find(item=>item.action_id===id);
   if(!a||a.status!=='pending'){updateAssistant();throw Error('请求已过期或已处理。');}
   const p=a.preview;
-  let content='',valid=true;
+  let content='',valid=true,editable=null;
   if(a.kind==='publish'){
     const doc=await scenarioApi(p.draft_id);
     valid=doc.version===p.version;
+    if(valid&&a.embedded&&!data.busy)editable=doc;
+    if(edit&&editable)return assistantEditReview(a,doc);
     content=valid?`<p class="helper">${scenarioTypes[doc.kind].name} · ${fmt(doc.tasks.length)} 题 · 版本 ${doc.version}</p>
       ${doc.table?scenarioTableInfo(doc.table):''}
-      <ol class="assistant-questions">${doc.tasks.map(q=>`<li><b>${esc(q.question)}</b>
-        <div>${esc(q.sql?'计算结果':q.validator)} · ${esc(scenarioAnswer(q.expected,q.validator))}</div>
-        ${q.sql?`<code>${esc(q.sql)}</code>`:''}</li>`).join('')}</ol>`:'<p class="assistant-error">草稿已变化，请拒绝旧请求并重新提交。</p>';
+      ${a.origin?'<p class="helper">修改已保存，原申请已失效。请重新核对以下内容。</p>':''}
+      ${editable?'<button type="button" class="text-btn" id="review-edit">修改题目与答案</button>':''}
+      ${assistantQuestionList(doc.tasks)}`:'<p class="assistant-error">草稿已变化，请拒绝旧请求并重新提交。</p>';
   }else if(a.kind==='run')content=assistantRunSummary(p,a.destinations);
   else content='<p>停止后将保留已经完成的结果，正在处理的模型请求仍可能产生费用。</p>';
   const verb=assistantKinds[a.kind];
@@ -143,6 +203,7 @@ async function assistantReview(id){
     ${a.kind==='publish'&&valid?'<label class="sc-checkbox"><input type="checkbox" required id="assistant-reviewed">已核对题目、评分方式和答案</label>':''}
     ${formActions('确认'+verb,'<button type="button" id="assistant-reject" class="text-btn">拒绝请求</button>')}
   </form>`);
+  if(editable)$('#review-edit').onclick=()=>assistantEditReview(a,editable);
   if(!valid)$('#modal-form [type="submit"]').disabled=true;
   const reject=$('#assistant-reject');
   reject.onclick=async()=>{
@@ -159,6 +220,8 @@ async function assistantReview(id){
   bindForm(async()=>{
     const reply=await assistantApi('decide',{action_id:id,approve:true});
     if(reply.kind==='run'&&reply.result?.batch_id)watchedRuns.set(reply.result.batch_id,{id:reply.result.batch_id,done:0,total:a.preview.trials});
-    toast(reply.kind==='run'?'实验已加入队列':reply.kind==='cancel'?'已申请取消实验':'题集已发布');
+    if(route.page!=='assistant'||!a.embedded||reply.kind==='cancel'){
+      toast(reply.kind==='run'?'实验已加入队列':reply.kind==='cancel'?'已申请取消实验':'题集已发布');
+    }
   });
 }

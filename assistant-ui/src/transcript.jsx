@@ -81,11 +81,11 @@ function Live({ turn }) {
   </div>
 }
 
-function Process({ turn, latest }) {
+function Process({ turn }) {
   const [selected, setOpen] = useState(null)
   const running = turn.status === 'running'
   const reason = turn.status === 'stopped' ? 'aborted' : turn.status === 'error' ? 'error' : 'stop'
-  const open = running || (selected ?? (reason !== 'stop' || (latest && turn.trace.length <= 4)))
+  const open = running || (selected ?? (reason !== 'stop' || turn.trace.some(step => !step.ok)))
   const node = {
     data: { turn: turn.id, messageCount: turn.usage.calls, toolCallCount: turn.trace.length, subagentCount: 0 },
     location: { kind: 'turn', turn: {
@@ -107,7 +107,7 @@ const Reply = memo(function Reply({ turn, latest }) {
   const known = usage.input != null && usage.output != null
   const totals = known ? formatExactTokens(usage.input, t) + ' 输入 · ' + formatExactTokens(usage.output, t) + ' 输出' : ''
   return <>
-    {turn.trace.length > 0 && <Process turn={turn} latest={latest} />}
+    {turn.trace.length > 0 && <Process turn={turn} />}
     {turn.text && <div className="assistant-text">
       <Markdown text={turn.text} streaming={running} />
     </div>}

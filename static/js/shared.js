@@ -133,7 +133,7 @@ function modal(title,body) {
   $('#close-dialog').focus({preventScroll:true});
 }
 function mayCloseDialog(){
-  return !modalBusy&&(!$('#sc-editor[data-dirty=true]')||confirm('还有未保存的题目或修改。确定放弃本次修改并关闭吗？'));
+  return !modalBusy&&(!$('#sc-editor[data-dirty=true],.agent-revision[data-dirty=true]')||confirm('还有未保存的题目或修改。确定放弃本次修改并关闭吗？'));
 }
 function closeModal() { if(mayCloseDialog()&&!returnFromModel())$('#dialog').close(); }
 function formActions(label,extra='') {

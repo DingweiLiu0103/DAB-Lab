@@ -51,7 +51,9 @@ function trackRuns(){
     if(liveStatus(g.status))watchedRuns.set(g.id,g);
     else if(prior.has(g.id)){
       finishedRuns.unshift(g);
-      if(!$('#dialog').open)toast('「'+g.title+'」'+statusNames[g.status]+' · 可在侧栏查看结果');
+      const inView=route.batchId===g.id||g.rows.some(e=>e.id===route.id||route.ids?.includes(e.id))||
+        route.page==='assistant'&&assistantState.data?.actions.some(a=>a.embedded&&a.result.batch_id===g.id);
+      if(!inView&&!$('#dialog').open)toast('「'+g.title+'」'+statusNames[g.status]+' · 可在侧栏查看结果');
     }
   }
   finishedRuns=finishedRuns.slice(0,5);

@@ -1,3 +1,24 @@
+.catalog-links{display:flex;align-items:center;gap:14px}
+.catalog-links a{display:inline-flex;align-items:center}
+@media(max-width:520px){.catalog-links{gap:10px;margin-left:auto}.catalog-links .text-btn{font-size:13px}}
+.ds-drafts{margin:0 0 15px}
+.ds-drafts summary{font-size:14px;min-height:34px;line-height:1.65;color:var(--secondary);font-weight:550;padding-block:6px}
+.ds-drafts summary small{margin-left:12px;font-weight:400;color:var(--muted);font-size:13px}
+.ds-drafts[open] summary{margin-bottom:7px}
+.ds-shortcuts{display:flex;gap:3px;width:fit-content;max-width:100%;border-radius:10px;padding:4px;background:var(--wash)}
+.ds-shortcuts button{background:transparent;flex:auto;color:var(--secondary);border:0;border-radius:7px;font-size:14px;padding:6px 15px;min-height:34px}
+.ds-shortcuts button:hover{color:var(--accent)}
+.ds-shortcuts [aria-pressed=true]{color:var(--accent);background:var(--surface);font-weight:600;box-shadow:0 1px 4px #142a4f1f}
+#ds-filters{display:none}
+@media(max-width:910px){
+  #ds-filters{display:inline-flex;min-height:44px}
+  .ds-tools:not(.reveal) select:not(#ds-source){display:none}
+  main#main.index-page .ds-panel .ds-tools{grid-template-columns:repeat(2,minmax(0,1fr))}
+  main#main .ds-tools .ds-clear{grid-row:auto;grid-column:1/-1;justify-self:end}
+  .ds-shortcuts{width:100%}
+  .ds-shortcuts button{min-height:39px;min-width:0;font-size:13px;padding:6px 4px}
+}
+@media(max-width:380px){.ds-shortcuts{gap:1px}.ds-shortcuts button{padding-inline:1px}}
 .ds-draft-shelf,.ds-draft-shelf>div{display:flex;align-items:center;gap:10px}
 .ds-draft-shelf{flex-wrap:wrap}
 .ds-draft-shelf label{font-weight:550;font-size:14px}

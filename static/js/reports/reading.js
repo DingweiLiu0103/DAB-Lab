@@ -69,29 +69,50 @@ function reportPrimary(report,active){
   }
   return action(panel.b?'逐题对比':'逐题查看','review-first','all','btn primary');
 }
+// A raw number of correct answers only describes Pass@1 when a single
+// dataset was scored once without missing answers or execution failures.
+function directCounts(g){
+  return !!g.complete&&g.repeats===1&&g.scope?.length===1&&g.question_count>0&&g.models.length>0&&g.models.every(m=>
+    m.scored===g.question_count&&Number.isInteger(m.passed)&&m.questions?.length===g.question_count&&
+    m.questions.every(q=>q.scores.length===1&&[0,1].includes(q.scores[0])&&!Object.keys(q.errors||{}).length)&&
+    m.passed===m.questions.filter(q=>q.scores[0]===1).length);
+}
 function simpleScores(g,primary){
+  const counts=directCounts(g),baseId=g.pairs?.[0]?.baseline_id;
   const metrics=g.models.map(m=>{
     const speed=m.avg_seconds==null?'耗时未知':'平均 '+secondsValue(m.avg_seconds)+' 秒';
     const price=m.cost==null?'费用未知':'总费用 '+moneyText(m.cost);
-    return `<li><strong>${esc(modelLabel(m))}</strong> <span>Pass@1 ${pct(m.pass1)}</span><span>${speed}</span><span>${price}</span></li>`;
+    const rate=m.pass1==null?'':`<progress max="1" value="${m.pass1}" aria-label="${esc(modelLabel(m))} 通过率"></progress>`;
+    return `<li><div class="brief-line"><strong>${esc(modelLabel(m))}${m.model_id===baseId?'<small>基线</small>':''}</strong>
+      <span>${counts?fmt(m.passed)+' / '+fmt(g.question_count)+' 题　':''}Pass@1 ${pct(m.pass1)}</span></div>
+      ${rate}<span class="brief-usage">${speed} · ${price}</span></li>`;
   });
   const sample=g.question_count??g.models[0]?.questions?.length;
   const limits=[];
-  if(!g.complete)limits.push('判分未完成');
-  if(!g.pairs?.length&&(sample<10||g.repeats<5))limits.push('样本或重复次数较少，结果仅反映本轮表现');
-  if(g.models.some(m=>m.cost==null))limits.push('缺少单价或完整用量时不估算费用');
+  if(!g.complete)limits.push('判分未完成，以下为临时结果');
+  else if(g.scope?.length>1)limits.push('按数据集等权平均');
+  if(!g.pairs?.length&&(sample<10||g.repeats<5))limits.push('仅反映本轮表现');
   const details=(g.pairs||[]).map(p=>{
     const candidate=g.models.find(m=>m.model_id===p.candidate_id);
     const baseline=g.models.find(m=>m.model_id===p.baseline_id);
     const delta=p.delta==null?'暂无可比得分':p.delta===0?'持平':
       (p.delta>0?'高':'低')+' '+(Math.abs(p.delta)*100).toFixed(1)+' 个百分点';
+    const a=modelLabel(baseline||{name:p.baseline}),b=modelLabel(candidate||{name:p.candidate});
+    const diff=counts&&baseline&&candidate?candidate.passed-baseline.passed:null;
+    const summary=diff==null?`${b} 相比 ${a}，Pass@1 ${delta}`:diff===0?
+      `${a} 和 ${b} 答对的题数相同`:`${b} 比 ${a} ${diff>0?'多':'少'}答对 ${fmt(Math.abs(diff))} 题`;
     const links=candidate?.questions?.length&&baseline?.questions?.length?
       [['win',p.wins,'提升'],['loss',p.losses,'退步']].filter(([key,count])=>count&&pairJump(g,p,key)!==primary).map(([key,n,title])=>
         action(title+' '+fmt(n)+' 题','q-jump',pairJump(g,p,key),'text-btn')).join(' '):'';
-    return `<div class="brief-pair"><span>${esc(modelLabel(candidate||{name:p.candidate}))} 相比 ${esc(modelLabel(baseline||{name:p.baseline}))}，Pass@1 ${delta}。${p.decision==='insufficient'?'样本不足，建议增加题目和重复次数。':''}</span>${links}</div>`;
+    return `<div class="brief-pair"><strong>${esc(summary)}</strong>${links}</div>`;
   });
-  return `<p class="brief-sample">${sample==null?'':fmt(sample)+' 题'}${g.repeats?' · 每题 '+fmt(g.repeats)+' 次':''}${limits.length?' · '+limits.join('。'):''}</p>
-    <ul class="brief-metrics">${metrics.join('')}</ul>${details.join('')}`;
+  if(g.pairs?.length===1&&g.complete){
+    const pair=g.pairs[0];
+    if(pair.decision==='insufficient')limits.push(pair.small_sample?'样本不足，暂不能判断哪个模型更好':pair.reason||'证据不足');
+    else if(pair.decision==='inconclusive')limits.push('差异尚不确定');
+  }
+  return `${details.join('')}<p class="brief-sample">${[sample==null?'':fmt(sample)+' 题',g.repeats?'每题 '+fmt(g.repeats)+' 次':'',...limits].filter(Boolean).map(esc).join(' · ')}</p>
+    <ul class="brief-metrics">${metrics.join('')}</ul>`;
 }
 function reportBrief(report){
   const groups=report.groups.filter(g=>g.models.length);

@@ -44,7 +44,6 @@ function assistantPage(){
         </div>
       </header>
       <div id="assistant-notice" hidden></div>
-      <div id="assistant-progress" role="region" aria-label="当前任务" hidden></div>
       <div class="assistant-viewport">
         <div id="assistant-feed" role="log" aria-live="polite" aria-label="对话记录" tabindex="0"></div>
         <div class="assistant-float">
@@ -52,6 +51,7 @@ function assistantPage(){
           <button id="assistant-jump" class="btn small" hidden aria-label="回到最新回复">↓ 回到最新</button>
         </div>
       </div>
+      <div id="assistant-progress" role="region" aria-label="当前任务" hidden></div>
       <div class="assistant-bottom">
         <div class="assistant-compose">
           <div id="assistant-menu" role="listbox" hidden></div>
@@ -178,13 +178,15 @@ function updateAssistant(){
   const inbox=$('#assistant-inbox'),pending=d.actions.filter(x=>x.status==='pending').length;
   updateAssistantBadge(pending);
   inbox.hidden=!d.actions.length;
-  inbox.textContent=pending?`${pending} 项待确认`:'操作记录';
-  inbox.classList.toggle('pending',pending>0);
+  const progress=assistantProgress(d);
+  const remaining=pending-Number(!!progress?.pending);
+  inbox.textContent=remaining?`${progress?.pending?'另有 ':''}${remaining} 项待确认`:'操作记录';
+  inbox.classList.toggle('pending',remaining>0);
   if(assistantWorking!==!!d.busy||assistantReady){
     assistantWorking=!!d.busy;assistantReady=false;noticeTasks();
   }
-  syncAssistantProgress(d);
-  renderConversation(d);
+  syncAssistantProgress(progress);
+  renderConversation(d,progress);
   subscribeAssistant(current);
   const file=$('#assistant-attachment');
   file.hidden=!a.draft;
@@ -271,6 +273,7 @@ async function assistantClick(name,id,button){
   else if(name==='unref'){assistantState.refs.splice(Number(id),1);updateAssistant();}
   else if(name==='from-dataset')assistantFromDataset(id);
   else if(name==='from-report')assistantFromReport();
+  else if(name==='supplement'){button.disabled=true;await assistantSupplement(id);}
   else if(name==='attach')await assistantAttach();
   else if(name==='detach'){assistantState.draft=null;updateAssistant();}
   else if(name==='draft'||name==='continue'){
@@ -284,15 +287,22 @@ async function assistantClick(name,id,button){
   else if(name==='connect')await assistantConnections();
   else if(name==='info')assistantInfo();
   else if(name==='inbox')await assistantInbox();
-  else if(name==='review')await assistantReview(id);
-  else if(name==='start')newExperiment(null,[],id);
+  else if(name==='review'||name==='revise')await assistantReview(id,name==='revise');
+  else if(name==='start'){
+    const modelIds=retestModels(assistantState.data,id).map(m=>m.id);
+    newExperiment(null,[],id,null,{quick:true,compare:true,modelIds});
+  }
   else if(name==='compare'||name==='analyze'){
     const recent=assistantState.data.actions.filter(a=>a.embedded&&a.status==='approved').slice(-8);
     if(name==='compare'){
       const latest=recent.filter(x=>x.kind==='publish').at(-1)?.result;
       const target=latest?.dataset_id===id?'「'+latest.title+'」':'（ID '+id+'）';
       const ds=state.datasets.find(d=>d.id===id);
-      assistantContext('请用刚发布的题集'+target+'对比两个模型，先查看可用模型并生成评测申请。',ds?[{kind:'dataset',id,name:ds.name}]:[]);
+      const models=retestModels(assistantState.data,id);
+      const refs=ds?[{kind:'dataset',id,name:ds.name}]:[];
+      for(const m of models)refs.push({kind:'model',id:m.id,name:m.name});
+      const instruction=models.length?'，使用引用的 '+models.length+' 个模型按顺序复测全部题目，先生成申请。':'对比两个模型，先查看可用模型并生成评测申请。';
+      assistantContext('请用刚发布的题集'+target+instruction,refs);
     }else{
       const latest=recent.filter(x=>x.kind==='run').at(-1)?.result;
       const target=latest?.experiment_ids[0]===id?'「'+latest.name+'」':id;

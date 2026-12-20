@@ -96,17 +96,48 @@ async function mountAssistant(feed){
 
 // Only Lab renders action buttons. Text and code authored by the model are
 // never interpreted as commands or inserted as HTML into these slots.
-function assistantTurnActions(turn,data){
+function assistantTurnActions(turn,data,progress){
   const drafts=new Map(),actions=new Set(),reports=new Set();
   for(const step of turn.trace){
     if(step.draft_id)drafts.set(step.draft_id,step);
     if(step.action_id)actions.add(step.action_id);
     if(step.experiment_id)reports.add(step.experiment_id);
   }
-  return `<div class="assistant-links">
+  const receipts=data.actions.filter(a=>{
+    const id=a.origin||a.action_id;
+    return a.status!=='replaced'&&actions.has(id)&&data.turns.findLast(t=>t.trace.some(s=>s.action_id===id))===turn;
+  });
+  const current=receipts.find(a=>a.action_id===progress?.active?.action_id);
+  for(const a of receipts)if(a.kind==='publish')drafts.delete(a.preview.draft_id);
+  const pending=current?.status==='pending';
+  const preview=!pending?'':current.kind==='publish'?
+    `<div class="assistant-preview" data-review-id="${esc(current.action_id)}"><strong>${esc(current.preview.title)}</strong><small>草稿 v${current.preview.version} · 共 ${fmt(current.preview.task_count)} 题</small><div>正在读取题目…</div></div>`:
+    current.kind==='run'?`<div class="assistant-preview"><strong>${esc(current.preview.dataset.name)}</strong><p>${esc(current.preview.models.map(m=>m.name).join(' / '))} · 最多 ${fmt(current.preview.max_batch_calls)} 次请求</p></div>`:'';
+  return `${preview}<div class="assistant-links">
     ${[...drafts].map(([id,t])=>action(icon('edit')+' '+esc(t.title)+' · '+fmt(t.task_count)+' 题','assistant-draft',id,'btn small')).join('')}
     ${[...reports].map(id=>`<a class="btn small" href="#experiments/${encodeURIComponent(id)}">查看实验</a>`).join('')}
-    </div>${data.actions.filter(a=>actions.has(a.action_id)).map(assistantCard).join('')}`;
+    </div>${receipts.filter(a=>a!==current&&a.status!=='pending').map(a=>
+      `<small class="assistant-receipt">${assistantKinds[a.kind]} · ${esc(a.preview.title||a.preview.name)} · ${assistantStatuses[a.status]}</small>`).join('')}`;
+}
+
+// The authenticated page alone reads the preview. It never becomes part of
+// the prompt or transcript, and the full review reloads the version on submit.
+async function loadReviewPreview(node,request){
+  const body=node.querySelector('div'),p=request.preview;
+  try{
+    const doc=await scenarioApi(encodeURIComponent(p.draft_id));
+    if(!node.isConnected)return;
+    const feed=$('#assistant-feed'),nearEnd=feed.scrollHeight-feed.scrollTop-feed.clientHeight<30;
+    if(doc.version!==p.version){body.textContent='草稿已变化，请在操作记录中处理旧申请。';return;}
+    const count=supplementSource(assistantState.data,p.draft_id)?.attachment.task_count;
+    const start=count&&doc.tasks.length>count?count:0;
+    body.innerHTML=(start?`<small>从第 ${start+1} 题开始预览新增题目</small>`:'')+
+      assistantQuestionList(doc.tasks.slice(start,start+2),start)+(doc.tasks.length>2?
+      `<small>请在发布前核对全部 ${doc.tasks.length} 题。</small>`:'');
+    if(nearEnd)feed.scrollTop=feed.scrollHeight;
+  }catch{
+    body.textContent='预览暂时无法加载，请点「核对并发布」重新读取题目。';
+  }
 }
 
 function renderAssistantOutput(row,turn,latest){
@@ -115,7 +146,7 @@ function renderAssistantOutput(row,turn,latest){
   else slot.textContent=turn.error||turn.text||'正在处理…';
 }
 
-function renderConversation(data){
+function renderConversation(data,progress=assistantProgress(data)){
   const feed=$('#assistant-feed'),turns=data.turns;
   const ids=new Set(turns.map(turn=>turn.id));
   const rows=new Map();
@@ -145,8 +176,13 @@ function renderConversation(data){
       feed.append(row);
     }
     renderAssistantOutput(row,turn,turn===turns.at(-1));
-    const tools=row.querySelector('.assistant-tools'),markup=assistantTurnActions(turn,data);
-    if(tools._html!==markup){tools.innerHTML=markup;tools._html=markup;}
+    const tools=row.querySelector('.assistant-tools'),markup=assistantTurnActions(turn,data,progress);
+    if(tools._html!==markup){
+      tools.innerHTML=markup;
+      tools._html=markup;
+      const preview=tools.querySelector('[data-review-id]');
+      if(preview)loadReviewPreview(preview,progress.pending);
+    }
   }
   if(!rows.size||assistantState.followNew){
     assistantState.followNew=false;

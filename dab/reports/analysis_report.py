@@ -194,10 +194,10 @@ def _matches_trial(row, model, config, task):
     )
 
 
-def _measure(model, exp, rows, tasks, repeats, datasets, tag_tasks):
+def _question_trials(model, exp, rows, tasks, repeats, datasets):
+    """Validate and score once for both the full report and scoped question lookups."""
     official = {d['id'] for d in datasets if d.get('source') == 'dab-official'}
     by_key = defaultdict(list)
-    mode = exp['config'].get('thinking_mode', 'default')
     invalid = 0
     for row in rows:
         task_key = (row.get('dataset_id'), row.get('task_id'))
@@ -218,6 +218,39 @@ def _measure(model, exp, rows, tasks, repeats, datasets, tag_tasks):
         }
         for key in tasks
     }
+    trials = []
+    for key, records in by_key.items():
+        if len(records) != 1:
+            questions[key[:2]]['errors'][key[2]] = '重复记录'
+            invalid += len(records)
+            continue
+        row = records[0]
+        scored = _score(row, key[0] in official)
+        question = questions[key[:2]]
+        question['scores'][key[2]] = scored
+        failure = _failure(row, scored)
+        if failure and failure != '答案未通过':
+            question['errors'][key[2]] = failure
+        trials.append((key, row, scored, failure))
+    return questions, trials, invalid
+
+
+def question_scores(exp, model_id):
+    """Use the saved task and model snapshots without generating charts or confidence intervals."""
+    model = next((m for m in exp['models'] if m['id'] == model_id), None)
+    if not model:
+        raise ValueError('实验中没有这个模型')
+    datasets = exp['manifest']['datasets']
+    tasks = {(d['id'], t['id']): t for d in datasets for t in d['tasks']}
+    rows = (r for r in exp.get('results') or () if r.get('model_id') == model_id)
+    questions, _, _ = _question_trials(model, exp, rows, tasks, exp['config']['repeats'], datasets)
+    return questions
+
+
+def _measure(model, exp, rows, tasks, repeats, datasets, tag_tasks):
+    questions, trials, invalid = _question_trials(model, exp, rows, tasks, repeats, datasets)
+    mode = exp['config'].get('thinking_mode', 'default')
+    official = {d['id'] for d in datasets if d.get('source') == 'dab-official'}
     field_scores = defaultdict(list)
     paired, durations, tokens, costs = {}, [], [], []
     clusters, tools = defaultdict(list), defaultdict(Counter)
@@ -226,21 +259,14 @@ def _measure(model, exp, rows, tasks, repeats, datasets, tag_tasks):
     failures = Counter()
     observed = tool_calls = tool_errors = validation_errors = model_calls = 0
     reasoning, detected = [], 0
-    for key, records in by_key.items():
-        if len(records) != 1:
-            questions[key[:2]]['errors'][key[2]] = '重复记录'
-            invalid += len(records)
-            continue
-        row = records[0]
+    for key, row, scored, failure in trials:
+        question = questions[key[:2]]
         observed += 1
         count = row.get('reasoning_tokens')
         if type(count) is int and count >= 0:
             reasoning.append(count)
         if row.get('reasoning_detected') or (type(count) is int and count > 0):
             detected += 1
-        scored = _score(row, key[0] in official)
-        question = questions[key[:2]]
-        question['scores'][key[2]] = scored
         if scored is not None:
             if row.get('grading_kind') == 'invoice':
                 for field, outcome in (row.get('grading') or {}).get('fields', {}).items():
@@ -253,11 +279,8 @@ def _measure(model, exp, rows, tasks, repeats, datasets, tag_tasks):
                 strict[key[:2]].append(int(row['strict_passed']))
                 if key[0] in official and row['strict_passed'] != scored:
                     strict_disagreements += 1
-        failure = _failure(row, scored)
         if failure:
             failures[failure] += 1
-            if failure != '答案未通过':
-                question['errors'][key[2]] = failure
         validation_errors += int(_validator_error(row))
         if _number(row.get('seconds')):
             durations.append(row['seconds'])
@@ -411,6 +434,7 @@ def _pair(baseline, candidate, complete, repeats, demo, same_target):
             other[name] - base[name] if other[name] is not None and base[name] is not None else None
         )
     decision = 'insufficient'
+    small_sample = False
     if not complete:
         reason = '实验未完整判分或记录不匹配。请检查异常并补齐结果。'
     elif demo:
@@ -420,6 +444,7 @@ def _pair(baseline, candidate, complete, repeats, demo, same_target):
     elif any(m['failures'].get('模型接口') for m in (base, other)):
         reason = '有模型接口异常，请排除服务或连接问题后再比较。'
     elif len(values) < MIN_QUESTIONS or repeats < MIN_REPEATS or not interval:
+        small_sample = True
         reason = (
             f'本地选型建议至少配对 {MIN_QUESTIONS} 题，每库至少 2 题，每题至少运行 '
             f'{MIN_REPEATS} 次。目前仅可描述样本表现。'
@@ -457,6 +482,7 @@ def _pair(baseline, candidate, complete, repeats, demo, same_target):
         'ci95': interval,
         'decision': decision,
         'reason': reason,
+        'small_sample': small_sample,
         **deltas,
     }
 
@@ -607,7 +633,11 @@ def _group(key, cohort, baseline_id, architecture_entries):
                 same = bool(targets[mid][1]) and targets[baseline_id] == targets[mid]
                 pair = _pair(measured[baseline_id], entry, complete, repeats, demo or synthetic, same)
                 if diagnostic:
-                    pair.update(decision='insufficient', reason='诊断复跑结果仅供排查，不推断换模收益。')
+                    pair.update(
+                        decision='insufficient',
+                        reason='诊断复跑结果仅供排查，不推断换模收益。',
+                        small_sample=False,
+                    )
                 pairs.append(pair)
     experiment_ids = [exp['id'] for exp in cohort]
     return {

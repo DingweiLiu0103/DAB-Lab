@@ -9,10 +9,11 @@ from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
 from dab import storage as s
-from dab.agents import registry, runtime
+from dab.agents import registry, runtime, workspace
 from dab.models import client
 from dab.scenarios import workshop
 from tests import test_auth
+from tests.fixtures import experiment
 from tests.test_scenarios import COUNT, LABEL, TABLE
 
 
@@ -74,6 +75,7 @@ class AgentTests(unittest.TestCase):
             self.assertIn(b'lab_catalog', text)
             self.assertNotIn(b'write_questions', text)
             self.assertNotIn(b'request_experiment', text)
+            self.assertNotIn(b'question_outcomes', text)
         self.invoke(grant, 'create_draft', status=403)
         self.invoke(grant, 'list_experiments', status=403)
         self.invoke(grant, 'approve', status=403)
@@ -102,6 +104,49 @@ class AgentTests(unittest.TestCase):
         self.accounts.reset('other', 'Other-password-261')
         self.invoke(grant, 'lab_catalog', status=401)
 
+    def test_browser_revisions_require_a_new_approval_without_sharing_corrections(self):
+        hub = workspace.Hub(self.accounts)
+        key = self.accounts.key(self.cookie)
+        grant = hub.chat(key)
+        doc = hub.dispatch(grant, 'create_draft', dict(title='工单', brief='文本分类', kind='text'))
+        initial = dict(question='我的钱还没到', expected='催货', validator='exact')
+        doc = hub.dispatch(grant, 'write_questions', {**ref(doc), 'mode': 'replace', 'tasks': [initial]})
+        action = hub.dispatch(grant, 'request_publish', ref(doc))
+        corrected = {**initial, 'expected': '仅供平台核对的退款答案'}
+        revision = dict(action_id=action['action_id'], version=doc['version'], tasks=[corrected])
+        external = self.issue('datasets')
+        self.request(
+            '/api/agents/revise',
+            revision,
+            headers={'Authorization': 'Bearer ' + external['token']},
+            status=401,
+        )
+        self.invoke(external, 'revise', revision, 403)
+        for change in ({'version': 444}, {'tasks': [initial, initial]}, {'approve': True}):
+            with self.assertRaises(ValueError):
+                hub.revise(key, {**revision, **change})
+        self.assertEqual(hub.pending(key), 1)
+        new = hub.revise(key, revision)
+        self.assertNotEqual(new['action_id'], action['action_id'])
+        self.assertEqual(new['status'], 'pending')
+        self.assertNotIn(corrected['expected'], str(hub.state(key)))
+        self.assertNotIn('published', workshop.get(doc['draft_id']))
+        self.assertEqual(hub.pending(key), 1)
+        with self.assertRaises(ValueError):
+            hub.revise(key, revision)
+        with self.assertRaises(ValueError):
+            hub.decide(key, dict(action_id=action['action_id'], approve=True))
+        with self.assertRaises(ValueError):
+            hub.dispatch(grant, 'get_draft', dict(draft_id=doc['draft_id']))
+        decision = dict(action_id=new['action_id'], approve=True)
+        result = hub.decide(key, decision)['result']
+        self.assertEqual(
+            s.get('datasets', result['dataset_id'])['tasks'][0]['expected'], corrected['expected']
+        )
+        with self.assertRaises(ValueError):
+            hub.decide(key, decision)
+        self.assertEqual(hub.pending(key), 0)
+
     def test_import_ownership_privacy_and_optimistic_updates(self):
         a, b = self.issue('datasets'), self.issue('datasets')
         table = self.invoke(a, 'import_table', dict(title='商店', brief='统计订单', file=TABLE['file']))
@@ -118,6 +163,8 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(saved['version'], 2)
         self.invoke(a, 'write_questions', request, 400)
         data = self.invoke(a, 'get_draft', dict(draft_id=saved['draft_id']))
+        self.assertEqual(data['tasks'][0]['id'], 'case-01')
+        self.invoke(a, 'get_draft', dict(draft_id=saved['draft_id'], task_ids=['case-02']), 400)
         for token in ['path', 'expected', 'private-row', 'private-file', '2017', 'sample']:
             self.assertNotIn(token, str(data))
         self.invoke(b, 'request_publish', ref(saved), 400)
@@ -230,8 +277,41 @@ class AgentTests(unittest.TestCase):
         for sensitive in ('secret', 'manifest', 'trace', 'raw', 'results', 'api_key', 'expected'):
             self.assertNotIn(sensitive, str(response))
         self.assertEqual(len(response['models']), 2)
+        query = dict(**target, model_id='second', limit=1)
+        self.invoke(other, 'question_outcomes', query, 400)
+        self.invoke(self.issue(), 'question_outcomes', query, 403)
+        self.invoke(actor, 'question_outcomes', {**query, 'baseline_id': 'unrelated'}, 400)
+        result = self.invoke(actor, 'question_outcomes', query)
+        self.assertEqual(result, self.invoke(history, 'question_outcomes', query))
+        self.assertEqual(len(result['questions']), 1)
+        self.assertEqual(result['questions'][0]['scored'], 0)
+        self.assertIsNone(result['questions'][0]['delta'])
+        self.assertEqual(self.invoke(actor, 'question_outcomes', dict(**query, focus='wrong'))['total'], 0)
         self.approve(self.invoke(actor, 'request_cancel', target))
         self.assertEqual(self.invoke(actor, 'experiment_status', target)['status'], 'cancelled')
+
+    def test_question_outcomes_distinguish_wrong_answers_from_errors_and_missing_trials(self):
+        doc = experiment(sizes=(4,), repeats=2, source='dab-official')
+        rows = doc['results']
+        rows[0].update(status='failed', error='HTTP 503 private-service')
+        rows[1]['validation_error'] = 'private-detail'
+        rows[5] = dict(rows[4])
+        rows[8].update(status='cancelled', passed=None, official_passed=None)
+        rows[9]['question'] = 'different from snapshot'
+        s.put('experiments', doc)
+        actor = self.issue('reports')
+        query = dict(experiment_id=doc['id'], model_id='a', baseline_id='b')
+        result = self.invoke(actor, 'question_outcomes', query)
+        for private in ('private-', 'question0', 'model_version', 'expected', 'secret', 'trace'):
+            self.assertNotIn(private, str(result))
+        stats = [(q['scored'], q['wrong'], q['errors'], q['paired']) for q in result['questions']]
+        self.assertEqual(stats, [(1, 0, 2, 1), (0, 0, 1, 0), (0, 0, 0, 0), (2, 2, 0, 2)])
+        self.assertEqual(self.invoke(actor, 'question_outcomes', dict(**query, focus='errors'))['total'], 2)
+        wrong = self.invoke(actor, 'question_outcomes', dict(**query, focus='wrong'))
+        self.assertEqual([q['task_id'] for q in wrong['questions']], ['3'])
+        self.assertEqual(wrong['questions'][0]['delta'], -1)
+        self.invoke(actor, 'question_outcomes', dict(**query, limit=51), 400)
+        self.invoke(actor, 'question_outcomes', dict(**query, model='private'), 400)
 
     def test_grant_revoke_discards_pending_requests(self):
         actor = self.issue('experiments')

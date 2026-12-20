@@ -179,7 +179,7 @@ function experimentsPage() {
     return text.includes(keyword) && byStatus;
   });
   const filtered=keyword || home.architecture!=='all' || ui.filter!=='all';
-  const controls=(groups.some(g=>g.first.grading_kind!=='benchmark')?action(icon('compare')+'对比实验','compare-runs'):'')+action(icon('plus')+'新建实验','new','','btn primary');
+  const controls=(groups.some(g=>g.first.grading_kind!=='benchmark')?action(icon('compare')+'对比已有实验','compare-runs'):'')+action(icon('plus')+'新建实验','new','','btn primary');
   const headingHtml=heading('实验记录','',controls)+homeShortcuts(!groups.length)+'<div class="task-links">'+taskLinks()+'</div>';
   if(!groups.length)return headingHtml+experimentStarter();
   const timeColumn=matches.some(g=>g.rows.length>1 && openGroups.has(g.id))?'创建 / 耗时':'创建时间';

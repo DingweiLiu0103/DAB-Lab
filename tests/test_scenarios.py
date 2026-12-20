@@ -68,7 +68,11 @@ class ScenarioTests(unittest.TestCase):
             workshop.edit({**key(doc), 'tasks': []})
         same = self.publish(bank['draft'])
         self.assertEqual(bank['dataset']['id'], same['dataset']['id'])
-        new_doc = workshop.edit({**key(same['draft']), 'tasks': [dict(LABEL, expected='updated')]})
+        preferences = workshop.edit({**key(same['draft']), 'append': True})
+        self.assertEqual(preferences['published'], same['dataset']['id'])
+        new_doc = workshop.edit({**key(preferences), 'tasks': [dict(LABEL, expected='updated')]})
+        self.assertNotIn('published', new_doc)
+        self.assertIsNone(s.scenario_summaries()[0]['published'])
         updated = self.publish(new_doc)
         original = bank['dataset']['id']
         self.assertNotEqual(original, updated['dataset']['id'])

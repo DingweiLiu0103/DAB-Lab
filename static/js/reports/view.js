@@ -174,17 +174,20 @@ function reportsPage() {
   const historyButton=report?.groups.length&&otherRuns?action(route.history&&!route.history.prompt_model_id?'编辑历史对比':'引入历史成绩','history-open','',route.history?'btn primary':'btn'):'';
   const supplement=canReplay&&!isOcrReport(report)&&report?.groups.some(g=>g.question_count<10||g.repeats<5);
   const replay=supplement?'<button type="button" class="btn" data-action="replay-batch" data-supplement="true" title="复跑批次，可增加题目或重复次数，另存新批次">补充评测</button>':action('复跑批次','replay-batch');
-  const controls=route.demo?action('导出 JSON','export-report')+action('查看退步的 3 题','q-jump',report?.groups[0].group_id+':B:loss','btn primary'):(route.batchId && active.some(e=>!e.cancel_requested)?action('取消批次','cancel-batch',route.batchId,'btn danger'):'')+
-    (route.batchId?'':action('选择实验','compare-runs'))+
-    (report&&!route.history&&runs.length>0&&runs.length<=6?action(icon('assistant')+'助手解读','assistant-from-report'):'')+
-    (report?`<details class="dropdown"><summary class="btn">导出报告</summary>
-      <div class="dropdown-menu">
-        <button type="button" data-action="share-report" title="仅导出当前实验，使用模型代号，不含逐题记录与提示词">分享摘要 HTML</button>
-        <button type="button" data-action="export-report" title="含题号、分数、分组及自定义提示词等信息">分析 JSON</button>
-      </div></details>`:'')+
-    (canReplay && !active.length?replay:'')+
-    (isOcrReport(report)&&runs.some(e=>e.status==='completed'&&!e.diagnostic)?action(route.history?.prompt_model_id?'修改提示词对比':'对比提示词','prompt-open'):'')+
-    historyButton+reportPrimary(report,active);
+  const exports=`<button type="button" data-action="share-report" title="仅导出当前实验，使用模型代号，不含逐题记录与提示词">分享摘要 HTML</button>
+    <button type="button" data-action="export-report" title="含题号、分数、分组及自定义提示词等信息">导出分析 JSON</button>`;
+  const compact=report&&!route.history&&!isOcrReport(report);
+  const rerun=canReplay&&!active.length?replay:'';
+  const extra=compact?rerun+historyButton:'';
+  const menu=report?`<details class="dropdown report-menu"><summary class="btn">${extra?'更多':'导出报告'}</summary>
+    <div class="dropdown-menu">${extra}${exports}</div></details>`:'';
+  const assistant=report&&!route.history&&runs.length>0&&runs.length<=6?action(icon('assistant')+'助手解读','assistant-from-report'):'';
+  const edit=route.batchId?'':action('选择实验','compare-runs');
+  const cancelRun=route.batchId&&active.some(e=>!e.cancel_requested)?action('取消批次','cancel-batch',route.batchId,'btn danger'):'';
+  const prompt=isOcrReport(report)&&runs.some(e=>e.status==='completed'&&!e.diagnostic)?action(route.history?.prompt_model_id?'修改提示词对比':'对比提示词','prompt-open'):'';
+  const primary=reportView.tab==='questions'?'':reportPrimary(report,active);
+  const controls=route.demo?action('导出 JSON','export-report')+action('查看退步的 3 题','q-jump',report?.groups[0].group_id+':B:loss','btn primary'):
+    cancelRun+edit+assistant+(compact?primary+menu:menu+rerun+prompt+historyButton+primary);
   const title=route.batchId?runs[0]?.batch_name:runs.length===1?runs[0].name:'历史实验对比';
   const back=route.demo?(document.getElementById('demo-data')?'<a class="report-back" href="http://127.0.0.1:8770/" target="_blank" rel="noopener">打开本机工作台 ↗</a>':'<a class="report-back" href="/">← 返回 DAB Lab</a>'):'<a class="report-back" href="#experiments"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m11 5-5 5 5 5"/></svg>实验记录</a>';
   if (reportView.error) return back+empty('报告暂不可用',reportView.error,action('重试','refresh'));
@@ -208,6 +211,8 @@ function reportsPage() {
   const modePairs=overview?thinkingComparisons(report):[];
   const allCompared=(families.length===1 && models.length===families[0].variants.length) || (modePairs.length>0 && modePairs.length*2===models.length);
   const reviewing=reportView.tab==='questions';
+  const focused=compact&&overview&&report.groups.length===1&&report.groups[0].pairs?.length===1&&report.groups[0].complete;
+  const foldSummary=focused&&report.status==='inconclusive';
   const detailTables=historical||reviewing?'':report.groups.map(g=>reportGroup(g,runs,common)).join('');
   const metrics=modePairs.map(thinkingTable).join('')+families.map(architectureTable).join('');
   const details=allCompared?`<details class="report-fold report-drill" data-preserve="report-drill-${esc(route.reportKey)}" ${strictDisagreements?'open':''}>
@@ -229,8 +234,9 @@ function reportsPage() {
     ${!route.demo&&overview&&!ocr?reportBrief(report):''}
     ${ocr&&!historical&&!reviewing?ocrSummary(models,reportView.ocrTrials):''}
     ${historical||ocr?'':`<div class="report-caption">
-      <p>${esc(report.summary)}</p>
-      ${warnings.length?`<details data-preserve="report-notes-${esc(route.reportKey)}"><summary>样本与限制（${warnings.length}）</summary>${reportWarnings(warnings)}</details>`:''}
+      ${foldSummary?'':`<p>${esc(report.summary)}</p>`}
+      ${overview&&!route.demo?supplementButton(report):''}
+      ${warnings.length||foldSummary?`<details data-preserve="report-notes-${esc(route.reportKey)}"><summary>样本与限制${warnings.length?'（'+warnings.length+'）':''}</summary>${foldSummary?`<p>${esc(report.summary)}</p>`:''}${reportWarnings(warnings)}</details>`:''}
     </div>
     `}<div class="tabs" role="tablist" aria-label="报告指标">${Object.entries(visibleTabs()).map(([id,label])=>`<button role="tab" class="tab ${id===reportView.tab?'active':''}" id="report-tab-${id}" data-action="report-tab" data-id="${id}" aria-selected="${id===reportView.tab}" aria-controls="report-content" tabindex="${id===reportView.tab?0:-1}">${label}</button>`).join('')}</div>
     <div id="report-content" role="tabpanel" aria-labelledby="report-tab-${reportView.tab}" tabindex="0">

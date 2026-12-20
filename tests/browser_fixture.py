@@ -84,7 +84,29 @@ def assistant_reply(body):
             return call(
                 'compare_models', experiment_id=ctx['recent_actions'][-1]['result']['experiment_ids'][0]
             )
-        assert [m['pass1'] for m in replies[0]['data']['models']] == [1, 0.5]
+        result = replies[0]['data']
+        assert [m['pass1'] for m in result['models']] == [1, 0.5]
+        if step == 1:
+            return call(
+                'question_outcomes',
+                experiment_id=result['experiment_id'],
+                model_id=result['models'][1]['model_id'],
+                focus='loss',
+            )
+        items = replies[1]['data']['questions']
+        assert len(items) == 1 and items[0]['task_id'] == 'case-02'
+        assert items[0]['delta'] == -1 and items[0]['wrong'] == 1 and items[0]['errors'] == 0
+        assert set(items[0]) == {
+            'dataset_id',
+            'task_id',
+            'tags',
+            'scored',
+            'passed',
+            'wrong',
+            'errors',
+            'paired',
+            'delta',
+        }
         return {
             'content': 'Reader A 两题都通过，Reader B 通过一题。两题只能用来验证流程，建议扩大样本后再选型。'
         }
@@ -100,6 +122,33 @@ def assistant_reply(body):
             )
         assert replies[-1]['data']['status'] == 'pending'
         return {'content': '已准备 Reader A 和 Reader B 的对比实验。共 2 道题、4 次请求，请核对后启动。'}
+    if '针对弱项补题' in prompt:
+        assert [r['kind'] for r in ctx['references']] == ['experiment', 'model', 'model']
+        assert 'case-02' in prompt and 'case-01' not in prompt
+        if not step:
+            return call('get_draft', draft_id=ctx['selected']['draft_id'], task_ids=['case-02'])
+        data = replies[-1]['data']
+        if step == 1:
+            assert [q['id'] for q in data['tasks']] == ['case-02']
+            return call(
+                'write_questions',
+                draft_id=data['draft_id'],
+                version=data['version'],
+                mode='append',
+                tasks=[
+                    dict(
+                        question='包裹有破损，用户要求换货或退款。按换货优先，选择退款或换货。',
+                        validator='exact',
+                        expected='换货',
+                        tags=['多重诉求'],
+                    )
+                ],
+            )
+        if step == 2:
+            assert data['task_count'] == 3
+            return call('request_publish', draft_id=data['draft_id'], version=data['version'])
+        assert data['status'] == 'pending'
+        return {'content': '已追加 1 题，请检查题目和答案。'}
     if ctx['selected']:
         if not step:
             return call('get_draft', draft_id=ctx['selected']['draft_id'])

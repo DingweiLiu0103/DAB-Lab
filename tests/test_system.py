@@ -43,6 +43,30 @@ class SystemTests(unittest.TestCase):
         self.exp = {'id': s.uid(), 'config': self.cfg, 'cancel_requested': False}
         s.put('experiments', self.exp)
 
+    def test_recent_dataset_ids_match_snapshots_and_batch_order(self):
+        current = [{'id': 'a', 'revision': 'v2'}, {'id': 'b'}, {'id': 'c'}]
+
+        def add(ident, items, **attrs):
+            return s.put(
+                'experiments',
+                {
+                    'id': ident,
+                    'manifest': {'datasets': items, 'prompt': 'private'},
+                    **attrs,
+                },
+            )
+
+        runs = [
+            add('perf', [current[0]], grading_kind='benchmark'),
+            add('latest', [current[2], {'id': 'a', 'revision': 'v1'}, {'id': 'retired'}], batch_id='x'),
+            add('sibling', [current[2]], batch_id='x'),
+            add('older', [current[1], current[2]]),
+            add('legacy', []),
+        ]
+        self.assertEqual(s.recent_dataset_ids(runs, current), ['c', 'b'])
+        self.assertEqual(s.recent_dataset_ids([], current), [])
+        self.assertEqual(s.recent_dataset_ids(runs, []), [])
+
     def test_readonly_sql_and_correct_join(self):
         cfg = self.ds['databases']['retail']
         out = databases.query(cfg, "SELECT SUM(amount) FROM orders WHERE status='paid'")

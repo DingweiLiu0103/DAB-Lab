@@ -7,11 +7,11 @@ function scenarioAnswer(value,validator){
   if(validator==='json'&&typeof value==='object')return json(value);
   return value??'';
 }
-function scenarioCard(t,table){
+function scenarioCard(t,table,index=null){
   const validator=t.validator||'exact';
   return `<article class="sc-card">
-    <div class="sc-line"><strong class="sc-index"></strong>
-      <button type="button" class="text-btn sc-remove">移除</button></div>
+    <div class="sc-line"><strong class="sc-index">${index===null?'':'第 '+(index+1)+' 题'}</strong>
+      ${index===null?'<button type="button" class="text-btn sc-remove">移除</button>':''}</div>
     <label class="field">题目<textarea class="sc-question" rows="2" maxlength="2000" placeholder="给被测模型的完整题目">${esc(t.question)}</textarea></label>
     ${table?`<label class="field">参考 SQL<textarea class="sc-sql" maxlength="4000" spellcheck="false" placeholder="SELECT COUNT(*) FROM records">${esc(t.sql)}</textarea></label>
         <div class="sc-answer-result">本地答案 <output>${esc(t.expected??'等待校验')}</output></div>`:
@@ -240,7 +240,7 @@ function scenarioEditor(doc,preferred='',undo=null){
       render(true);
     }
     newExperiment(null,[],ds.id);
-    toast('已发布 '+ds.task_count+' 题。请选择待测模型，确认后开始运行。');
+    $('#run-feedback').textContent='已发布 '+ds.task_count+' 题。请选择待测模型，确认后开始运行。';
   });
   on('#sc-link',async()=>{
     if($('#sc-instruction').value.trim())throw Error('外部智能体只读取已保存的材料，请将补充要求放入场景说明后清空输入框。');

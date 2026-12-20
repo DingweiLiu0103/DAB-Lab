@@ -87,18 +87,9 @@ function newExperiment(clone,batch=[],datasetId=null,benchmark=null,options={}) 
   if(clone?.grading_kind==='benchmark')return benchmarkForm(clone.models[0].id,null,clone);
   const models=[...state.models].sort((a,b)=>(b.id==='default')-(a.id==='default'));
   const bank=experimentBank(clone,datasetId);
-  // A fresh installation may have no ready official question. Only auto-select
-  // the built-in pipeline check, never a private business dataset or invoice.
-  if(options.quick&&!clone&&!datasetId&&route.page==='experiments'&&!options.templates&&
-     !bank.groups.some(g=>g.source===bank.source&&g.ready)){
-    const retail=bank.groups.find(g=>g.ready&&g.id==='demo-retail'&&g.tasks.some(t=>t.id==='revenue'));
-    if(retail){
-      datasetId=retail.id;
-      bank.source=retail.source;
-      retail.initial=true;
-      retail.selected=new Set(['revenue']);
-    }
-  }
+  // Generic forms start empty. Only explicit shortcuts, a dataset link or a
+  // restored snapshot can select questions on behalf of the user.
+  const suggest=!clone&&!datasetId&&!options.banks;
   if(options.banks){
     const targets=bank.groups.filter(g=>options.banks.includes(g.id)&&g.source===bank.source&&g.ready);
     if(targets.length!==options.banks.length)throw Error('所选题集已变化，请重新选择。');
@@ -126,9 +117,9 @@ function newExperiment(clone,batch=[],datasetId=null,benchmark=null,options={}) 
   const thinking=modes.size>1?'compare':cfg.thinking_mode||'default';
   const chosenArchitectures=['vision','text'].includes(cfg.architecture)?['react']:batch.length?batch.map(e=>e.config.architecture):[cfg.architecture||'react'];
   const python=batch.length?batch.some(e=>e.config.python_tool):cfg.python_tool;
-  modal(clone?.diagnostic?'诊断复跑':batch.length?'按此批次复跑':clone?'复跑实验':'新建实验',`${clone?'':experimentModes()}<form id="modal-form" class="run-form">
+  modal(clone?.diagnostic?'诊断复跑':batch.length?'按此批次复跑':clone?'复跑实验':options.compare?'发起模型对比':'新建实验',`${clone?'':experimentModes()}<form id="modal-form" class="run-form">
     ${clone?.diagnostic?`<div class="note">只复跑来源实验中勾选的题目，使用当前连接和数据集。新成绩单独保存，点击「开始运行」后才会调用模型。${new Set(clone.models.map(m=>m.id)).size===1?' 请核对当前模型和参数。':''}</div>`:batch.length?batchReplayNote(clone,python):''}
-    ${clone?'':runToolbar()}
+    ${clone?'':runToolbar()}${suggest?runShortcuts(bank):''}
     <div class="run-fields">
       <label class="field">名称<input name="name" required maxlength="120" value="${esc(clone?(clone.batch_name||clone.name)+(clone.diagnostic?' · 诊断复跑':' · 复跑'):target?.source?.startsWith('scenario-')?target.name+' · 模型对比':'实验 '+date(new Date().toISOString()))}"></label>
       <div class="repeat-field"><div class="repeat-title"><label for="run-repeats">重复次数</label>${action('设为 5 次','repeat-five','','text-btn')}</div><input id="run-repeats" aria-label="每题重复次数" name="repeats" type="number" min="1" max="20" value="${cfg.repeats||1}" required></div>
@@ -137,8 +128,8 @@ function newExperiment(clone,batch=[],datasetId=null,benchmark=null,options={}) 
     <div class="form-section run-model-title">模型
       <button type="button" id="compare-next" class="text-btn" hidden></button>
       <button type="button" id="run-connect" class="text-btn">${firstReady?'添加模型':'配置模型'}</button>
-    </div><div class="checks model-choices">${models.map(m=>runModelChoice(m,clone?clone.models.some(x=>x.id===m.id):m.id===firstReady)).join('')}</div>
-    ${clone?'<div class="helper" id="run-feedback" role="status"></div>':''}
+    </div><div class="checks model-choices">${models.map(m=>runModelChoice(m,clone?clone.models.some(x=>x.id===m.id):options.modelIds?.length?options.modelIds.includes(m.id):m.id===firstReady)).join('')}</div>
+    ${clone?'<div class="helper" id="run-feedback" role="status"></div>':'<div class="helper" id="comparison-hint" hidden></div>'}
     <label class="field baseline-field" id="baseline-field" hidden>基线模型<select name="baseline" id="baseline"></select></label>
     ${state.capabilities?.thinking?`<div class="thinking-controls">
       <label for="thinking-mode">思考模式</label>
@@ -151,6 +142,8 @@ function newExperiment(clone,batch=[],datasetId=null,benchmark=null,options={}) 
       <small id="thinking-hint"></small>
       ${state.capabilities.thinking_levels?levelFields(models,cfg):''}
     </div>`:''}
+    ${clone?'':`<div class="quick-count" id="quick-count" hidden><span>每题运行</span>
+      <div class="run-modes" role="group" aria-label="每题运行次数">${[1,3,5].map(n=>`<button type="button" data-quick-repeat="${n}">${n} 次</button>`).join('')}</div></div>`}
     <div class="helper" id="author-note" hidden>所选模型参与过出题。建议加入独立模型，复核评分答案后再作选型判断。</div>
     <div id="db-architectures"><div class="form-section">架构 ${action('全选 SQL 与智能体','all-architectures','','text-btn')}</div>
     <div class="checks arch-choices${bank.groups.some(g=>g.source==='invoice')?' with-direct':''}">${Object.entries(arch).filter(([key])=>!['vision','text'].includes(key)).map(([key,label])=>`<label class="check" data-arch="${key}" title="${esc(archHelp[key])}"><input type="checkbox" name="architectures" value="${key}" ${chosenArchitectures.includes(key)?'checked':''}>${arch[key]}</label>`).join('')}
@@ -173,6 +166,8 @@ function newExperiment(clone,batch=[],datasetId=null,benchmark=null,options={}) 
   const form=$('#modal-form');
   const syncOcrPrompt=bindOcrPrompt(state.capabilities?.ocr_prompt,clone);
   const picker=bindQuestionBank(bank,updateEstimate);
+  const syncSuggestions=suggest&&form.querySelectorAll?bindRunShortcuts(form,bank,picker):null;
+  let reviewPlan,confirmed=false;
   const direct=$('#direct-llm'), dbChoices=$$('#modal-form [name=architectures]');
   let priorBank=bank.groups.find(g=>g.source!=='invoice')?.source;
   let priorChoices=null;
@@ -190,6 +185,12 @@ function newExperiment(clone,batch=[],datasetId=null,benchmark=null,options={}) 
     target.focus({preventScroll:true});
   };
   form.addEventListener('click',event=>{
+    const repeat=event.target.closest('[data-quick-repeat]');
+    if(repeat){
+      form.elements.repeats.value=repeat.dataset.quickRepeat;
+      updateEstimate();
+      return;
+    }
     const fix=event.target.closest('[data-run-fix]');
     if(fix){
       const el=form.querySelector(fix.dataset.runFix);
@@ -230,7 +231,7 @@ function newExperiment(clone,batch=[],datasetId=null,benchmark=null,options={}) 
     }
     if(direct) direct.checked=vision;
     syncOcrPrompt(vision,vision?picker.selectedInvoice():null);
-    $('#vision-help').hidden=!vision&&!text;
+    $('#vision-help').hidden=!vision&&(!text||simple());
     form.querySelector('.arch-choices').hidden=text;
     if(text)$('#vision-help').textContent='文本直答 · 每题一次调用，按文本、数值、集合或 JSON 自动评分';
     if(vision){
@@ -240,10 +241,19 @@ function newExperiment(clone,batch=[],datasetId=null,benchmark=null,options={}) 
     $('#python-options').hidden=vision||text;
     form.querySelector('[data-action=all-architectures]').hidden=vision||text;
     const plan=recommendedPlan($('#data-source').value);
-    if(simple())$('#quick-plan').textContent=($('#data-source').value==='demo'?'示例题仅用于自测 · ':'')+plan[1]+' · 串行 · 接口默认思考模式'+(form.elements.max_trial_tokens.value?' · 已保留 Token 停止线':'');
+    const quickCount=$('#quick-count');
+    if(quickCount){
+      quickCount.hidden=!simple()||!options.compare;
+      if(!quickCount.hidden)for(const button of quickCount.querySelectorAll('button')){
+        button.setAttribute('aria-pressed',String(button.dataset.quickRepeat===form.elements.repeats.value));
+      }
+    }
+    if(simple())$('#quick-plan').textContent=!picker.selected().length?'选择题集后自动匹配评测方式。':($('#data-source').value==='demo'?'示例题仅用于自测 · ':'')+plan[1]+' · 串行 · 接口默认思考模式'+(form.elements.max_trial_tokens.value?' · 已保留 Token 停止线':'');
     const architectures=simple()?[plan[0]]:vision?['vision']:text?['text']:$$('#modal-form [name=architectures]:checked').map(x=>x.value);
     const {count,mongo,small,preview}=picker.update(event,architectures);
-    const chosenIds=new Set(picker.selected().map(s=>s.id));
+    const chosen=picker.selected();
+    syncSuggestions?.(chosen);
+    const chosenIds=new Set(chosen.map(s=>s.id));
     const author=m=>state.datasets.some(d=>chosenIds.has(d.id)&&authorMatch(d,m));
     $('#author-note').hidden=!models.some(m=>selected.includes(m.id)&&author(m));
     if(compareNext){
@@ -253,7 +263,14 @@ function newExperiment(clone,batch=[],datasetId=null,benchmark=null,options={}) 
       compareNext.hidden=!candidate;
       if(candidate)compareNext.textContent=compareNext.title=`加入 ${modelLabel(candidate)} 对比`;
     }
-    const baseline=$('#baseline'),prior=baseline.value || clone?.models[0]?.id;
+    const hint=$('#comparison-hint');
+    if(hint){
+      hint.hidden=!options.compare||selected.length!==1;
+      if(!hint.hidden)hint.textContent=candidate?'当前为单模型试跑，加入第二个模型即可对比。':
+        models.some(m=>m.has_key&&!selected.includes(m.id)&&author(m))?'其他可用模型参与过出题，未自动勾选。可手动加入，或先单模型试跑。':
+        '可以先用一个模型试跑，添加第二个模型后即可对比。';
+    }
+    const baseline=$('#baseline'),prior=baseline.value || clone?.models[0]?.id || options.modelIds?.[0];
     if (!event || event.target.name==='model_ids') {
       baseline.innerHTML=selected.map(id=>`<option value="${esc(id)}" ${id===prior?'selected':''}>${esc(modelLabel(models.find(m=>m.id===id)))}</option>`).join('');
       $('#baseline-field').hidden=selected.length<2;
@@ -300,6 +317,28 @@ function newExperiment(clone,batch=[],datasetId=null,benchmark=null,options={}) 
         !architectures.length?['[name=architectures]','选择架构']:!count?['[data-bank-source][aria-pressed=true]','前往选题']:null;
       estimateMarkup=esc(submit.title)+(link?` <button type="button" data-run-fix="${link[0]}" class="text-btn">${link[1]}</button>`:'');
     }
+    if(form.querySelectorAll){
+      const type=$('#data-source').value;
+      const ordered=selected.map(id=>models.find(m=>m.id===id)).sort((a,b)=>(b.id===baseline.value)-(a.id===baseline.value));
+      const sets=chosen.map(s=>{
+        const name=bank.groups.find(g=>g.id===s.id&&g.source===type)?.name||s.id;
+        const version=type==='plain'?' · 无提示':type==='official'?' · 带提示':scenarioRevision(state.datasets.find(d=>d.id===s.id));
+        return {...s,name:name+version};
+      });
+      const modelNames=ordered.map(m=>modelLabel(m));
+      const subject=ordered.length>1?modelNames[0]+'（基线） vs '+modelNames.slice(1).join('、'):ordered.length?modelNames[0]+' · 单模型试跑':'';
+      const names=sets.map(s=>s.name).join('、');
+      if(!submit.disabled){
+        const full=subject+' · '+names;
+        const brief=(sets.length>1?sets[0].name+' 等 '+sets.length+' 组':names)+' · '+subject;
+        estimateMarkup=`<span class="run-scope" title="${esc(full)}">${esc(brief)}</span>`+estimateMarkup;
+      }
+      submit.textContent=options.compare?(ordered.length===1?'核对单模型试跑':'核对模型对比'):'开始运行';
+      reviewPlan={sets,models:ordered,source:type,baseline:baseline.value,limit,count,repeats,attempts:budget.attempts,
+        architectures,parallel,thinking:form.elements.thinking_mode?.selectedOptions?.[0]?.textContent,
+        output:calls==null?null:calls*Number(form.elements.max_tokens.value),
+        author:!$('#author-note').hidden,shortfall:budgetWarning?.shortfall};
+    }
     // Blur emits "change" between pointerdown and click. Preserve the button
     // the user pressed if the estimate has not actually changed.
     const estimate=$('#run-estimate');
@@ -321,11 +360,8 @@ function newExperiment(clone,batch=[],datasetId=null,benchmark=null,options={}) 
   form.addEventListener('input',event=>{if(event.target.type==='number')updateEstimate(event);});
   if(!clone&&form.querySelectorAll){
     chooseMode=bindRunMode(form,!!options.quick,updateEstimate);
+    if(options.compare&&!options.resume&&!options.modelIds?.length&&candidate)compareNext.click();
     recipe=bindRecipes(form,picker,chooseMode,updateEstimate,options);
-    if(options.compare){
-      if(candidate)compareNext.click();
-      else $('#run-feedback').textContent='请选择或添加两个可用模型，运行前可指定对比基线。';
-    }
   }else updateEstimate();
   bindForm(async f=>{
     const ids=f.getAll('model_ids'),base=f.get('baseline');
@@ -349,7 +385,14 @@ function newExperiment(clone,batch=[],datasetId=null,benchmark=null,options={}) 
     const batch=await submitExperiment(form,payload,selection.reduce((n,d)=>n+d.count,0));
     recipe?.complete();
     if(batch.id&&batch.experiments.length&&!watchedRuns.has(batch.id))watchedRuns.set(batch.id,{id:batch.id,done:0,total:batch.experiments.reduce((sum,e)=>sum+e.total,0)});
-    toast(`${batch.experiments.length} 个实验已加入队列`);
     location.hash=batch.experiments.length===1?'experiments/'+batch.experiments[0].id:'report/'+batch.id;
-  },()=>runBudgetGuard(budgetWarning));
+  },()=>{
+    if(!options.compare)return runBudgetGuard(budgetWarning);
+    if(confirmed)return true;
+    runReview(form,{...reviewPlan,submit(){
+      confirmed=true;
+      try{form.requestSubmit();}finally{confirmed=false;}
+    }});
+    return false;
+  });
 }

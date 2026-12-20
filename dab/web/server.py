@@ -35,6 +35,7 @@ def state():
     official = catalog.status()
     datasets = s.all_of('datasets')
     warning = s.fixed_invoice_warning(any(d['id'] == invoice.DATASET for d in datasets))
+    experiments = s.history()
     return {
         'models': [s.public_model(m) for m in s.all_of('models')],
         'invoice_warning': warning,
@@ -43,7 +44,8 @@ def state():
             for d in datasets
             if d['id'] != 'invoice-zh-v1' and not (warning and d['id'] == invoice.DATASET)
         ],
-        'experiments': [public_experiment(e) for e in s.history()],
+        'recent_dataset_ids': s.recent_dataset_ids(experiments, datasets),
+        'experiments': [public_experiment(e) for e in experiments],
         'protocol': engine.PROTOCOL,
         'official_dab': official,
         'capabilities': {
@@ -385,6 +387,7 @@ class Handler(BaseHTTPRequestHandler):
             limit = {
                 '/api/scenarios/create': 6_000_000,
                 '/api/scenarios/edit': 4_000_000,
+                '/api/agents/revise': 4_000_000,
                 '/api/scenarios/restore': 10_000_000,
                 '/api/invoices/import': 48_000_000,
                 '/api/invoices/labels': 3_000_000,

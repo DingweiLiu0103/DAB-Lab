@@ -7,6 +7,7 @@ from pydantic import Field
 from dab import storage as s
 from dab.datasets import invoice
 from dab.evaluation import engine, experiments, grading
+from dab.reports.analysis_report import question_scores
 
 from .registry import Args, Id, tool
 
@@ -247,6 +248,58 @@ def compare_models(grant, args: Experiment):
         model.pop('by_dataset', None)
         model['performance'] = timings.get(model['model_id'])
     return {**_summary(exp), **result}
+
+
+class Outcomes(Page):
+    experiment_id: Id
+    model_id: Id
+    baseline_id: Id = Field(default=None, description='可选，默认取实验首个模型，和目标相同时不计算差值')
+    focus: Literal['all', 'wrong', 'loss', 'errors'] = 'all'
+
+
+@tool('catalog', '查看逐题得分')
+def question_outcomes(grant, args: Outcomes):
+    """分页获取题号、标签和评分统计。wrong 是实际答错，loss 是配对得分下降，errors 是执行或判分异常。无题面、答案或日志。"""
+    exp = _read(grant, args.experiment_id, detail=True)
+    baseline_id = args.baseline_id or exp['models'][0]['id']
+    scores = question_scores(exp, args.model_id)
+    base = question_scores(exp, baseline_id) if baseline_id != args.model_id else {}
+    tasks = {(d['id'], t['id']): t for d in exp['manifest']['datasets'] for t in d['tasks']}
+    items = []
+    for key, question in scores.items():
+        values, failures = question['scores'], question['errors']
+        wrong = sum(x == 0 and i not in failures for i, x in enumerate(values))
+        errors = sum(f not in ('已取消', '未评分') for f in failures.values())
+        diffs = [
+            b - a
+            for a, b in zip(base.get(key, {}).get('scores', []), values)
+            if a is not None and b is not None
+        ]
+        delta = sum(diffs) / len(diffs) if diffs else None
+        if args.focus != 'all' and not {'wrong': wrong, 'errors': errors, 'loss': sum(diffs) < 0}[args.focus]:
+            continue
+        items.append(
+            dict(
+                dataset_id=key[0],
+                task_id=key[1],
+                tags=(tasks[key].get('tags') or [])[:10],
+                scored=sum(x is not None for x in values),
+                passed=values.count(1),
+                wrong=wrong,
+                errors=errors,
+                paired=len(diffs),
+                delta=delta,
+            )
+        )
+    return dict(
+        experiment_id=exp['id'],
+        status=exp['status'],
+        model_id=args.model_id,
+        baseline_id=baseline_id,
+        repeats=exp['config']['repeats'],
+        total=len(items),
+        questions=page(items, args),
+    )
 
 
 @tool('experiments', '申请取消实验', writes=True)

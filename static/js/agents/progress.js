@@ -4,10 +4,15 @@ function assistantProgress(data){
   const turn=data.turns.at(-1);
   if(!turn)return null;
   const actions=data.actions.filter(a=>a.embedded);
-  const receipts=new Map(actions.map(a=>[a.action_id,a]));
+  const receipts=new Map(actions.map(a=>[a.origin||a.action_id,a]));
   const steps=[];
   let draft,choice,run;
   for(const t of data.turns){
+    // A report opened from elsewhere starts a new context. Never offer a
+    // previous dataset or experiment as the next step for an unrelated report.
+    if(t.references?.some(r=>r.kind==='experiment'&&!run?.experiment_ids?.includes(r.id))){
+      draft=null;choice=null;run=null;
+    }
     if(t.attachment?.draft_id){draft=t.attachment;choice=null;run=null;}
     for(const step of t.trace){
       if(!step.ok)continue;
@@ -26,7 +31,7 @@ function assistantProgress(data){
   const pending=actions.filter(a=>a.status==='pending');
   const current=pending.at(-1);
   const buttons=[];
-  let title='';
+  let title='',pendingAction=null,activeAction=null;
   const button=(text,name,id)=>buttons.push(action(text,'assistant-'+name,id,'text-btn'));
   const useRun=run?.batch_id&&choice?.kind==='run'&&choice.status==='approved';
   if(data.busy){
@@ -35,26 +40,37 @@ function assistantProgress(data){
     const last=turn.trace.at(-1);
     if(last)steps.push((last.ok?'已完成':'未完成')+' · '+last.label);
   }else if(current){
-    title=current.kind==='publish'?'核对 '+fmt(current.preview.task_count)+' 题，确认发布':
+    title=current.kind==='publish'?'核对 '+fmt(current.preview.task_count)+' 题 · v'+current.preview.version:
       current.kind==='run'?'确认评测 · '+fmt(current.preview.trials)+' 次试验':'确认取消实验';
-    if(current.kind==='publish')button('编辑草稿','draft',current.preview.draft_id);
-    button('查看申请','review',current.action_id);
+    pendingAction=activeAction=current;
+    if(current.kind==='publish')button('修改题目','revise',current.action_id);
+    buttons.push(action(current.kind==='publish'?'核对并发布':current.kind==='run'?'核对并启动':'查看申请','assistant-review',current.action_id,'btn small primary'));
   }else if(['stopped','error'].includes(turn.status)){
     title=turn.status==='stopped'?'本轮已停止':'本轮未完成';
     button('重新编辑','reuse',turn.id);
   }else if(useRun){
     const result=groupRuns(state.experiments.filter(e=>e.batch_id===run.batch_id))[0];
     if(!result)return null;
+    activeAction=choice;
     const live=result.rows.find(e=>liveStatus(e.status));
     title='评测'+statusNames[result.status]+' · '+fmt(result.done)+' / '+fmt(result.total);
     steps.push(run.name+' · '+title);
     const link=live?'#experiments/'+encodeURIComponent(live.id):reportHref(result.first);
     buttons.push(`<a class="text-btn" href="${esc(link)}">${live?'查看进度':'查看报告'}</a>`);
-    if(!live&&result.rows.length===1)button('解读结果','analyze',result.first.id);
+    if(!live&&result.rows.length===1){
+      const read=turn.trace.some(s=>s.ok&&s.name==='compare_models'&&s.experiment_id===result.first.id);
+      const dataset=choice.preview.dataset;
+      if(!read)button('解读结果','analyze',result.first.id);
+      else if(result.status==='completed'&&['scenario-table','scenario-text'].includes(dataset.source)&&dataset.task_count<100){
+        button('补题复测','supplement',result.first.id);
+      }
+    }
   }else if(choice?.kind==='publish'&&choice.status==='approved'&&choice.result.dataset_id){
+    activeAction=choice;
     title='已发布 '+fmt(choice.preview.task_count)+' 题';
-    button('选择模型','start',choice.result.dataset_id);
-    button('让助手对比','compare',choice.result.dataset_id);
+    const retry=retestModels(data,choice.result.dataset_id).length;
+    button(retry?'按原模型复测':'选择模型','start',choice.result.dataset_id);
+    buttons.push(action(retry?'让助手复测':'让助手对比','assistant-compare',choice.result.dataset_id,'btn small primary'));
   }else if(choice&&choice.status!=='approved'){
     title=assistantKinds[choice.kind]+assistantStatuses[choice.status];
     if(draft?.draft_id)button('检查草稿','draft',draft.draft_id);
@@ -65,17 +81,16 @@ function assistantProgress(data){
     button('继续出题','continue',draft.draft_id);
   }else return null;
   if(!steps.length)steps.push('本轮模型调用 '+fmt(turn.usage.calls)+' / '+fmt(turn.usage.limit)+' 次');
-  return {title,steps,buttons};
+  return {title,steps,buttons,pending:pendingAction,active:activeAction};
 }
 
-function syncAssistantProgress(data){
+function syncAssistantProgress(progress){
   const host=$('#assistant-progress');
   if(!host)return;
-  const progress=assistantProgress(data);
   host.hidden=!progress;
   if(!progress){host.replaceChildren();host._markup='';return;}
   const {title,steps,buttons}=progress;
-  const markup=`<div class="assistant-stage">
+  const markup=`<div class="assistant-stage assistant-links">
     <button type="button" class="text-btn" aria-expanded="false" aria-controls="assistant-track" id="assistant-track-toggle" title="查看进度详情">${icon('right')}<span>${esc(title)}</span></button>
     ${buttons.join('')}</div>
     <ol id="assistant-track" hidden>${steps.map(t=>`<li>${esc(t)}</li>`).join('')}</ol>`;

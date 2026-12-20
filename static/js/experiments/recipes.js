@@ -1,9 +1,14 @@
-// Only an explicit Save persists a recipe across sessions. The unfinished run
-// is tab-scoped. Both use public IDs, never files, API URLs, keys or prompts.
+// Only an explicit Save persists a recipe across sessions. Drafts are tab-scoped. Both use public IDs, never files, API URLs, keys or prompts.
 function recipeKey(){return 'dab.recipes.v1.'+encodeURIComponent(state.username||'');}
 function validRecipe(value){
   return value&&Array.isArray(value.models)&&Array.isArray(value.parameters?.architectures)&&
     Array.isArray(value.sets)&&value.sets.every(s=>typeof s?.id==='string'&&Array.isArray(s.ids));
+}
+// Read the previous single-draft format until the first edit in this tab.
+function experimentDrafts(){
+  const saved=recallWork('run');
+  if(validRecipe(saved))return [{...saved,draftId:1}];
+  return Array.isArray(saved)?saved.filter(d=>validRecipe(d)&&Number.isSafeInteger(d.draftId)):[];
 }
 function savedRecipes(){
   try{
@@ -14,7 +19,23 @@ function savedRecipes(){
 function bindRecipes(form,picker,chooseMode,update,options){
   const library=$('#run-recipes'),opener=$('#run-library'),name=$('#recipe-name');
   const feedback=$('#run-feedback'),list=$('#recipe-list');
-  let pending=false,completed=false;
+  let pending=false,completed=false,owner=null;
+  const status=$('#run-saved');
+  const previous=experimentDrafts()[0];
+  if(previous&&options.compare&&!options.resume){
+    status.textContent='已保留草稿';
+    status.title='「'+(previous.name||'未命名实验')+'」已保留。可以在实验模板与草稿中恢复。';
+  }
+  function persist(drafts){
+    const stored=rememberWork('run',drafts.length?drafts:null);
+    status.textContent=stored?'已暂存':'仅暂存在内存，刷新后可能丢失';
+    status.title='仅在此标签页保留，可从实验模板中恢复或删除。';
+    return stored;
+  }
+  function discard(id){
+    persist(experimentDrafts().filter(item=>item.draftId!==id));
+    if(owner===id){owner=null;status.textContent='';}
+  }
   function snapshot(){
     const parameters=runParameters(form);
     const baseline=$('#baseline').value;
@@ -23,16 +44,24 @@ function bindRecipes(form,picker,chooseMode,update,options){
     const custom=parameters.thinking_mode==='level'&&[...form.querySelectorAll('[data-level-model]:not([hidden])')].some(row=>
       row.querySelector('.level-path').value!=='reasoning_effort'||row.querySelector('.level-type').value!=='string'||row.querySelector('.level-value').value!==$('#level-preset').value);
     const level=custom?'custom':$('#level-preset')?.value;
-    return {source:$('#data-source').value,sets,models,baseline,parameters,level,quick:form.classList.contains('quick-run')};
+    return {source:$('#data-source').value,sets,models,baseline,parameters,level,quick:form.classList.contains('quick-run'),compare:!!options.compare};
   }
+  const read=()=>({...snapshot(),name:form.elements.name.value});
+  let last=JSON.stringify(read());
   function changed(event){
     if(pending||completed||event?.target&&library.contains(event.target))return;
     pending=true;
     queueMicrotask(()=>{
       pending=false;
       if(completed||!form.isConnected)return;
-      const draft={...snapshot(),name:form.elements.name.value,at:Date.now()};
-      rememberWork('run',draft);
+      const values=read(),fingerprint=JSON.stringify(values);
+      if(fingerprint===last)return;
+      last=fingerprint;
+      const drafts=experimentDrafts();
+      if(owner===null)owner=Math.max(Date.now(),drafts.reduce((n,d)=>Math.max(n,d.draftId+1),1));
+      const draft={...values,draftId:owner,at:Date.now()};
+      persist([draft,...drafts.filter(d=>d.draftId!==owner)]);
+      if(!library.hidden)draw();
     });
   }
   function apply(item){
@@ -41,6 +70,10 @@ function bindRecipes(form,picker,chooseMode,update,options){
       return;
     }
     const issues=[];
+    if(item.draftId!=null||item.compare){
+      options.compare=!!item.compare;
+      $('#dialog-title').textContent=options.compare?'发起模型对比':'新建实验';
+    }
     chooseMode(false);
     const cfg={...item.parameters};
     if(cfg.thinking_mode==='level'&&item.level==='custom'){
@@ -64,14 +97,24 @@ function bindRecipes(form,picker,chooseMode,update,options){
       form.querySelector('[data-rule=reset]')?.click();
       issues.push('已采用题集默认提示词，请核对票据和提示词');
     }
-    chooseMode(!!item.quick);
+    chooseMode(!!item.quick,item.quick&&item.compare?cfg.repeats:1);
     if(item.baseline&&selected.some(el=>el.checked&&el.value===item.baseline))$('#baseline').value=item.baseline;
     update();
     feedback.textContent=[item.label?'已应用「'+item.label+'」':'已恢复上次未完成的实验',...issues].join(' · ');
     feedback.classList.toggle('warn',!!issues.length);
     toggle(false);
     $('#dialog').scrollTop=0;
-    changed();
+    // Resolving a missing connection, changed snapshot or custom setting may
+    // change the form. Opening it alone must never rewrite the original draft.
+    if(item.draftId!=null){
+      owner=item.draftId;
+      last=JSON.stringify(read());
+      status.textContent='已恢复';
+    }else{
+      owner=null;
+      status.textContent='';
+      changed();
+    }
   }
   function save(items){
     try{localStorage.setItem(recipeKey(),JSON.stringify(items));}
@@ -80,23 +123,24 @@ function bindRecipes(form,picker,chooseMode,update,options){
     return true;
   }
   function draw(){
-    const items=savedRecipes(),lastRun=recallWork('run'),draft=validRecipe(lastRun)?lastRun:null;
-    list.innerHTML=[...(draft?[{...draft,temp:true,label:'上次未完成的实验'}]:[]),...items].map((item,i)=>
-      `<div class="recipe-row"><span><strong>${esc(item.label)}</strong><small>${item.quick?'快速':'专业'} · ${item.models.length} 个模型 · ${item.sets.length} 个题集</small></span>
+    const items=savedRecipes(),drafts=experimentDrafts().map(d=>({...d,temp:true,label:d.name||'未命名实验'}));
+    const rows=[...drafts,...items];
+    list.innerHTML=rows.map((item,i)=>
+      `<div class="recipe-row"><span><strong>${esc(item.label)}</strong><small>${item.temp?'本页草稿 · '+date(item.at)+' · ':''}${item.quick?'快速':'专业'} · ${item.models.length} 个模型 · ${item.sets.length} 个题集</small></span>
         <button type="button" class="text-btn" data-recipe="${i}" aria-label="${item.temp?'恢复':'应用'}${esc(item.label)}">${item.temp?'恢复':'应用'}</button>
         <button type="button" class="text-btn" data-remove-recipe="${i}" aria-label="删除${esc(item.label)}">删除</button></div>`).join('');
     list.onclick=e=>{
       const b=e.target.closest('button');
       if(!b)return;
-      const i=Number(b.dataset.recipe??b.dataset.removeRecipe)-(draft?1:0);
-      const item=i<0?draft:items[i];
+      const index=Number(b.dataset.recipe??b.dataset.removeRecipe);
+      const i=index-drafts.length,item=rows[index];
       if(!item)return;
       if(b.dataset.recipe!=null){
         if(!confirm('用所选配置替换当前表单吗？请核对模型、题目和预算后再运行。'))return;
         apply(item);
         opener.focus();
       }else if(confirm('确定删除这份'+(i<0?'暂存配置':'模板')+'吗？已运行的实验不受影响。')){
-        if(i<0){rememberWork('run',null);draw();}
+        if(i<0){discard(item.draftId);draw();}
         else save(items.filter((_,n)=>n!==i));
         name.focus();
       }
@@ -128,7 +172,7 @@ function bindRecipes(form,picker,chooseMode,update,options){
   form.addEventListener('click',e=>{
     if(e.target.closest('[data-run-mode], [data-rule], [data-remove-set], .bank-presets button, [data-budget-cover], [data-action=repeat-five], [data-action=all-architectures]'))changed();
   });
-  if(options.resume)apply(recallWork('run'));
+  if(options.resume)apply(experimentDrafts()[0]);
   if(options.templates)toggle(true);
-  return {changed,complete(){completed=true;rememberWork('run',null);}};
+  return {changed,complete(){completed=true;if(owner!==null)discard(owner);}};
 }

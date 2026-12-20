@@ -61,7 +61,7 @@ function runToolbar(){
     <div class="run-modes" role="group" aria-label="配置方式">
       <button type="button" data-run-mode="quick">快速评测</button><button type="button" data-run-mode="pro">专业评测</button>
     </div>
-    <button class="text-btn" type="button" id="run-library" aria-controls="run-recipes" aria-expanded="false">实验模板</button>
+    <span class="run-library"><small id="run-saved"></small><button class="text-btn" type="button" id="run-library" aria-controls="run-recipes" aria-expanded="false">实验模板与草稿</button></span>
   </div>
   <div class="helper" role="status" id="run-feedback"></div>
   <section id="run-recipes" hidden>
@@ -79,13 +79,15 @@ function recommendedPlan(source){
 }
 function bindRunMode(form,quick,update){
   const buttons=[...form.querySelectorAll('[data-run-mode]')];
-  let pro=null;
-  function choose(simple){
+  let pro=null,quickRepeats=1;
+  function choose(simple,restored){
+    if(restored!==undefined)quickRepeats=[1,3,5].includes(Number(restored))?Number(restored):1;
     if(simple&&!pro){
       pro=runParameters(form);
-      setRunParameters(form,{...pro,thinking_mode:'default',thinking_api:'auto',repeats:1,concurrency:1,max_steps:5,
+      setRunParameters(form,{...pro,thinking_mode:'default',thinking_api:'auto',repeats:quickRepeats,concurrency:1,max_steps:5,
         trial_timeout:600,temperature:0,max_tokens:4096,python_tool:false});
     }else if(!simple&&pro){
+      quickRepeats=Number(form.elements.repeats.value);
       pro.max_batch_calls=form.elements.max_batch_calls.value;
       setRunParameters(form,pro);
       pro=null;

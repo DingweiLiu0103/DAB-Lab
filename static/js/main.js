@@ -38,6 +38,7 @@ document.addEventListener('click',async event=>{
     else if(name==='experiment-mode')switchExperimentMode(id);
     else if(name==='settings')settingsForm();
     else if(name==='run-dataset')newExperiment(null,[],id);
+    else if(name==='compare-dataset')newExperiment(null,[],id,null,{quick:true,compare:true});
     else if(name==='quick-retail')newExperiment(null,[],'demo-retail',{quickRetail:true},{quick:true});
     else if(name==='more-records'){
       const firstNew=home.limit;

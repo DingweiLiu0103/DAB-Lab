@@ -159,7 +159,7 @@ function questionsPanel(){
       <div class="q-toolbar">${filterButtons(categories,view.filter,'q-filter')}
         <input id="q-query" type="search" aria-label="搜索题号、场景题干、标签、文件名、数据集或错误" placeholder="${panel.g.grading_kind==='invoice'||panel.prompts?'文件名、题号或字段':rows.some(r=>r.prompt)?'题干、能力标签或题号':'题号、数据集或错误'}" value="${esc(view.query)}"></div>
       <div class="q-toolbar"><p class="helper">${esc(panel.note||'')} ${compact} ${pair?'错题按候选统计。':''}运行异常单列，可与已判分结果重合。</p>
-      ${route.demo?'':`<div class="q-run">${view.chosen.size?action('清空勾选','q-clear','','text-btn'):''}
+      ${route.demo?'':`<div class="q-run">${supplementButton(reportView.result,ctx)}${view.chosen.size?action('清空勾选','q-clear','','text-btn'):''}
         <button type="button" class="btn small" data-action="q-replay" ${!canRun||live||(!visible.length&&!view.chosen.size)?'disabled':''}>${live?'实验进行中':canRun?replay:'勾选或筛选后复跑'}</button></div>`}</div>
     </div>
     ${visible.length?`<div class="table-wrap"><table class="q-table" data-pair="${pair}"><thead><tr>

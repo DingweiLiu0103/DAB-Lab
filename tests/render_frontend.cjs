@@ -59,6 +59,27 @@ vm.runInContext(`
   assert.match(views.overview,/class="score-bar"/);
   const scores=[0,null,1].map((v,i)=>({model_name:'M'+i,model:'test',scored:v===null?0:1,passed:v,total:1,pass1:v}));
   const sampleGroup={architecture:'vision',question_count:1,complete:true,models:scores};
+  const onePass={complete:true,scope:[{id:'ds'}],repeats:1,question_count:2,
+    pairs:[{baseline_id:'a',candidate_id:'b',delta:-.5,losses:1,wins:0,decision:'insufficient',small_sample:true}],
+    models:['a','b'].map((model_id,i)=>({name:i?'候选':'参照',model_id,scored:2,passed:2-i,pass1:1-i/2,
+      questions:[{scores:[1],errors:{}},{scores:[1-i],errors:{}}]}))};
+  assert.equal(directCounts(onePass),true);
+  assert.match(simpleScores(onePass),/候选 比 参照 少答对 1 题/);
+  assert.match(simpleScores(onePass),/样本不足/);
+  assert.match(simpleScores(onePass),/费用未知/);
+  assert.match(simpleScores({...onePass,pairs:[]}),/仅反映本轮表现/);
+  const failedQuestion={...onePass.models[1],questions:[{scores:[1],errors:{}},{scores:[0],errors:{0:'模型接口'}}]};
+  for(const change of [
+    {repeats:2},{scope:[{id:'ds'},{id:'other'}]},{complete:false},
+    {models:[onePass.models[0],failedQuestion]},
+    {models:[onePass.models[0],{...onePass.models[1],scored:1}]},
+    {models:[onePass.models[0],{...failedQuestion,questions:[{scores:[1],errors:{}},{scores:[null],errors:{}}]}]}
+  ]){
+    const summary={...onePass,...change};
+    assert.ok(!directCounts(summary));
+    assert.doesNotMatch(simpleScores(summary),/少答对|多答对|NaN/);
+    assert.match(simpleScores(summary),/低 50.0 个百分点/);
+  }
   const scoreChart=benchmarkChart({groups:[sampleGroup]},[]);
   assert.ok(scoreChart.includes('0.0% · 通过 0 / 1'));
   assert.ok(scoreChart.includes('100.0% · 通过 1 / 1'));

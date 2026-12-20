@@ -63,9 +63,29 @@ def load(body):
     return doc
 
 
+def _snapshot(doc, tasks):
+    table = doc.get('table')
+    return dict(
+        name=doc['title'],
+        source='scenario-' + doc['kind'],
+        tasks=tasks,
+        table_sha256=table['sha256'] if table else None,
+        authors=doc['authors'],
+        synthetic=doc.get('synthesize', False),
+        imported=doc.get('imported', False),
+    )
+
+
 def _save(doc):
     with s.LOCK:
         load(doc)
+        # Keep an unchanged publication when only authoring preferences change.
+        # Never label edited questions or answers as the reviewed snapshot.
+        if (
+            doc.get('published')
+            and doc['published'] != 'scenario-' + s.digest(_snapshot(doc, doc['tasks']))[:24]
+        ):
+            doc.pop('published')
         doc.update(version=doc['version'] + 1, updated_at=s.now())
         return s.put('scenarios', doc)
 
@@ -150,15 +170,7 @@ def publish(body):
         db = {}
         if table:
             db['main'] = dict(type='sqlite', path=str(tables.verified(table)))
-        snapshot = dict(
-            name=doc['title'],
-            source='scenario-' + doc['kind'],
-            tasks=tasks,
-            table_sha256=table['sha256'] if table else None,
-            authors=doc['authors'],
-            synthetic=doc.get('synthesize', False),
-            imported=doc.get('imported', False),
-        )
+        snapshot = _snapshot(doc, tasks)
         digest = s.digest(snapshot)
         dataset = dict(
             **snapshot,

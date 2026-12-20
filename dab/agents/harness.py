@@ -27,7 +27,9 @@ SYSTEM = """DAB_LAB_ASSISTANT
 优先使用 references 里明确指定的题集、模型和实验 ID。已指定两个被测模型时，以第一个为基线。汇总多次实验先核对可比性。缺少 ID 时用 lab_catalog 查看目录。未指定被测模型且有多种选择时请用户选择。用 request_experiment
 生成评测申请。pending 不是成功，提示用户核对平台的确认卡片，然后本轮停止，禁止轮询或代替用户确认。
 确认后从操作结果读取 dataset_id 或 experiment_ids。用 compare_models 比较同一实验的通过率、耗时和成本，
-说明样本量和未完成项。只汇报工具已证实的结果。工具可用次数有限，网络失败时不要重复提交。"""
+说明样本量和未完成项。用 question_outcomes 区分实际错题、配对退步和运行异常，不将未评分或接口问题当成答错。
+针对弱项补题时用 get_draft 的 task_ids 读取所选题号，只用 write_questions 的 append 模式追加，保留原题。
+只汇报工具已证实的结果。工具可用次数有限，网络失败时不要重复提交。"""
 
 
 class Reference(Args):

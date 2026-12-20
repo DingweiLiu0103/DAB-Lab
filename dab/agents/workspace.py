@@ -10,6 +10,7 @@ from typing import Literal
 from pydantic import Field
 
 from dab import storage as s
+from dab.scenarios import workshop
 
 from . import author, evaluation
 from .registry import SCOPES, TOOLS, Args, Id, parse, tool, visible
@@ -40,6 +41,11 @@ class ActionId(Args):
     action_id: Id
 
 
+class Revision(ActionId):
+    version: int = Field(ge=1)
+    tasks: list[dict] = Field(min_length=1, max_length=100)
+
+
 class Decision(ActionId):
     approve: bool
 
@@ -57,6 +63,7 @@ class Action:
     id: str = field(default_factory=s.uid)
     status: str = 'pending'
     result: dict = field(default_factory=dict)
+    origin: str = ''
 
     def public(self):
         if self.status == 'pending' and self.expires <= time.time():
@@ -217,6 +224,29 @@ class Hub:
             grant.last_tool = name
             return item.execute(grant, parse(item.args, arguments))
 
+    def revise(self, owner, body):
+        """Browser-only review. Replacing a pending request never grants the model access to the edits."""
+        spec = parse(Revision, body)
+        with self.lock:
+            self._prune()
+            grant = self.chats.get(owner)
+            self.require(grant)
+            previous = grant.actions.get(spec.action_id)
+            if not previous or previous.kind != 'publish' or previous.public()['status'] != 'pending':
+                raise ValueError('发布申请已失效，请重新查看操作记录')
+            if grant.running:
+                raise ValueError('请等待本轮回复结束后再修改')
+            if previous.payload['version'] != spec.version:
+                raise ValueError('请重新核对草稿版本')
+            # edit checks the stored version and validates answers, including local SQL.
+            doc = workshop.edit({**previous.payload, 'tasks': spec.tasks})
+            previous.status = 'replaced'
+            fresh = grant.request(
+                'publish', {'id': doc['id'], 'version': doc['version']}, author.draft_summary(doc)
+            )
+            grant.actions[fresh['action_id']].origin = previous.origin or previous.id
+            return fresh
+
     def decide(self, owner, body):
         spec = parse(Decision, body)
         with self.lock:
@@ -234,7 +264,16 @@ class Hub:
                     # Consume before doing any work. A retry cannot launch twice.
                     action.status = 'failed'
                     try:
-                        action.result = DECISIONS[action.kind](g, action.payload)
+                        if action.origin and action.kind == 'publish':
+                            # A human correction is a new, version-bound approval, not
+                            # a grant to read or write the new draft in another turn.
+                            published = workshop.publish({**action.payload, 'reviewed': True})
+                            action.result = {
+                                **author.draft_summary(published['draft']),
+                                'dataset_id': published['dataset']['id'],
+                            }
+                        else:
+                            action.result = DECISIONS[action.kind](g, action.payload)
                     except ValueError:
                         action.result = {'error': '执行失败，请在平台核对配置后重新申请'}
                         raise
@@ -269,6 +308,7 @@ class Hub:
                 {
                     **act.public(),
                     'label': g.label,
+                    'origin': act.origin,
                     'embedded': g.embedded,
                     'destinations': act.payload.get('destinations', []),
                 }

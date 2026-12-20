@@ -154,6 +154,39 @@ def history():
         ]
 
 
+def recent_dataset_ids(experiments, datasets):
+    """Match recent batch snapshots to the current catalog without reading trial results."""
+    revisions = {d['id']: d.get('revision') for d in datasets}
+    if not revisions:
+        return []
+    recent, seen = [], set()
+    for run in experiments:  # history() is newest first
+        batch = run.get('batch_id') or run['id']
+        if batch in seen or run.get('grading_kind') == 'benchmark':
+            continue
+        seen.add(batch)
+        recent.append(run['id'])
+        if len(recent) == 12:
+            break
+    if not recent:
+        return []
+    # Only read selected experiments by their indexed keys. Do not project
+    # manifests, prompts, reference answers or private database configuration.
+    with connect() as db:
+        rows = db.execute(
+            f"""SELECT e.id, json_extract(d.value, '$.id'), json_extract(d.value, '$.revision')
+                FROM objects AS e, json_each(e.payload, '$.manifest.datasets') AS d
+                WHERE e.kind='experiments' AND e.id IN ({','.join('?' for _ in recent)})
+                ORDER BY d.key""",
+            recent,
+        )
+        grouped = {run_id: [] for run_id in recent}
+        for run_id, dataset_id, revision in rows:
+            if dataset_id in revisions and revisions[dataset_id] == revision:
+                grouped[run_id].append(dataset_id)
+    return list(dict.fromkeys(dataset_id for ids in grouped.values() for dataset_id in ids))
+
+
 def scenario_summaries():
     """Project only the fields used by draft pickers, without decoding full tables into Python."""
     with connect() as db:

@@ -10,7 +10,7 @@ SCOPES = {
     'catalog': '模型与数据集目录',
     'datasets': '创建、导入、设计题集和申请发布',
     'experiments': '申请运行评测，跟踪和申请取消本连接的实验',
-    'reports': '查看工作台历史实验和指标摘要',
+    'reports': '查看历史实验、汇总指标与逐题得分',
 }
 TOOLS = {}
 Id = Annotated[str, Field(min_length=1, max_length=160)]
@@ -117,7 +117,10 @@ def visible(grant):
     for name, item in TOOLS.items():
         if item.scope not in grant.scopes or (grant.embedded and item.external_only):
             continue
-        if name in ('experiment_status', 'compare_models') and not grant.scopes & {'reports', 'experiments'}:
+        if name in ('experiment_status', 'compare_models', 'question_outcomes') and not grant.scopes & {
+            'reports',
+            'experiments',
+        }:
             continue
         if name == 'get_action' and not grant.scopes & {'datasets', 'experiments'}:
             continue

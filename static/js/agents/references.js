@@ -49,11 +49,15 @@ function assistantRefChips(items,editable){
   }).join('');
 }
 
-function assistantContext(text,refs,doc=null){
+function canFillAssistant(){
   const a=assistantState;
-  if(a.sending)return false;
-  if((a.text.trim()||a.draft||a.refs.length)&&
-      !confirm('替换助手输入框里尚未发送的内容和引用吗？当前对话和已保存的资料都会保留。'))return false;
+  if(a.sending){toast('正在发送消息，请稍后再试。');return false;}
+  return !(a.text.trim()||a.draft||a.refs.length)||
+    confirm('替换助手输入框里尚未发送的内容和引用吗？当前对话和已保存的资料都会保留。');
+}
+function assistantContext(text,refs,doc=null,confirmed=false){
+  const a=assistantState;
+  if(!confirmed&&!canFillAssistant())return false;
   if($('#dialog').open)closeModal();
   a.draft=doc;
   a.refs=refs;

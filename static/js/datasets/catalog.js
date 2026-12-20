@@ -3,7 +3,7 @@ function fileSize(bytes) {
   const level=bytes>=1024**3?3:bytes>=1024**2?2:bytes>=1024?1:0;
   return fmt(+(bytes/1024**level).toFixed(level===0?0:1))+' '+['B','KB','MB','GB'][level];
 }
-const initialDatasetView = {source:'all',status:'',skill:'',engine:'',query:'',open:'',preferPlain:false,preset:''};
+const initialDatasetView = {source:'all',scope:'all',filtersOpen:false,status:'',skill:'',engine:'',query:'',open:'',preferPlain:false,preset:''};
 const datasetView = {...initialDatasetView};
 const dbErrors = new Map();
 // Summaries of the pinned public questions for browsing only. They never enter model prompts or grading.
@@ -77,12 +77,31 @@ function officialAvailability(spec,local,noHints) {
   const bucket=running?'running':ready?'ready':failed||saved?'error':'pending';
   return {id,ids,count,status,ready,bucket,saved,noHints};
 }
+function publishedScenario(item){
+  return ['scenario-text','scenario-table'].includes(item.source);
+}
+function rankDatasets(rows){
+  const recent=new Map((state.recent_dataset_ids||[]).map((id,i)=>[id,i]));
+  const saved=new Map(state.datasets.map(d=>[d.id,d]));
+  function priority(row){
+    if(row.ready&&recent.has(row.id))return recent.get(row.id);
+    const item=saved.get(row.id);
+    if(row.ready&&item&&['scenario-text','scenario-table','custom'].includes(item.source))return recent.size;
+    return Infinity;
+  }
+  return [...rows].sort((a,b)=>{
+    const x=priority(a),y=priority(b);
+    if(x!==y)return x-y;
+    return x===Infinity?0:String(saved.get(b.id)?.created_at||'').localeCompare(String(saved.get(a.id)?.created_at||''));
+  });
+}
 function datasetRows() {
   const local=new Map(state.datasets.map(d=>[d.id,d]));
   const rows=[];
   for(const spec of state.official_dab?.datasets||[]) {
     const versions=[false,true].map(plain=>officialAvailability(spec,local,plain));
-    const preferred=datasetView.preferPlain?versions[1]:versions[0];
+    const recent=datasetView.scope==='recent'&&state.recent_dataset_ids?.find(id=>versions.some(v=>v.id===id&&v.ready));
+    const preferred=recent?versions.find(v=>v.id===recent):datasetView.preferPlain?versions[1]:versions[0];
     const active=preferred.ready?preferred:versions.find(v=>v.ready)||versions.find(v=>v.saved)||preferred;
     for(const version of versions) local.delete(version.id);
     rows.push({...active,key:spec.dataset_id,source:'official',data:spec,profile:datasetProfile(spec),versions});
@@ -95,10 +114,15 @@ function datasetRows() {
       data,saved:data,profile:datasetProfile(data),count:data.task_count,ready,bucket:ready?'ready':'error',
       status:orphan?'版本待核对':ready?'已就绪':'连接异常'});
   }
-  return rows.sort((a,b)=>Object.keys(sourceNames).indexOf(a.source)-Object.keys(sourceNames).indexOf(b.source));
+  rows.sort((a,b)=>Object.keys(sourceNames).indexOf(a.source)-Object.keys(sourceNames).indexOf(b.source));
+  if(datasetView.scope==='mine')return rows.sort((a,b)=>String(b.data.created_at||'').localeCompare(String(a.data.created_at||'')));
+  return datasetView.source==='all'||datasetView.scope==='recent'?rankDatasets(rows):rows;
 }
 function datasetVisible(row) {
-  const {source,status,skill,engine,query,preset}=datasetView;
+  const {source,status,skill,engine,query,preset,scope}=datasetView;
+  if(scope==='mine'&&!publishedScenario(row.data))return false;
+  if(scope==='recent'&&!state.recent_dataset_ids?.includes(row.id))return false;
+  if(scope==='ready'&&!row.ready)return false;
   if(preset&&!state.official_dab?.presets?.find(p=>p.key===preset)?.datasets.includes(row.data.name))return false;
   if(source!=='all' && source!==row.source || status && row.bucket!==status) return false;
   if(skill && row.profile.skill!==skill) return false;
@@ -130,7 +154,10 @@ function datasetControls(rows,visible) {
   const skills=[...new Set(rows.filter(r=>datasetView.source==='all'||r.source===datasetView.source).map(r=>r.profile.skill).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'zh-CN'));
   const engines=[['sqlite','SQLite'],['duckdb','DuckDB'],['postgres','PostgreSQL'],['mongodb','MongoDB'],['image','PDF / JPG / PNG'],['text','文本'],['local','可本地运行'],['setup','需配置']];
   const statuses=[['ready','已就绪'],['pending','未接入'],['running','准备中'],['error','异常']];
-  const filtered=datasetView.preset||datasetView.status||datasetView.skill||datasetView.engine||datasetView.query;
+  const extra=[datasetView.status,datasetView.skill,datasetView.engine].filter(Boolean).length;
+  const filters=datasetView.preset||extra||datasetView.query;
+  const filtered=datasetView.scope!=='all'||filters;
+  const scopes=[['all','全部'],['recent','最近使用'],['mine','我发布的'],['ready','已就绪']];
   const total=items=>items.reduce((n,r)=>n+r.count,0);
   const active=rows.filter(r=>datasetView.source==='all'||datasetView.source===r.source);
   const description=datasetView.source==='invoice'?'每份票据 1 题 · 一次识别所有字段':
@@ -140,18 +167,22 @@ function datasetControls(rows,visible) {
   const scope=datasetView.source==='official'&&presets.length?`<div class="ds-scopes">
     ${datasetSelect('preset','题集',presets.map(p=>[p.key,p.name+' · '+p.questions+' 题']))}
     <span>榜单覆盖 12 组 54 题，仓库另含 5 组 50 题。提示版本共用数据。</span></div>`:'';
-  return `${scope}<div class="filters ds-tools">
+  return `<div class="ds-shortcuts" role="group" aria-label="题集范围">
+      ${scopes.map(([key,label])=>`<button type="button" data-ds-scope="${key}" id="ds-view-${key}" aria-pressed="${datasetView.scope===key}">${label}</button>`).join('')}
+    </div>${scope}<div class="filters ds-tools${datasetView.filtersOpen?' reveal':''}">
       <select id="ds-source" data-ds-select="source" aria-label="数据集分类">${sources}</select>
+      <button type="button" id="ds-filters" class="btn" aria-controls="ds-status ds-skill ds-engine" aria-expanded="${datasetView.filtersOpen}">${datasetView.filtersOpen?'收起筛选':'更多筛选'}${extra?' · '+extra:''}</button>
       ${datasetSelect('status','状态',statuses)}
       ${datasetSelect('skill','能力',skills.map(s=>[s,s]))}
       ${datasetSelect('engine','格式',engines)}
-      ${filtered?'<button type="button" class="text-btn ds-clear" data-ds-reset>清除筛选</button>':''}
+      ${filters?'<button type="button" class="text-btn ds-clear" data-ds-reset>清除筛选</button>':''}
 
       <label class="ds-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.75"></circle><path d="M16 16l4.5 4.5"></path></svg>
         <input class="search" id="ds-search" type="search" placeholder="题集、题干、标签或版本" aria-label="搜索题集、题干、标签或版本" value="${esc(datasetView.query)}"></label>
     </div>
     <div class="catalog-actions"><div class="catalog-context" role="status">${filtered?`筛选结果　${visible.length} 个数据集 · ${total(visible)} 题`:
-      `${active.length} 个数据集 · ${total(active)} 题　已就绪 ${total(active.filter(r=>r.ready))} 题${description?'　'+description:''}`}</div>${action(batchDatasets.enabled?'退出批量':'批量操作','bank-toggle','','text-btn')}</div>${selectionTools(visible)}`;
+      `${active.length} 个数据集 · ${total(active)} 题　已就绪 ${total(active.filter(r=>r.ready))} 题${description?'　'+description:''}`}</div><div class="catalog-links">${batchDatasets.enabled?'':'<a class="text-btn" href="#assistant">让助手出题</a>'}
+      ${action(batchDatasets.enabled?'退出批量':'批量操作','bank-toggle','','text-btn')}</div></div>${selectionTools(visible)}`;
 }
 function datasetVersion(rows) {
   const meta=state.official_dab;
@@ -174,7 +205,8 @@ function installButton(spec,version) {
 function datasetManagement(row) {
   const {data,versions,saved}=row;
   const ask=saved&&row.ready?action('让助手设计评测','assistant-from-dataset',saved.id,'text-btn'):'';
-  const check=(saved && row.source!=='text' && !dbErrors.has(row.key)?action('检查连接','check-db',saved.id,'text-btn'):'')+ask;
+  const run=saved&&row.ready&&publishedScenario(data)?action('新建实验','run-dataset',saved.id,'text-btn'):'';
+  const check=run+(saved && row.source!=='text' && !dbErrors.has(row.key)?action('检查连接','check-db',saved.id,'text-btn'):'')+ask;
   const error=dbErrors.has(row.key)?`<p class="ds-error">${esc(dbErrors.get(row.key))}</p>`:'';
   if(!versions) return `<div class="ds-settings"><span>${esc(data.revision||'未指定版本')}</span>${check}
     ${['text','table'].includes(row.source)?action('查看题目和答案','dataset-detail',saved.id,'text-btn')+copyTools(saved):row.source!=='official'?action('评分答案','answers',saved.id,'text-btn'):'<span>未匹配当前官方版本，请检查题库。</span>'}</div>${error}`;
@@ -189,15 +221,22 @@ function datasetManagement(row) {
       ${data.prerequisites.map(item=>`<p>${esc(item)}</p>`).join('')}
       <p>数据目录下的 <code>${esc(state.official_dab.commit)}/query_${esc(data.name)}</code> 存放本组文件。可用 <code>DAB_OFFICIAL_DATA_DIR</code> 指定数据目录。</p></details>`:''}`;
 }
+function scenarioRevision(ds){
+  if(!ds?.revision||!publishedScenario(ds))return '';
+  return state.datasets.some(d=>d.id!==ds.id&&d.name===ds.name&&publishedScenario(d))?' · 版本 '+ds.revision.slice(0,6):'';
+}
 function datasetRow(row) {
   const {data,profile,saved,versions,id,key,ready,count,bucket}=row;
   const open=datasetView.open===key;
   const source=versions?[profile.topic,'DAB '+(row.noHints?'无提示':'带提示'),state.official_dab?.presets?.find(p=>p.key==='leaderboard')?.datasets.includes(data.name)?'榜单题集':'']:
     [row.source==='invoice'?`${count} 份票据`:row.source==='official'?'官方 DAB':row.source==='demo'?'系统自测':['text','table'].includes(row.source)?sourceNames[row.source]+(data.synthetic?' · 合成数据':''):data.source==='dab'?'自定义 · 本地 DAB':'自定义',data.revision];
+  if(publishedScenario(data))source[1]='已发布 '+date(data.created_at)+scenarioRevision(data);
+  if(state.recent_dataset_ids?.includes(id)&&datasetView.scope!=='recent')source.unshift('最近使用');
   const name=saved?action(esc(data.name),'dataset-detail',saved.id,'text-btn row-title'):
     data.questions?.length?action(esc(data.name),'preview-dataset',key,'text-btn row-title'):`<b>${esc(data.name)}</b>`;
   const style={ready:'ready',pending:'wait',running:'busy',error:'error'}[bucket];
-  const primary=ready?action('发起实验','run-dataset',id,'btn small ds-cta'):
+  const primary=ready&&publishedScenario(data)?action('用此题集对比','compare-dataset',id,'btn small ds-cta'):
+    ready?action('发起实验','run-dataset',id,'btn small ds-cta'):
     dbErrors.has(key)?action('检查连接','check-db',id,'btn small ds-cta'):versions?installButton(data,row):'';
   const unscored=saved && saved.scored_count<saved.task_count;
   return `<tr class="ds-item${open?' expanded':''}">
@@ -214,13 +253,28 @@ function datasetRow(row) {
 function bindDatasetControls() {
   const host=$('#main');
   host.addEventListener('click',event=>{
+    const scope=event.target.closest('[data-ds-scope]');
+    if(scope){
+      batchDatasets.selected.clear();
+      Object.assign(datasetView,initialDatasetView,{scope:scope.dataset.dsScope,query:datasetView.query});
+      history.replaceState(null,'','#datasets');
+      render();
+      return;
+    }
+    if(event.target.closest('#ds-filters')){
+      datasetView.filtersOpen=!datasetView.filtersOpen;
+      render();
+      return;
+    }
     const button=event.target.closest('[data-ds-manage],[data-ds-reset]');
     if(!button) return;
     const {dsManage}=button.dataset;
     if(dsManage) datasetView.open=datasetView.open===dsManage?'':dsManage;
     else{
       batchDatasets.selected.clear();
-      Object.assign(datasetView,initialDatasetView,{source:datasetView.source});
+      const all=button.dataset.dsReset==='all';
+      Object.assign(datasetView,initialDatasetView,{source:all?'all':datasetView.source,scope:all?'all':datasetView.scope});
+      if(all)history.replaceState(null,'','#datasets');
     }
     render();
     if(!dsManage) $('#ds-search')?.focus({preventScroll:true});
@@ -232,9 +286,12 @@ function bindDatasetControls() {
     if(!key) return;
     batchDatasets.selected.clear();
     if(key==='source'){
-      Object.assign(datasetView,initialDatasetView,{source:event.target.value});
+      Object.assign(datasetView,initialDatasetView,{source:event.target.value,query:datasetView.query,scope:datasetView.scope==='mine'&&!['text','table','all'].includes(event.target.value)?'all':datasetView.scope});
       history.replaceState(null,'',datasetView.source==='invoice'?'#datasets/invoice':'#datasets');
-    }else datasetView[key]=event.target.value;
+    }else{
+      datasetView[key]=event.target.value;
+      if(key==='status'&&datasetView.scope==='ready'&&event.target.value&&event.target.value!=='ready')datasetView.scope='all';
+    }
     datasetView.open='';
     render();
   });
@@ -256,16 +313,18 @@ function draftShelf(){
   if(state.drafts===null)return `<div class="note" role="status">草稿暂时无法加载。${action('重新加载','refresh','','text-btn')}</div>`;
   if(!state.drafts?.length)return '';
   const options=state.drafts.map(d=>{
-    const title=`${d.title} · ${scenarioTypes[d.kind].name} · ${fmt(d.task_count)} 题 · ${date(d.updated_at)}`;
+    const title=`${d.title}${d.published?' · 已发布过':''} · ${scenarioTypes[d.kind].name} · ${fmt(d.task_count)} 题 · ${date(d.updated_at)}`;
     return `<option value="${esc(d.id)}" ${d.id===selectedScenarioDraft?'selected':''}>${esc(title)}</option>`;
   });
-  return `<section class="panel ds-draft-shelf">
-    <label for="ds-draft">场景草稿 <span id="ds-draft-count" role="status">${fmt(options.length)}</span></label>
+  const pending=state.drafts.filter(d=>!d.published).length;
+  return `<details class="ds-drafts" data-preserve="dataset-drafts" ${pending?'open':''}>
+    <summary>场景草稿 <span id="ds-draft-count" role="status">${fmt(options.length)}</span><small>${pending?pending+' 份未发布':'均已发布过，可再次编辑'}</small></summary>
+    <section class="panel ds-draft-shelf">
     ${options.length>1?`<input type="search" placeholder="搜索草稿" aria-label="搜索场景草稿" id="ds-draft-filter" value="${esc(draftQuery)}">`:''}
-    <select id="ds-draft">${options.join('')}</select>
+    <select id="ds-draft" aria-label="选择场景草稿">${options.join('')}</select>
     <div>${action('继续编辑','resume-draft','','btn small')}
       ${action('复制','bank-copy-draft','','btn small')}${action(icon('assistant')+'交给助手','discuss-draft','','btn small')}</div>
-  </section>`;
+  </section></details>`;
 }
 function importMenu(label='导入',style='btn'){
   return `<details class="dropdown import-menu"><summary class="${style}">${label}</summary><div class="dropdown-menu">${action('CSV 或 Excel 表格','import-table','','menu-item')}${action('场景包','import-scenario','','menu-item')}${action('导入票据','import-invoices','','menu-item')}${action('从本地目录导入','import-dab','','menu-item')}${action('导入 JSON','import-json','','menu-item')}</div></details>`;
@@ -273,6 +332,8 @@ function importMenu(label='导入',style='btn'){
 function datasetsPage() {
   const rows=datasetRows(), visible=rows.filter(datasetVisible);
   const error=state.official_dab?.error;
+  const noMatch=datasetView.scope==='recent'&&!state.recent_dataset_ids?.length?'完成一次评测后，这里会显示最近使用的题集。':
+    datasetView.scope==='mine'&&!rows.some(r=>publishedScenario(r.data))?'用 AI 构建题集，核对并发布后即可在这里评测。':'请调整筛选条件或搜索词。';
   return heading('数据集','',action('AI 构建题集','build-scenario')+importMenu()+action(icon('plus')+'新建实验','new','','btn primary'))+
     '<div class="task-links">'+taskLinks()+'</div>'+draftShelf()+`<section class="panel ds-panel">
       ${datasetControls(rows,visible)}
@@ -280,6 +341,6 @@ function datasetsPage() {
       ${error?`<div class="note error" role="alert">${esc(error)}</div>`:''}
       ${visible.length?`<div class="table-wrap"><table class="ds-table"><thead><tr><th>数据集</th><th>主要考查能力</th><th class="numeric">题数</th><th>数据格式</th><th>状态</th><th class="numeric">操作</th></tr></thead>
         <tbody>${visible.map(datasetRow).join('')}</tbody></table></div>`:
-        rows.length?empty('没有匹配的数据集','请调整筛选条件或搜索词。','<button type="button" class="btn small" data-ds-reset>显示全部</button>'):empty('暂无数据集','可以导入本地目录或 JSON 文件。')}
+        rows.length?empty('没有匹配的数据集',noMatch,'<button type="button" class="btn small" data-ds-reset="all">显示全部</button>'):empty('暂无数据集','可以导入本地目录或 JSON 文件。')}
     </section>${datasetVersion(rows)}`;
 }
