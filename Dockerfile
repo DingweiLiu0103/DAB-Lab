@@ -1,0 +1,42 @@
+FROM node:24-bookworm-slim AS assistant
+WORKDIR /opt/dab/agent-runtime
+COPY agent-runtime/package*.json ./
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+COPY agent-runtime/worker.mjs agent-runtime/THIRD_PARTY_NOTICES.txt ./
+
+FROM python:3.12-slim
+
+ENV PYTHONUTF8=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    DAB_DATA_DIR=/var/lib/dab \
+    DAB_KEY_DIR=/var/lib/dab-keys \
+    DAB_PORT=8770
+
+WORKDIR /opt/dab
+COPY requirements.txt ./
+RUN python -m pip install --no-cache-dir --only-binary=:all: -r requirements.txt \
+    && python -m pip check \
+    && groupadd --gid 10001 dab \
+    && useradd --uid 10001 --gid dab --no-create-home --home-dir /var/lib/dab --shell /usr/sbin/nologin dab \
+    && install -d -m 0700 -o dab -g dab /var/lib/dab /var/lib/dab-keys
+
+COPY --from=assistant /usr/local/bin/node /usr/local/bin/node
+COPY --from=assistant /opt/dab/agent-runtime/ agent-runtime/
+RUN echo '{"type":"check"}' | node --permission --allow-fs-read=/opt/dab/agent-runtime agent-runtime/worker.mjs
+
+COPY dab/ dab/
+COPY static/ static/
+COPY official/ official/
+COPY provision/ provision/
+COPY docs/selection-rules.json docs/
+COPY docs/examples/ docs/examples/
+COPY start.py official_dab.py check_report.py offline_report.py verify_report.py LICENSE ./
+
+USER 10001:10001
+EXPOSE 8770
+HEALTHCHECK --interval=15s --timeout=5s --start-period=15s --retries=3 \
+    CMD ["python", "-c", "import os, urllib.request as u; u.build_opener(u.ProxyHandler({})).open('http://127.0.0.1:' + os.environ['DAB_PORT'] + '/healthz', timeout=3).close()"]
+
+ENTRYPOINT ["python", "start.py", "--container"]

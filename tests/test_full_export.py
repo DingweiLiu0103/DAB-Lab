@@ -131,6 +131,21 @@ class FullExportTests(unittest.TestCase):
     def export(self):
         return report.export('test-batch', self.output, self.home)
 
+    def test_share_uses_separate_files_and_keeps_original(self):
+        self.exp['results'][0]['answer'] = 'private-sample'
+        self.store([self.exp])
+        original = self.export()
+        self.assertIn('official_trials', original)
+        before = self.output.with_suffix('.json').read_bytes()
+        result = report.export('test-batch', self.output, self.home, share=True)
+        self.assertNotIn('official_trials', result)
+        for suffix in ('.summary.json', '.summary.html'):
+            raw = self.output.with_suffix(suffix).read_text(encoding='utf-8')
+            self.assertIn('仓库全题集', raw)
+            self.assertNotIn('private-sample', raw)
+            self.assertNotIn('Example', raw)
+        self.assertEqual(self.output.with_suffix('.json').read_bytes(), before)
+
     def test_full_react_coverage_weighting_bounded_preview_and_privacy(self):
         row = self.exp['results'][0]
         row['answer'] = '<script>' + 'a' * 50000 + 'tail'
@@ -166,7 +181,8 @@ class FullExportTests(unittest.TestCase):
         )
         self.assertEqual(len(doc['official_trials']), 104)
         self.assertEqual(doc['official_trials'][0]['answer'], row['answer'])
-        self.assertIn('官方 DAB 全量', html)
+        self.assertIn('DAB · 仓库全题集', html)
+        self.assertIn('上游榜单覆盖 54 题', html)
         self.assertIn('ReAct + Python', html)
         self.assertIn('已评分 104 次', html)
         self.assertIn('预览已截断', html)
@@ -240,7 +256,7 @@ class FullExportTests(unittest.TestCase):
         self.assertEqual(len(result['official_trials']), 12)
         self.assertEqual(len(result['groups']), 3)
         html = self.output.with_suffix('.html').read_text(encoding='utf-8')
-        self.assertIn('官方 DAB 子集', html)
+        self.assertIn('DAB · 自选子集', html)
         self.assertEqual(html.count('<article>'), 2)
         self.assertEqual(html.count('第 2 次'), 6)
 

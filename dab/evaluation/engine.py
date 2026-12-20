@@ -11,6 +11,7 @@ from dab import storage as s
 from dab.datasets import databases, invoice, official_dab
 from dab.models import benchmark, client, thinking_levels
 from dab.paths import ROOT
+from dab.scenarios import questions
 
 from . import python_runtime
 from .grading import grade_result, stats
@@ -70,9 +71,18 @@ PYTHON_TOOL = tool(
 
 
 def available_tools(config):
-    if config['architecture'] in ('single', 'vision'):
+    if config['architecture'] in ('single', 'vision', 'text'):
         return []
     return TOOLS[:-1] + [PYTHON_TOOL, TOOLS[-1]] if config.get('python_tool') else TOOLS
+
+
+class BudgetStop(Exception):
+    def __init__(self, kind, message):
+        self.kind = kind
+        super().__init__(message)
+
+
+BATCH_LIMIT = '批次模型调用额度已用完，未发送后续请求。'
 
 
 class Cancelled(Exception):
@@ -91,6 +101,8 @@ def db_fingerprints(datasets):
                 with open(cfg['path'], 'rb') as f:
                     for block in iter(lambda: f.read(1024 * 1024), b''):
                         h.update(block)
+                if ds.get('source') == 'scenario-table' and h.hexdigest() != ds.get('table_sha256'):
+                    raise ValueError('表格内容与场景发布版本不一致')
                 result[ds['id'] + '/' + name] = h.hexdigest()
             else:
                 result[ds['id'] + '/' + name] = 'external-snapshot:' + ds.get('revision', 'unspecified')
@@ -112,6 +124,7 @@ def manifest(config, datasets, fingerprints=None, *, ocr_prompt=None):
         'max_tokens': config['max_tokens'],
         'max_steps': config['max_steps'],
         'trial_timeout': config['trial_timeout'],
+        **{k: config[k] for k in ('max_trial_tokens', 'max_batch_calls') if k in config},
         'concurrency': config.get('concurrency', 1),
         'hints_policy': 'dataset snapshot',
         'datasets': datasets,
@@ -148,18 +161,30 @@ def manifest(config, datasets, fingerprints=None, *, ocr_prompt=None):
     else:
         options = {} if adapter == 'auto' else client.thinking_options(mode, adapter)
     snapshot.update(thinking_mode=mode, thinking_api=adapter, thinking_options=options)
+    if config['architecture'] == 'text':
+        for k in ('single_system_prompt', 'plan_prompt', 'execute_prompt'):
+            snapshot.pop(k)
+        snapshot.update(
+            protocol='scenario-text-v1',
+            system_prompt=questions.TEXT_SYSTEM,
+            answer_formats=questions.FORMATS.copy(),
+            hints_policy='none',
+            harness_alignment='Direct text, one call with question and output format',
+            network_policy='model endpoint only',
+        )
     if config['architecture'] == 'vision':
         for k in ('single_system_prompt', 'plan_prompt', 'execute_prompt'):
             snapshot.pop(k)
-        prompt = ocr_prompt or invoice.default_prompt()
+        ds = datasets[0]
+        prompt = ocr_prompt or invoice.default_prompt(ds)
         snapshot.update(
-            protocol=invoice.DATASET,
+            protocol=invoice.DATASET if ds['id'] == invoice.DATASET else 'invoice-custom-v1',
             system_prompt=prompt['system'],
             user_prompt=prompt['user'],
             hints_policy='none',
-            harness_alignment='Direct LLM, all pages in one call, exact match across four normalized fields',
+            harness_alignment='Direct LLM, all pages in one call, exact match across all normalized fields',
             network_policy='model endpoint only',
-            image_manifest_sha256=invoice.LOCK,
+            image_manifest_sha256=ds.get('image_manifest_sha256', invoice.LOCK),
         )
     return snapshot
 
@@ -169,14 +194,33 @@ def manifest(config, datasets, fingerprints=None, *, ocr_prompt=None):
 PROTOCOL_FILES = (
     "dab/paths.py",
     "dab/storage.py",
+    "dab/credentials.py",
+    "dab/scenarios/agent.py",
+    "dab/scenarios/bridge.py",
+    "dab/scenarios/exchange.py",
+    "dab/scenarios/questions.py",
+    "dab/scenarios/tables.py",
+    "dab/scenarios/workshop.py",
     "dab/web/server.py",
+    "dab/agents/author.py",
+    "dab/agents/evaluation.py",
+    "dab/agents/harness.py",
+    "dab/agents/registry.py",
+    "dab/agents/runtime.py",
+    "dab/agents/transport.py",
+    "dab/agents/workspace.py",
+    "agent-runtime/worker.mjs",
+    "agent-runtime/package-lock.json",
     "dab/evaluation/experiments.py",
     "dab/evaluation/engine.py",
     "dab/evaluation/grading.py",
     "dab/evaluation/python_runtime.py",
     "dab/datasets/catalog.py",
+    "dab/datasets/scopes.py",
     "dab/datasets/databases.py",
     "dab/datasets/invoice.py",
+    "dab/datasets/custom_invoices.py",
+    "dab/datasets/invoice_labels.py",
     "dab/datasets/official_dab.py",
     "dab/datasets/validator_runner.py",
     "dab/models/client.py",
@@ -196,7 +240,9 @@ def source_fingerprints():
 LOADED_SOURCE_FINGERPRINTS = source_fingerprints()
 
 
-def run_trial(experiment, model, ds, task, repeat, trace_callback, stop=None, *, block_start=None):
+def run_trial(
+    experiment, model, ds, task, repeat, trace_callback, stop=None, *, block_start=None, request_active=None
+):
     cfg = experiment['config']
     started = time.monotonic()
     if block_start is None:
@@ -219,6 +265,7 @@ def run_trial(experiment, model, ds, task, repeat, trace_callback, stop=None, *,
     reasoning_counts = []
     reasoning_seen = False
     rejected = False
+    budget_stop = None
     deadline = started + cfg['trial_timeout']
 
     def check():
@@ -236,6 +283,15 @@ def run_trial(experiment, model, ds, task, repeat, trace_callback, stop=None, *,
     def call(messages, tools=None):
         nonlocal usage_known, reasoning_seen
         remaining = check()
+        if cfg.get('max_trial_tokens'):
+            if not usage_known:
+                raise BudgetStop('unknown_usage', '上次请求用量未知，已停止本题追加调用。')
+            if sum(usage.values()) >= cfg['max_trial_tokens']:
+                raise BudgetStop('trial_tokens', '本题已达到累计 Token 停止线，未发送后续请求。')
+        if cfg.get('max_batch_calls') and not s.reserve_call(experiment):
+            raise BudgetStop('batch_calls', BATCH_LIMIT)
+        if request_active:
+            request_active(True)
         begin = time.perf_counter()
         try:
             msg, u = client.api_call(
@@ -247,6 +303,9 @@ def run_trial(experiment, model, ds, task, repeat, trace_callback, stop=None, *,
             reasoning_counts.append(None)
             check()
             raise
+        finally:
+            if request_active:
+                request_active(False)
         request_intervals.append((begin - block_start, time.perf_counter() - block_start, True))
         count = u.get('reasoning_tokens')
         reasoning_counts.append(count if type(count) is int and count >= 0 else None)
@@ -273,7 +332,11 @@ def run_trial(experiment, model, ds, task, repeat, trace_callback, stop=None, *,
     error = None
     submitted = False
     try:
-        if cfg['architecture'] == 'vision':
+        if cfg['architecture'] == 'text':
+            reply = call(questions.messages(task, experiment['manifest']))
+            answer = questions.parse_answer(reply.get('content'), task['validator'])
+            submitted = True
+        elif cfg['architecture'] == 'vision':
             answer = call(invoice.messages(task, experiment['manifest'])).get('content')
             if not isinstance(answer, str) or not answer.strip():
                 raise ValueError('模型未返回可评分文本，请检查图像输入支持和响应上限')
@@ -379,6 +442,10 @@ def run_trial(experiment, model, ds, task, repeat, trace_callback, stop=None, *,
         if not submitted:
             raise ValueError('已达到迭代上限，模型未提交答案')
         status = 'completed'
+    except BudgetStop as exc:
+        budget_stop = exc.kind
+        error = str(exc)
+        log('error', message=error)
     except Cancelled:
         status = 'cancelled'
         error = '用户取消'
@@ -399,7 +466,7 @@ def run_trial(experiment, model, ds, task, repeat, trace_callback, stop=None, *,
         if usage_known and model.get('price_configured')
         else None
     )
-    grading = grade_result(ds, task, answer, 'cancelled' if rejected else status, error)
+    grading = grade_result(ds, task, answer, 'cancelled' if rejected or budget_stop else status, error)
     reasoning_total = sum(reasoning_counts) if reasoning_counts and None not in reasoning_counts else None
     return {
         'id': s.uid(),
@@ -418,6 +485,7 @@ def run_trial(experiment, model, ds, task, repeat, trace_callback, stop=None, *,
         'thinking_mode': mode,
         'thinking_api': options.get('thinking_api'),
         'thinking_rejected': rejected,
+        **({'budget_stop': budget_stop} if budget_stop else {}),
         'thinking_level': cfg.get('thinking_level'),
         'thinking_param': options.get('thinking_param'),
         'reasoning_tokens': reasoning_total,
@@ -444,7 +512,9 @@ def ready_ids():
 
 
 def runnable_queue():
-    queued = [e for e in s.history() if e['status'] == 'queued']
+    # History is newest first (created_at DESC, rowid DESC). Reverse both keys so
+    # even batches created in one clock tick consume their shared budget in order.
+    queued = [e for e in reversed(s.history()) if e['status'] == 'queued']
     if not any(e.get('waiting_for') for e in queued):
         return queued
     available = ready_ids()
@@ -537,6 +607,10 @@ def run_block(exp, active, completed, results):
             'trace': [],
         }
 
+        def mark_request(active):
+            with _live_lock:
+                row['request_active'] = active
+
         def publish(trace):
             with _live_lock:
                 row['trace'] = list(trace)
@@ -544,7 +618,17 @@ def run_block(exp, active, completed, results):
         with _live_lock:
             _live.setdefault(ident, {})[key] = row
         try:
-            result = run_trial(exp, model, ds, task, repeat, publish, stop, block_start=block_start)
+            result = run_trial(
+                exp,
+                model,
+                ds,
+                task,
+                repeat,
+                publish,
+                stop,
+                block_start=block_start,
+                request_active=mark_request,
+            )
             result['timing_block'] = block_id
             result['block_elapsed'] = time.perf_counter() - block_start
             return result
@@ -581,6 +665,11 @@ def run_block(exp, active, completed, results):
                     s.save_trial(ident, r, stats(results))
                     if r['status'] == 'cancelled':
                         raise Cancelled()
+                    if r.get('budget_stop') == 'batch_calls':
+                        # Let already reserved calls finish. No new trial is submitted.
+                        failure = failure or ValueError(BATCH_LIMIT)
+                        exhausted = True
+                        continue
                     if r.get('thinking_rejected'):
                         raise ValueError(r['error'])
                     if r.get('grading_kind') == 'invoice' and r['status'] == 'failed':
@@ -611,7 +700,7 @@ def work_loop():
             WAKE.wait(10)
             WAKE.clear()
             continue
-        exp = sorted(queued, key=lambda e: e['created_at'])[0]
+        exp = queued[0]
         with s.LOCK:
             exp = s.get('experiments', exp['id'])
             if exp['status'] != 'queued':
@@ -633,11 +722,20 @@ def work_loop():
                 with s.LOCK:
                     if s.cancel_requested(exp['id']):
                         raise Cancelled()
-                    s.patch('experiments', exp['id'], {
-                        'status': 'completed', 'finished_at': s.now(), 'current': None,
-                    })
+                    s.patch(
+                        'experiments',
+                        exp['id'],
+                        {
+                            'status': 'completed',
+                            'finished_at': s.now(),
+                            'current': None,
+                        },
+                    )
                 continue
             completed = {(r['dataset_id'], r['task_id'], r['model_id'], r['repeat']) for r in results}
+            cap = exp['config'].get('max_batch_calls')
+            if cap and len(results) < exp['total'] and s.batch_calls(exp) in (None, cap):
+                raise ValueError(BATCH_LIMIT)
             # Check local data integrity before a queued experiment starts.
             active, waiting = verified_block(exp, completed)
             if (
@@ -658,6 +756,8 @@ def work_loop():
                     continue
             if len(results) != exp['total']:
                 raise ValueError('实验结果数量与快照不吻合')
+            if any(r.get('budget_stop') for r in results):
+                raise ValueError('部分试验因调用预算或用量未知提前停止，未计入评分。')
             if any(r.get('validation_error') for r in results):
                 raise ValueError('存在官方验证器执行错误，成绩不完整；请检查逐题判分详情')
             s.patch(

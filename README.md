@@ -5,20 +5,27 @@
   </picture>
 </h1>
 <p align="center">
-  大模型数据分析与发票 OCR 评测工作台<br>
+  大模型业务场景、数据分析与发票 OCR 评测工作台<br>
   让多个模型回答同一组题，逐题核对答案、工具调用、耗时和费用。<br>
-  数据分析评测采用 <a href="https://github.com/ucbepic/DataAgentBench">Data Agent Benchmark（DAB）</a> 项目的 17 个数据集，共 104 道题。
+  <a href="https://github.com/ucbepic/DataAgentBench">DAB</a> 榜单题集 12 组 54 题 · 固定仓库全题集 17 组 104 题
 </p>
 <p align="center">
   <strong>中文</strong> · <a href="README_en.md">English</a>
 </p>
 <p align="center">
   <a href="#本机启动">快速开始</a> ·
+  <a href="docs/docker.md">Docker</a> ·
+  <a href="docs/agents.md">评测助手与工具 API</a> ·
+  <a href="docs/scenarios.md">AI 构建题集</a> ·
   <a href="#评测任务">评测任务</a> ·
   <a href="#读懂对比报告">对比报告</a> ·
   <a href="docs/usage.md">使用与部署</a> ·
   <a href="docs/development.md">开发指南</a>
 </p>
+
+**换了模型，哪些题开始答错了？** [本机启动](#本机启动)后，无需账号或密钥，打开[示例报告](http://127.0.0.1:8770/demo)，点击「3 负」，并排查看同一道题的 SQL、答案和用时。两个示例模型的总分都是 50%，得分的题却完全不同。
+
+**一次实际试跑**使用同一模型在两个数据库各选一题，每题跑两次。Single-Pass SQL 两次尝试跨库 JOIN 均失败，合计通过 2/4 次，平均 12.0 秒，共用 7,981 Token。可分步查库、使用受限 Python 的 ReAct 通过 3/4 次，平均 20.9 秒，共用 118,620 Token。样本很小，工具权限也有差异。[查看原始条件和三种架构的记录](docs/baseline.md#早期双库子集验证)
 
 ![DAB Lab 实验工作台，展示三种架构的运行进度、实验记录和报告入口](docs/screenshots/workspace.png)
 
@@ -26,13 +33,27 @@
 
 ## 本机启动
 
-准备好 **Windows、Python 3.12 和 Git**，在 PowerShell 中运行以下命令。首次试跑使用内置 SQLite 数据，无需下载完整题库。
+### Docker Compose
+
+在含 `compose.yaml` 的项目根目录运行下面两行。第一行启动工作台，第二行只在首次设置管理员时使用。
+
+```sh
+docker compose up -d --build --wait
+docker compose exec web cat /var/lib/dab/setup-code.txt
+```
+
+项目名为 `dab-lab`，服务名为 `web`，默认容器名为 `dab-lab-web-1`。镜像已包含 DeepSeek Harness。打开[工作台](http://127.0.0.1:8770/)，粘贴一次性初始化码。每位同事可在自己电脑上启动独立工作区。工作区和连接密钥分别保存在两个命名卷，更新时请保留两个卷。[多工作区、模型地址、备份与恢复](docs/docker.md)
+
+### Windows 原生启动
+
+准备好 **Windows、Python 3.12 和 Git**。内嵌评测助手还需 **Node.js 24**，只用传统评测流程可跳过 npm 安装步骤。在 PowerShell 中运行以下命令。首次试跑使用内置 SQLite 数据，无需下载完整题库。
 
 ```powershell
 git clone https://github.com/DingweiLiu0103/DAB-Lab.git
 Set-Location DAB-Lab
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+npm.cmd ci --prefix agent-runtime --omit=dev --ignore-scripts --no-fund --no-audit
 .\.venv\Scripts\python.exe start.py
 ```
 
@@ -40,31 +61,53 @@ python -m venv .venv
 
 以后在仓库根目录执行最后一行即可。端口被占用时，在命令末尾加上 `--port 8771`。如果已激活虚拟环境，也可以运行 `.\start.ps1`。
 
+### 和评测助手对话
+
+打开[评测助手](http://127.0.0.1:8770/#assistant)，在「模型连接」配置一个支持工具调用的模型。例如，发送「帮我为售后工单分流设计 6 道可评分的题，覆盖多重诉求。先让我核对答案，再比较模型 A 和 B」。也可上传 CSV、Excel 或导入同事分享的场景包。发布和启动实验前会列出待确认内容。
+
+平台内嵌官方 DeepSeek Harness 的对话循环。已有智能体可以通过「接入智能体」使用同一套工具。支持 MCP、HTTP 和按授权下载的 OpenAPI 定义。[权限、费用与可运行示例](docs/agents.md)
+
+![评测助手与草稿发布确认](docs/screenshots/assistant-draft.png)
+
 ### 用一道题验证评测流程
 
 1. 打开「模型连接 → 添加模型」，选择[预置供应商或自定义接口](docs/usage.md#模型供应商)，填写模型 ID 和密钥后保存。
-2. 进入「新建实验 → 数据集评测」，只选一个模型，架构只选 **Single-Pass SQL**，重复次数设为 **1**。
-3. 切换到「系统自测」，展开「Retail · 管线自测」的「选题」，只勾选 `revenue`，点击「开始运行」。
+2. 首次使用时，在「实验记录」点击「试跑 Retail 单题」，检查模型后点击「开始运行」。如果已有记录，按下面的步骤手动选题。
+3. 进入「新建实验 → 数据集评测」，只选一个模型，架构只选 **Single-Pass SQL**，重复次数设为 **1**。
+   切换到「系统自测」，展开「Retail · 管线自测」的「选题」，只勾选 `revenue`，点击「开始运行」。
 4. 在「实验记录」中点击实验名称，查看模型生成的 SQL 和判分结果。这道题要求汇总所有已付款订单的金额，正确答案是 **470**。
 
 > 启动工作台无需调用模型。「测试连接」和运行实验会向所选接口发送请求，可能产生费用。上面的单题示例只需一次模型调用，ReAct 和 Plan-and-Execute 则可能多次调用模型。
+
+## 用自己的业务场景比较模型
+
+打开「数据集 → AI 构建题集」写下场景。可以直接做文本分类、信息提取和规则计算，也能上传 CSV / Excel，或者让 AI 生成一张虚构数据表。点击「试用完整样例」可以无需密钥先体验编题、核对和发布。
+
+出题可使用已配置的外部模型，也可选用 [DeepSeek Harness 接入](docs/scenarios.md#选用-deepseek-harness)。文本题由人核对标准答案，表格题由工作台执行只读参考 SQL 算出答案。核对后点「发布并选模型」，用同一题集对比多个模型的正确率、耗时和费用。[从工单分流到双模型对比的完整示例](docs/scenarios.md)
+
+![AI 辅助构建售后工单题集，逐题核对标签与评分方式](docs/screenshots/scenario-review.png)
 
 ## 评测任务
 
 | 任务 | 可以比较什么 | 数据或接口要求 |
 | --- | --- | --- |
-| [官方 DAB](official/README.md) | 同一组题上，一次生成 SQL、多轮查询和先规划再执行的得分差异 | 仓库收录 17 个数据集共 104 题及验证器，需[另行准备运行数据库](docs/usage.md#准备完整题库) |
-| [中文发票 OCR](docs/usage.md#中文发票识别) | 票种、号码、金额、日期的字段准确率和整票通过率 | 本机导入票据，选择 Direct LLM 将整份票据发给视觉模型 |
+| [官方 DAB](official/README.md) | 同一组题上，一次生成 SQL、多轮查询和先规划再执行的得分差异 | 可从[双库试跑 6 题](docs/usage.md#选择-dab-题集)开始，运行数据库按需接入 |
+| [中文发票 OCR](docs/usage.md#中文发票识别) | 整票通过率、逐字段错误、同模型两版提示词的差异 | 拖入 PDF 或图片，手填答案或读取 Excel / JSON，运行时将整份票据发给视觉模型 |
+| [AI 场景题集](docs/scenarios.md) | 比较业务文本处理、结构化输出、表格查询和聚合能力 | 文字描述、CSV / XLSX 或虚构数据。可导出场景包给同事 |
 | [自定义数据](docs/usage.md#自定义数据) | 模型在自己业务数据上的表现 | 导入 JSON，可按精确匹配、数值或集合判分 |
-| [并发性能](docs/usage.md#并发性能测试) | 长短上下文下的首 Token 等待时间、请求耗时和总吞吐量 | 接口需支持流式 Chat Completions 和 `stream_options.include_usage` |
+| [并发性能](docs/usage.md#并发性能测试) | 长短上下文下的 P50 / P95 / P99 延迟、成功率、吞吐量和并发建议 | 接口需支持流式 Chat Completions 和 `stream_options.include_usage` |
 
-完整 DAB 数据下载约 13.6 GB，解压和恢复数据库还需额外空间。数据就绪后，**ReAct** 和 **Plan-and-Execute** 可覆盖全部 104 题。**Single-Pass SQL** 支持其中 53 道不依赖 MongoDB 的题。比较三种架构时，请从这 53 题中选择同一组题。
+「题集预设」包括双库试跑 6 题、文件型 17 题、榜单 54 题和仓库全题集 104 题。范围相同仍需核对工具权限、提示和评测配置。完整 DAB 数据下载约 13.6 GB，解压和恢复数据库还需额外空间。数据就绪后，**ReAct** 和 **Plan-and-Execute** 可覆盖全部 104 题。**Single-Pass SQL** 支持其中 53 道不依赖 MongoDB 的题。比较三种架构时，请从这 53 题中选择同一组题。
 
 | 按来源和能力筛选数据集 | 对比长短上下文的并发性能 |
 | :---: | :---: |
 | [![数据集目录中的官方 DAB 筛选结果和数据库状态](docs/screenshots/datasets.png)](docs/screenshots/datasets.png) | [![不同并发数下的单请求耗时、总耗时、吞吐量和输出速度](docs/screenshots/concurrency.png)](docs/screenshots/concurrency.png) |
 
 ## 读懂对比报告
+
+示例报告中，两个模型得分相同。点开「3 负」里的第一题，可以看到候选模型少写了 `paid = 1`，把未付款订单也算进总额，答案从 60 变成了 105。运行 `python -m dab.reports.demo exports/DAB-Lab-demo.html` 可生成一份能离线点击的示例。
+
+![逐题对照，两侧同时展示第 5 次试验的答案与首次出现差异的 SQL](docs/screenshots/paired-trial.png)
 
 在「实验记录」中点击「报告」，从总分切换到「数据集」，就能看到每个模型擅长哪些任务。下图的模拟实验包含 **24 题 × 3 个模型 × 每题 5 次 = 360 次试验**。Demo-32B 总分最高（81.7%），而在「订单汇总」上，Demo-14B 以 93.3% 领先。
 
@@ -73,7 +116,8 @@ python -m venv .venv
 - **Pass@1** 先对同一题的多次得分取平均，再对每个数据集内的题目取平均，最后对各数据集等权平均。[查看统计方法](docs/usage.md#架构和统计方法)
 - 对比[思考模式](docs/usage.md#思考模式对比)时，可同时查看通过率、耗时和 Token 用量。配置单价且接口返回完整用量后，报告还会显示费用。
 - 点击「引入历史成绩」可对比往期实验。工作台只在所有模型均已完成判分的共同题目上重算成绩，无需再次调用模型。[查看对比条件](docs/usage.md#在报告里比较其他模型)
-- 打开试验详情可逐次核对模型输出和工具调用。报告支持导出 JSON，图表可导出 SVG、600 dpi PNG 或打印为 PDF。[离线导出和复核](docs/usage.md#离线导出和复核)
+- 从「逐题对比」筛出退步、答错或运行异常的题，按重复序号核对两侧工具调用。可勾选题目发起独立的诊断复跑，原始成绩保持不变。
+- 「分享摘要 HTML」只保留匿名汇总，「分析 JSON」用于本地分析。可用 `check_report.py` 按关键题、得分和成本规则做离线检查。图表可导出 SVG、600 dpi PNG 或打印为 PDF。[离线导出和复核](docs/usage.md#离线导出和复核)
 
 ## 数据集来源与致谢
 
@@ -85,9 +129,9 @@ python -m venv .venv
 
 默认运行目录为 `.runtime/official-v6/`，可用 `DAB_DATA_DIR` 切换。每个运行中的服务应使用独立目录。[账号恢复和备份](docs/usage.md#登录与管理)与[外部数据库目录配置](docs/usage.md#准备完整题库)见使用指南。
 
-可用 `--configure-key` 为默认 Qwen4 连接配置密钥。默认地址使用 HTTP，仅适合可信网络。
+新安装的 Qwen4 示例指向本机 `http://127.0.0.1:8000/v1`。已有连接保持原样，请在「模型连接」核对地址和模型 ID。可用 `--configure-key` 为默认连接配置密钥。
 
-模型会收到任务所需的输入，包括查询结果或票据图片。请只使用获准处理这些数据的接口。请勿将密钥、真实票据、运行库或含敏感信息的导出文件提交到仓库。
+生成题目时会发送场景说明和当前出题材料，点击「预览发送内容」可核对范围。业务表格默认只附列名、类型和行数。正式评测时模型会收到任务所需的输入，包括查询结果或票据图片。请只使用获准处理这些数据的接口。请勿将密钥、真实票据、运行库或含敏感信息的导出文件提交到仓库。
 
 ## 开发与反馈
 

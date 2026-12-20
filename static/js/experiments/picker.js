@@ -1,7 +1,8 @@
 // The pinned catalog owns the official question list. A local dataset only
 // makes that exact version runnable; it never replaces the catalog's scope.
 function quickSample(group) {
-  return group.source==='invoice'?['bill-01','bill-05','bill-07']:group.tasks.slice(0,3).map(t=>t.id);
+  const ids=group.tasks.map(t=>t.id), fixed=['bill-01','bill-05','bill-07'];
+  return group.id==='invoice-zh-v2'&&fixed.every(id=>ids.includes(id))?fixed:ids.slice(0,3);
 }
 function experimentBank(clone,datasetId) {
   const local=new Map(state.datasets.map(d=>[d.id,d]));
@@ -20,12 +21,22 @@ function experimentBank(clone,datasetId) {
       engines:spec.engines||saved?.engines||[]};
   }
   groups.push(...catalog.map(d=>official(d,false)));
-  if(catalog.some(d=>local.has(d.dataset_id+'-nohint'))) groups.push(...catalog.map(d=>official(d,true)));
   for(const d of state.datasets) {
     if(d.source==='dab-official') continue;
-    const tasks=d.source==='invoice'?d.questions:(d.task_ids||[]).map(id=>({id,question:'',tags:[]}));
-    groups.push({id:d.id,name:d.name,skill:datasetProfile(d).skill,source:d.source==='invoice'?'invoice':d.source==='demo'?'demo':'custom',engines:d.engines||[],tasks,
+    const tasks=['invoice','scenario-text','scenario-table'].includes(d.source)&&d.questions?d.questions:(d.task_ids||[]).map(id=>({id,question:'',tags:[]}));
+    groups.push({id:d.id,name:d.name,skill:datasetProfile(d).skill,source:localCategory(d),engines:d.engines||[],tasks,
       count:d.task_count,ready:!dbErrors.has(d.id),status:dbErrors.has(d.id)?'连接异常':d.scored_count<d.task_count?`${d.scored_count} 题可评分`:'已就绪'});
+  }
+  // Both versions can be installed from the picker, even on a fresh workspace.
+  groups.push(...catalog.map(d=>official(d,true)));
+  if(clone?.diagnostic){
+    for(let i=groups.length-1;i>=0;i--){
+      const group=groups[i],subset=previous.get(group.id);
+      if(!subset){groups.splice(i,1);continue;}
+      const ids=new Set(subset.tasks.map(t=>t.id));
+      group.tasks=group.tasks.filter(t=>ids.has(t.id));
+      group.count=group.tasks.length;
+    }
   }
   const target=clone?.manifest.datasets[0]?.id || datasetId;
   let source=groups.find(d=>d.id===target)?.source || groups[0]?.source;
@@ -45,8 +56,9 @@ function experimentBank(clone,datasetId) {
     group.initial=group.ready && active;
     group.selected=new Set(group.initial?(quick?quickSample(group):ids):[]);
   }
-  const total=state.official_dab?.catalog_tasks||catalog.reduce((sum,spec)=>sum+spec.tasks,0);
-  return {groups,source,total};
+  const total=clone?.diagnostic?originals.reduce((sum,g)=>sum+g.count,0):
+    state.official_dab?.catalog_tasks||catalog.reduce((sum,spec)=>sum+spec.tasks,0);
+  return {groups,source,total,diagnostic:!!clone?.diagnostic};
 }
 function bankSummary(groups,total) {
   const count=groups.reduce((n,g)=>n+g.count,0);
@@ -60,16 +72,23 @@ function bankSummary(groups,total) {
 function datasetChoices(bank) {
   const names={...sourceNames,plain:'官方 DAB · 无提示'};
   const sources=[...new Set(bank.groups.map(d=>d.source))];
-  const active=bank.groups.filter(d=>d.source===bank.source);
+  const invoices=bank.groups.filter(d=>d.source==='invoice');
+  const first=invoices.find(d=>d.initial)||invoices[0];
+  const active=bank.groups.filter(d=>d.source===bank.source && (d.source!=='invoice'||d===first));
 
   const initial=active.reduce((n,d)=>n+(d.tasks.length?d.selected.size:d.initial?d.count:0),0);
   const tags=bankTagOptions(active);
   const categories=bank.groups.filter(g=>g.source!=='plain');
+  if(!categories.some(g=>g.source==='official')){
+    categories.push(...bank.groups.filter(g=>g.source==='plain').map(g=>({...g,source:'official'})));
+  }
   return `<div class="form-section bank-heading"><span>数据集分类 <small>仅运行当前分类</small></span>
     <select id="data-source" hidden aria-label="当前题库">${sources.map(key=>`<option value="${key}" ${key===bank.source?'selected':''}>${names[key]}</option>`).join('')}</select>
     ${action('管理数据集','manage-bank','','text-btn')}</div>
     ${categoryStrip(categories,bank.source==='plain'?'official':bank.source,true)}
     <div class="bank-controls">
+      ${scopePicker()}
+      ${invoices.length>1?`<select id="invoice-bank" aria-label="选择票据题集" hidden>${invoices.map(d=>`<option value="${esc(d.id)}" ${d===first?'selected':''}>${esc(d.name)} · ${d.count} 份 · ${esc(state.datasets.find(s=>s.id===d.id)?.revision)}</option>`).join('')}</select>`:''}
       <div class="bank-summary">
         <span id="bank-progress" aria-live="polite">已选 ${initial} 题</span>
         <select id="bank-hints" aria-label="官方题目提示版本" hidden><option value="official">带提示</option><option value="plain">无提示</option></select>
@@ -97,7 +116,7 @@ function datasetChoices(bank) {
       return `<fieldset class="dataset-choice" data-idx="${i}" data-source="${d.source}" ${d.source===bank.source?'':'hidden disabled'}>
         <div class="bank-row">
           <label class="bank-name"><input type="checkbox" name="dataset_ids" value="${esc(d.id)}" ${d.initial?'checked':''} ${disabled}>
-          <span>${esc(d.name)}${d.skill?`<small class="bank-skill">${esc(d.skill)}</small>`:''}</span></label>
+          <span>${esc(d.name)}${['text','table'].includes(d.source)?`<small class="bank-skill">${esc(state.datasets.find(s=>s.id===d.id)?.revision)}</small>`:''}${d.skill?`<small class="bank-skill">${esc(d.skill)}</small>`:''}</span></label>
           <span class="bank-state ${d.ready?'ready':''}">${esc(d.status)}</span>
         </div>
         ${d.tasks.length?`<details class="task-list"><summary aria-label="查看 ${esc(d.name)} 的题目">
@@ -129,7 +148,11 @@ function bindQuestionBank(bank,onChange) {
     return {field,data,questions,main:field.querySelector('[name=dataset_ids]'),
       tally:field.querySelector('.bank-tally'),details:field.querySelector('.task-list')};
   });
-  const current=()=>rows.filter(r=>r.data.source===source.value);
+  const invoiceRows=rows.filter(r=>r.data.source==='invoice');
+  const bankSelect=invoiceRows.length>1?$('#invoice-bank'):null;
+  const selectedInvoice=()=>state.datasets.find(d=>d.id===(bankSelect?.value||invoiceRows[0]?.data.id));
+  const visibleGroup=data=>data.source===source.value && (data.source!=='invoice'||!bankSelect||data.id===bankSelect.value);
+  const current=()=>rows.filter(r=>visibleGroup(r.data));
   const hints=$('#bank-hints');
   const sourceButtons=$$('#modal-form [data-bank-source]');
   const switchSource=value=>{
@@ -142,6 +165,18 @@ function bindQuestionBank(bank,onChange) {
 
   const compatible=row=>row.data.ready && !(singleOnly && row.data.engines.includes('mongodb'));
   let singleOnly=false;
+  const syncPreset=bindScopePicker(rows,chosen=>{
+    if(chosen){
+      tag.value='';
+      for(const row of current()){
+        row.main.checked=chosen.has(row);
+        row.questions.forEach(q=>q.input.checked=chosen.has(row));
+        if(row.details)row.details.open=false;
+      }
+      list.scrollTop=0;
+    }
+    onChange();
+  });
   const review=$('#bank-review');
   $('#bank-picked').onclick=event=>{
     const button=event.target.closest('[data-remove-set]');
@@ -180,25 +215,28 @@ function bindQuestionBank(bank,onChange) {
   }
   function update(event,architectures) {
     const changed=event?.target;
-    if(changed===source) tag.value='';
+    const switched=changed===source || (bankSelect && changed===bankSelect);
+    if(bankSelect)bankSelect.hidden=source.value!=='invoice';
+    if(switched) tag.value='';
     const active=current(), totals=bankSummary(active.map(r=>r.data),bank.total);
-    hints.hidden=!totals.official || !bank.groups.some(g=>g.source==='plain');
+    hints.hidden=!totals.official || !['plain','official'].every(key=>bank.groups.some(g=>g.source===key));
     if(totals.official)hints.value=source.value;
     for(const button of sourceButtons)button.setAttribute('aria-pressed',String(button.dataset.bankSource===(totals.official?'official':source.value)));
-    if(changed===source){
+    if(switched){
       tag.innerHTML=bankTagOptions(active.map(r=>r.data));
       review.open=false;
     }
     singleOnly=architectures.includes('single');
+    const preview=syncPreset(active,totals.official&&!bank.diagnostic,singleOnly);
     const runnable=active.filter(compatible);
     const usable=runnable.reduce((n,r)=>n+r.data.count,0);
     const excludeMongo=singleOnly && totals.mongo;
-    const filterable=totals.official||source.value==='invoice';
+    const filterable=totals.official||['invoice','text','table'].includes(source.value);
     const filtered=filterable && tag.value;
-    if(changed===tag || changed===source) list.scrollTop=0;
+    if(changed===tag || switched) list.scrollTop=0;
     let matched=0, availableMatches=0, hiddenCount=0;
     for(const {field,data,main,questions,tally,details} of rows) {
-      field.disabled=field.hidden=data.source!==source.value;
+      field.disabled=field.hidden=!visibleGroup(data);
       if(field.disabled) continue;
       const blocked=data.ready && singleOnly && data.engines.includes('mongodb');
       const stateLabel=field.querySelector('.bank-state');
@@ -221,7 +259,7 @@ function bindQuestionBank(bank,onChange) {
         if(input.checked && label.hidden && data.ready)hiddenCount++;
       }
       if(visible===0) field.hidden=true;
-      if(changed===tag || changed===source) details.open=Boolean(filtered && visible);
+      if(changed===tag || switched) details.open=Boolean(filtered && visible);
       main.checked=visible>0 && checked===visible;
       main.indeterminate=checked>0 && checked<visible;
       tally.textContent=checked?`已选 ${checked} / ${visible} 题`:`${visible} 题`;
@@ -235,12 +273,19 @@ function bindQuestionBank(bank,onChange) {
     if(filtered && matched!==availableMatches)limit.push(`匹配 ${matched} 题，其中 ${matched-availableMatches} 题不可选`);
     if(hiddenCount)limit.push(`另有 ${hiddenCount} 道已选题不在筛选内，仍会运行`);
     if(excludeMongo && totals.available>usable)limit.push(`Single-Pass SQL 不支持 MongoDB，批量选择将跳过 ${totals.available-usable} 题`);
-    if(source.value==='invoice')limit.push('真实票据将发往所选模型接口，请使用可信的视觉模型。发票 10 需支持一次输入 4 张图片。');
-    if(!totals.available)limit.push('当前没有已就绪的数据集，请先在「管理数据集」中接入。');
+    if(source.value==='invoice'){
+      const maxPages=Math.max(1,...active.flatMap(r=>r.data.tasks.map(t=>t.image_ids?.length||1)));
+      limit.push('票据图片将发往所选模型接口，请使用可信的视觉模型。'+(maxPages>1?'本题集单次最多输入 '+maxPages+' 张图片。':''));
+    }
+    if(selection.some(d=>state.datasets.find(item=>item.id===d.id)?.synthetic))limit.push('选题包含 AI 合成数据，成绩仅反映该样本的表现。');
+    if(source.value==='table')limit.push('题目和表结构将发往所选接口。使用智能体时还会发送查询结果，请确认数据可共享。');
+    if(source.value==='text')limit.push('待测模型只收到题目和输出格式。标准答案保存在工作区。');
+    if(!totals.available)limit.push(totals.official&&!bank.diagnostic&&state.official_dab?.presets?.length?
+      '可在「题集预设」选择双库试跑，或到「管理数据集」接入其他数据。':'当前没有已就绪的数据集，请先在「管理数据集」中接入。');
     const available=filtered?availableMatches:usable;
     $('#bank-progress').innerHTML=`<span>${filtered?'筛选后可选':available<totals.count?'当前可选':'可选'} ${available} 题</span>${!count?'<b>已选 0 题</b>':''}`;
-    $('#bank-instruction').textContent=filtered?'勾选只影响匹配题':source.value==='invoice'?'每份票据 1 题 · 一次识别 4 个字段':
-      source.value==='demo'?'仅用于验证评测流程':totals.official && hints.hidden?'带提示 · 勾选整组或展开选题':'勾选整组或展开选题';
+    $('#bank-instruction').textContent=filtered?'勾选只影响匹配题':source.value==='invoice'?'每份票据 1 题 · 一次识别 '+Object.keys(selectedInvoice()?.fields||{}).length+' 个字段':
+      source.value==='demo'?'仅用于验证评测流程':totals.official && hints.hidden?(source.value==='plain'?'无提示':'带提示')+' · 勾选整组或展开选题':'勾选整组或展开选题';
     review.hidden=!count;
     if(!count)review.open=false;
     $('#bank-summary-title').textContent=`已选 ${count} 题 · ${selection.length} 个数据集　${selection.length===1?active.find(r=>r.data.id===selection[0].id).data.name:'查看清单'}`;
@@ -260,7 +305,7 @@ function bindQuestionBank(bank,onChange) {
     $('#bank-matches').textContent=`只选匹配的 ${availableMatches} 题`;
     $('#bank-filter').hidden=!filterable || tag.options.length<2;
     $('#tag-note').hidden=!totals.official;
-    $('#bank-quick').title=source.value==='invoice'?'选取电子发票、的士票、收款收据各 1 份':'选取首个已就绪数据集的前 3 道题';
+    $('#bank-quick').title=sample?.id==='invoice-zh-v2'?'选取电子发票、的士票、收款收据各 1 份':'选取首个已就绪数据集的前 3 道题';
     $('#bank-quick').hidden=!!filtered || !sampleSize || usable<=sampleSize || (!totals.official && source.value!=='invoice');
     if(sample && source.value!=='invoice')$('#bank-quick').title=`替换为 ${sample.name} 的前 ${sampleSize} 题`;
     $('#bank-ready').hidden=!!filtered || (totals.complete && !excludeMongo) || !usable;
@@ -271,7 +316,7 @@ function bindQuestionBank(bank,onChange) {
     $('#bank-full').setAttribute('aria-pressed',String(full && !excludeMongo));
     $('#bank-matches').hidden=!filtered;
     $('#bank-matches').disabled=!availableMatches;
-    return {count,mongo:selection.some(d=>d.mongo),small:selection.some(d=>d.count===1)};
+    return {count,preview,mongo:selection.some(d=>d.mongo),small:selection.some(d=>d.count===1)};
   }
-  return {update,selected,switchSource};
+  return {update,selected,switchSource,selectedInvoice};
 }

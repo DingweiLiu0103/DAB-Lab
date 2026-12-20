@@ -24,12 +24,13 @@ function thinkingTable({pair,series,protocol}) {
     amountText(m.avg_tokens),amountText(m.avg_reasoning_tokens),moneyText(m.avg_cost),
     `${m.passed} / ${m.scored}`
   ]);
-  const text=`开启后 Pass@1 变化 ${deltaText(pair.delta)} 个百分点 · 逐题胜 / 平 / 负　${pair.wins} / ${pair.ties} / ${pair.losses}`;
+  const text=`开启后 Pass@1 变化 ${deltaText(pair.delta)} 个百分点 · ${pairButtons(pair)}`;
   const evidence=pair.signals_consistent?'':' · 按请求分组，接口未提供完整的推理信号';
   return `<section class="panel thinking-comparison"><div class="panel-head">
     <h2>${esc(modelLabel(series[0].model))} · ${esc(protocol)} · 思考模式</h2>
     <small>${pair.paired_questions} 道配对题</small></div>
-    ${reportTable(['请求模式','Pass@1','平均耗时','平均 Token','平均推理 Token','平均费用','通过 / 已评分'],rows,text+evidence)}
+    ${reportTable(['请求模式','Pass@1','平均耗时','平均 Token','平均推理 Token','平均费用','通过 / 已评分'],rows)}
+    <div class="table-foot">${text}${esc(evidence)}</div>
     </section>`;
 }
 function benchmarkPanels(report,families) {
@@ -172,6 +173,8 @@ function benchmarkChart(report,families) {
   const group=report.groups.find(g=>g.models.includes(model));
   const conflict=series.some(s=>s.model.thinking_conflict);
   const sample=report.historical?'（共同 '+group.question_count+' 题）':group?.question_count && group?.repeats?'（'+group.question_count+' 题，每题 '+group.repeats+' 次）':'';
+  const selection=group?.question_scope;
+  const label=selection?' · '+selection.label+' · '+selection.hints+' · '+(selection.commit||'').slice(0,12):'';
   const portable=(columns.length<=4 && series.length<=3) || (columns.length===5 && series.length<=2);
   const wide=columns.length*series.length>24;
   const total=model.total, scored=model.scored;
@@ -187,7 +190,7 @@ function benchmarkChart(report,families) {
         ${paperPlot(series,columns,summary,partial)}
         ${portable?'<div class="figure-narrow">'+paperPlot(series,columns,summary,partial,true)+'</div>':''}
       </div>
-      <figcaption><div>图 1　${esc(name)} ${scope}${caption}${partial?'（部分结果'+coverage+'）':sample}${conflict?' · 推理信号与请求不符':byMode&&!panel.pair.signals_consistent?' · 按请求模式统计，开关效果未确认':''}</div>
+      <figcaption><div>图 1　${esc(name)} ${scope}${caption}${partial?'（部分结果'+coverage+'）':sample}${esc(label)}${conflict?' · 推理信号与请求不符':byMode&&!panel.pair.signals_consistent?' · 按请求模式统计，开关效果未确认':''}</div>
       <div lang="en">Fig. 1.　${esc(detail+english)}${partial?' — partial results':''}</div></figcaption>
       <button class="figure-zoom icon-button" type="button" data-action="figure-zoom" aria-label="放大图表" title="放大图表" aria-pressed="false">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"></circle><path d="M15 15l6 6M6 10h8"></path><path class="zoom-plus" d="M10 6v8"></path></svg>

@@ -7,7 +7,7 @@ const fmt = n => Number(n || 0).toLocaleString('zh-CN');
 const pct = n => n == null ? '—' : (n * 100).toFixed(1) + '%';
 const date = v => v ? new Date(v).toLocaleString('zh-CN', {month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit'}) : '—';
 const json = value => JSON.stringify(value, null, 2);
-const names = {experiments:'实验', report:'实验报告', datasets:'数据集', models:'模型连接', protocol:'评测说明'};
+const names = {experiments:'实验', assistant:'评测助手', report:'实验报告', datasets:'数据集', models:'模型连接', protocol:'评测说明'};
 const thinkingNames={default:'接口默认',off:'关闭思考',on:'开启思考',compare:'开关对比'};
 const thinkingLabel=c=>c.thinking_mode==='level'?'思考等级 '+(c.thinking_level||'—'):thinkingNames[c.thinking_mode]||thinkingNames.default;
 const environmentTags=new Set(['多库查询','异构数据','异构查询','文档查询','official-dab']);
@@ -15,8 +15,8 @@ function questionTags(tags,name){
   return (tags||[]).filter(t=>!environmentTags.has(t) && t!==name);
 }
 const thinkingSuffix=c=>['off','on','level'].includes(c.thinking_mode)?' · '+thinkingLabel(c):'';
-const arch = {single:'Single-Pass SQL', react:'ReAct', plan:'Plan-and-Execute', vision:'Direct LLM'};
-const archHelp = {vision:'直接识别整份票据，一次模型请求返回四个字段，不使用工具。', single:'单轮 SQL，提供表结构后生成并执行一次查询，不进行修复。', react:'交替推理与行动，通过工具查询数据，根据结果继续推理。', plan:'先规划后执行，生成计划后进入 ReAct 工具循环。'};
+const arch = {single:'Single-Pass SQL', react:'ReAct', plan:'Plan-and-Execute', vision:'Direct LLM', text:'文本直答'};
+const archHelp = {text:'每题一次调用，只发送题目和输出格式，按指定规则自动评分。',vision:'直接识别整份票据，一次模型请求返回选定字段，不使用工具。', single:'单轮 SQL，提供表结构后生成并执行一次查询，不进行修复。', react:'交替推理与行动，通过工具查询数据，根据结果继续推理。', plan:'先规划后执行，生成计划后进入 ReAct 工具循环。'};
 const statusNames = {queued:'排队中', running:'运行中', completed:'已完成', failed:'失败', cancelled:'已取消', interrupted:'已中断'};
 const liveStatus = status => ['queued','running'].includes(status);
 let state = {models:[], datasets:[], experiments:[]};
@@ -37,6 +37,21 @@ async function api(url, body) {
   if (!response.ok) throw Object.assign(Error(data.error || '请求失败'),{retryAfter:data.retry_after});
   return data;
 }
+// Keep file handles in this dialog. Only the authenticated local import endpoint receives bytes.
+function readFileBase64(file){
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=()=>resolve(reader.result.split(',')[1]);
+    reader.onerror=()=>reject(Error('无法读取 '+file.name));
+    reader.readAsDataURL(file);
+  });
+}
+function downloadLocalFile(name,blob){
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(blob);link.download=name;link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+}
+
 function toast(text) {
   $('#toast').textContent = text;
   $('#toast').classList.add('show');
@@ -61,6 +76,7 @@ function filterButtons(items, current, actionName) {
   return `<div class="filter-group" role="group" aria-label="筛选">${items.map(([id,label]) => `<button type="button" class="filter-button ${current === id ? 'active' : ''}" aria-pressed="${current === id}" data-action="${actionName}" data-id="${id}">${label}</button>`).join('')}</div>`;
 }
 function resultLabel(r) {
+  if (r.budget_stop) return '<span class="badge">'+(r.budget_stop==='unknown_usage'?'用量未知':'预算停止')+' · 未评分</span>';
   if (r.validation_error) return '<span class="badge failed">判分异常</span>';
   if (r.status === 'cancelled') return badge('cancelled');
   if (r.status === 'failed') return '<span class="badge failed">运行失败</span>';
@@ -78,6 +94,9 @@ function readRoute() {
 
 const paths={
   edit:'M15 5l4 4M4 20l4-1 13-13a1.4 1.4 0 0 0 0-2l-1-1a1.4 1.4 0 0 0-2 0L5 16l-1 4Z',
+  assistant:'M10 4l2.4 6.6L19 13l-6.6 2.4L10 22l-2.4-6.6L1 13l6.6-2.4ZM19 2l.9 2.1L22 5l-2.1.9L19 8l-.9-2.1L16 5l2.1-.9Z',
+  attach:'m8 12 7-7a3.5 3.5 0 0 1 5 5L10 20a5.5 5.5 0 0 1-8-8L12 2M6 15l9-9',
+  send:'M12 20V4M5 11l7-7 7 7', stop:'M6 6h12v12H6Z', check:'m4 12 5 5L20 6',
   plus:'M12 5v14M5 12h14', compare:'M4 7h15m-4-4 4 4-4 4M20 17H5l4 4m-4-4 4-4',
   search:'M20 20l-4.6-4.6M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0Z',
   stack:'M12 3 2.5 8 12 13l9.5-5L12 3Zm-9.5 9L12 17l9.5-5m-19 4 9.5 5 9.5-5',
@@ -88,6 +107,7 @@ const paths={
   history:'M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v5l3 2', run:'M6 4v16l14-8Z',
   plan:'M3 4h5v5H3zm13 11h5v5h-5zM8 6.5h6a4 4 0 0 1 0 8h-4a3 3 0 0 0 0 6H12',
   react:'M4 11a8 8 0 0 1 14-5l2 3m0-5v5h-5M20 13A8 8 0 0 1 6 18l-2-3m0 5v-5h5',
+  text:'M4 5h16M4 10h16M4 15h9M4 20h6',
   vision:'M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5M6 12h12',
   single:'m8 6-6 6 6 6m8-12 6 6-6 6M14 4l-4 16',
   report:'M4 3v17h17M9 15V9m5 6V4m5 11v-4',
@@ -106,7 +126,10 @@ function modal(title,body) {
   dialog.scrollTop=0;
   $('#close-dialog').focus({preventScroll:true});
 }
-function closeModal() { if(!modalBusy) $('#dialog').close(); }
+function mayCloseDialog(){
+  return !modalBusy&&(!$('#sc-editor[data-dirty=true]')||confirm('还有未保存的题目或修改。确定放弃本次修改并关闭吗？'));
+}
+function closeModal() { if(mayCloseDialog()) $('#dialog').close(); }
 function formActions(label,extra='') {
   return `<div class="inline-error" id="form-error" role="alert"></div><div class="form-actions">${extra}<button type="button" class="btn ghost" data-action="close">取消</button><button type="submit" class="btn primary">${label}</button></div>`;
 }

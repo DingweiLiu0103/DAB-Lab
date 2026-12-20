@@ -94,6 +94,13 @@ main .ds-panel .ds-tools :is(select,input.search){height:36px;min-height:36px;fo
   .bank-heading .text-btn{font-size:12px}
   #bank-instruction{width:100%}
 }
+#bank-scope,.ds-scopes{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;color:var(--muted);font-size:13px;padding-bottom:10px}
+#bank-scope{margin-bottom:8px;border-bottom:1px solid var(--line)}
+#bank-scope select,.ds-scopes select{width:auto;max-width:100%;font-size:14px;min-height:32px;padding-block:4px}
+#scope-note{flex:1;min-width:min(190px,100%);overflow-wrap:anywhere}
+#bank-scope button{font-size:13px}
+.report-scope{font-size:14px;line-height:1.75;color:var(--secondary);margin-bottom:10px}
+.report-scope small{display:block;font-size:13px;color:var(--muted)}
 .bank-controls{border:1px solid var(--line);border-radius:8px 8px 0 0;background:var(--wash);padding:10px 12px}
 .bank-summary,.bank-tools,.bank-presets,#bank-filter,#bank-progress{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px}
 .bank-summary,.bank-tools{justify-content:space-between}

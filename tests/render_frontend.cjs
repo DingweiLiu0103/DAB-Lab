@@ -42,7 +42,19 @@ vm.runInContext(`
     reportView.tab=tab;
     views[tab]=reportsPage();
   }
+  assert.match(views.questions,/逐题对比组/);
+  assert.match(views.questions,/复跑/);
+  assert.match(views.questions,/query1/);
+  assert.equal(firstToolDifference([{trace:[{event:'tool',name:'db',arguments:{a:1,b:2}}]},
+    {trace:[{event:'tool',name:'db',arguments:{b:2,a:1}}]}]),-1);
+  assert.equal(firstToolDifference([{trace:[]},{trace:[{event:'tool',name:'db',arguments:{}}]}]),0);
   assert.match(views.overview,/同一模型的架构差异/);
+  assert.match(views.overview,/data-action="q-linked"/);
+  assert.match(resultLabel({status:'failed',budget_stop:'trial_tokens'}),/预算停止 · 未评分/);
+  const link=fixtures.report.architecture_pairs[0];
+  assert.ok(pairButtons(link).includes('q-linked'));
+  assert.ok(questionPanels(fixtures.report).some(p=>p.b?.experiment_id===link.candidate_experiment_id&&p.a.experiment_id===link.baseline_experiment_id));
+  assert.match(thinkingTable({pair:{...link,architecture:'react'},series:[0,1].map(i=>({model:fixtures.report.groups[i].models[0],label:String(i)})),protocol:'ReAct'}),/data-action="q-linked"/);
   assert.match(views.overview,/基准得分柱状图/);
   assert.match(views.overview,/class="score-bar"/);
   const scores=[0,null,1].map((v,i)=>({model_name:'M'+i,model:'test',scored:v===null?0:1,passed:v,total:1,pass1:v}));
@@ -207,6 +219,24 @@ vm.runInContext(`
   assert.match(views.contextResults,/HTTP 429 × 1/);
   assert.match(views.contextResults,/320.00/);
   assert.doesNotMatch(views.contextResults,/P[0-9]{2}|TPOT|TTFT|Pass@1/);
+  const latencies={...testRun,config:{...testRun.config,levels:[1,2,4],targets:[256],mode:'short',requests_per_level:100},
+    results:[1,2,4].map(width=>({...testRow,target:256,concurrency:width,peak:width,total:100,success:100,failed:0,
+      success_rate:1,p50_ms:1000,p95_ms:2000,p99_ms:2500,p50_ttft_ms:100,p95_ttft_ms:200*width,p99_ttft_ms:950}))};
+  const dist=benchmarkSeries(latencies)[0];
+  assert.equal(recommendedLevel(latencies,dist,latencyDefaults).width,4);
+  assert.equal(recommendedLevel(latencies,dist,{...latencyDefaults,first:'0.5'}).width,2);
+  assert.equal(recommendedLevel({...latencies,status:'cancelled'},dist,latencyDefaults),null);
+  assert.equal(recommendedLevel({...latencies,config:{...latencies.config,requests_per_level:null}},dist,latencyDefaults),null);
+  assert.equal(checkedLimits({...latencyDefaults,success:''}),null);
+  assert.equal(checkedLimits({...latencyDefaults,success:'101'}),null);
+  dist.rows[2].success_rate=.95;dist.rows[2].success=95;dist.rows[2].failed=5;
+  dist.rows[1].peak=1;
+  assert.equal(recommendedLevel(latencies,dist,latencyDefaults).width,1);
+  dist.rows[0].success=10;dist.rows[0].failed=90;
+  assert.equal(recommendedLevel(latencies,dist,latencyDefaults),null);
+  views.latency=detailPage(latencies,null);
+  assert.match(views.latency,/建议 4 路/);
+  assert.match(views.latency,/耗时 P99/);
   state.experiments.unshift(testRun);
   views.speedIndex=experimentsPage();
   assert.ok(views.speedIndex.includes('href="#experiments/speed"'));
@@ -367,7 +397,7 @@ vm.runInContext(`
   }
   let fields=mockFields(experimentBank());
   const models=e.models.map((m,i)=>({name:'model_ids',value:m.id,checked:!i}));
-  const architectures=Object.keys(arch).filter(k=>k!=='vision').map(value=>({value,checked:value==='react'}));
+  const architectures=Object.keys(arch).filter(k=>!['vision','text'].includes(k)).map(value=>({value,checked:value==='react'}));
   const pending={prepend(node){this.note=node},querySelector(){return this.cancel},cancel:{}};
   globalThis.window={addEventListener(){},removeEventListener(){}};
   globalThis.setInterval=()=>1;
@@ -504,7 +534,8 @@ vm.runInContext(`
     newExperiment();
   };
   resetPicker();
-  assert.equal(fields.length,18);
+  assert.equal(fields.length,35); // 17 datasets with and without hints plus Retail.
+  assert.equal(controls['#bank-hints'].hidden,false);
   assert.ok(fields[2].main.disabled); // A registered catalog row with no local data.
   assert.equal(fields[2].tasks.filter(t=>!t.disabled).length,0);
   assert.match(views.catalogPicker,/17 个数据集 · 104 题/);
@@ -553,6 +584,11 @@ vm.runInContext(`
   const mixed=experimentBank({manifest:{datasets:[
     {id:'set0',tasks:[{id:'query1'}]}, {id:noHint.id,tasks:[{id:'query2'}]}
   ]}});
+  const diag=experimentBank({diagnostic:{kind:'selection'},manifest:{datasets:[{id:noHint.id,tasks:[{id:'query2'}]}]}});
+  assert.equal(diag.total,1);
+  assert.equal(diag.source,'plain');
+  assert.match(datasetChoices(diag),/1 个数据集 · 1 题/);
+  assert.deepEqual([...quickSample({id:'invoice-zh-v2',tasks:[{id:'bill-02'}]})],['bill-02']);
   assert.equal(mixed.source,'replay');
   assert.equal(mixed.groups.filter(g=>g.source==='replay').length,2);
   assert.equal(mixed.groups.filter(g=>g.source==='replay').map(g=>[...g.selected][0]).join(','),'query1,query2');
@@ -699,6 +735,22 @@ vm.runInContext(`
   assert.doesNotMatch(ocrReview(ocrRows),/发票1.pdf/);
   ocrState.field='发票号码';
   assert.doesNotMatch(ocrReview(ocrRows),/发票4.pdf/);
+  assert.ok(!ocrCsv(ocrRows).includes('发票4.pdf'));
+  ocrState.field='发票类型';
+  const csvExample=ocrCsv(ocrRows.map(r=>({...r,model_name:'=SUM(1,1)'})));
+  assert.ok(csvExample.includes("'=SUM(1,1)"));
+  assert.ok(!csvExample.includes('发票号码'));
+  const promptLink=historyHref({...selected,prompt_model_id:'m1'});
+  assert.equal(historyOptions(promptLink.split('?')[1]).prompt_model_id,'m1');
+  const promptRow=(wrong,i)=>({invoice_fields:{号码:{passed:1,scored:2}},
+    questions:[{dataset_id:'d',task_id:'t1',scores:i?[1,0]:[0,1],errors:{},wrong_fields:{号码:[wrong]}}]});
+  const paired={scope:[{id:'d',name:'票据'}],models:[promptRow(0,0),promptRow(1,1)]};
+  assert.equal(promptFieldCounts(paired)[0].fixed,1);
+  assert.equal(promptFieldCounts(paired)[0].broken,1);
+  const turns=reviewRows({a:paired.models[0],b:paired.models[1],g:paired,prompts:true,history:true},false);
+  assert.ok(turns[0].fixed&&turns[0].broken);
+  assert.equal(turns[0].added[0],'号码');
+  assert.equal(fieldMistakes(turns[0].a,'toString').length,0);
   const skipped={...ocrRows[0],passed:null,status:'failed'};
   assert.equal(ocrCounts(ocrModels({...sample,results:[skipped]})[0]).rate,null);
   assert.equal(ocrMistakes(skipped).length,0);

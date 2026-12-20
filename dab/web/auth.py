@@ -105,7 +105,10 @@ class Accounts:
         return None
 
     def session(self, header, touch=False):
-        key = self.key(header)
+        return self.session_by_key(self.key(header), touch)
+
+    def session_by_key(self, key, touch=False):
+        """Check a server-held session digest without retaining the login cookie."""
         with self.lock:
             item = self.sessions.get(key)
             if not item:
@@ -140,7 +143,8 @@ class Accounts:
     def fail(self, action):
         now = time.monotonic()
         count, last = self.failures.get(action, (0, 0))
-        count = 1 if now - last >= 300 else count + 1
+        # Test the absolute boundary to avoid cancellation at exactly five minutes.
+        count = 1 if now >= last + 300 else count + 1
         self.failures[action] = (count, now)
         message = {
             'setup': '初始化码不正确，请选择当前工作台的 setup-code.txt。',

@@ -8,6 +8,7 @@ from collections import Counter, defaultdict
 from itertools import combinations
 from statistics import fmean
 
+from dab.datasets import scopes
 from dab.models import providers, thinking_levels
 
 BOOTSTRAP_DRAWS = 2000
@@ -44,6 +45,7 @@ def _conditions(exp, across_architectures=False, across_thinking=False):
             'config': config,
             'grading_kind': exp.get('grading_kind'),
             'commit': exp.get('benchmark_commit'),
+            'diagnostic': exp.get('diagnostic'),
         }
     )
 
@@ -136,6 +138,8 @@ def _score(row, official):
 
 
 def _failure(row, score):
+    if row.get('budget_stop'):
+        return '用量未知' if row['budget_stop'] == 'unknown_usage' else '预算停止'
     if _validator_error(row):
         return '判分异常'
     if row.get('status') == 'cancelled':
@@ -202,6 +206,18 @@ def _measure(model, exp, rows, tasks, repeats, datasets, tag_tasks):
             invalid += 1
             continue
         by_key[(*task_key, rep)].append(row)
+    # Keep raw questions, answers and traces out of shareable reports.
+    # The array index is the original repeat, including gaps from cancelled runs.
+    questions = {
+        key: {
+            'dataset_id': key[0],
+            'task_id': key[1],
+            'scores': [None] * repeats,
+            'errors': {},
+            'wrong_fields': {},
+        }
+        for key in tasks
+    }
     field_scores = defaultdict(list)
     paired, durations, tokens, costs = {}, [], [], []
     clusters, tools = defaultdict(list), defaultdict(Counter)
@@ -212,6 +228,7 @@ def _measure(model, exp, rows, tasks, repeats, datasets, tag_tasks):
     reasoning, detected = [], 0
     for key, records in by_key.items():
         if len(records) != 1:
+            questions[key[:2]]['errors'][key[2]] = '重复记录'
             invalid += len(records)
             continue
         row = records[0]
@@ -222,10 +239,14 @@ def _measure(model, exp, rows, tasks, repeats, datasets, tag_tasks):
         if row.get('reasoning_detected') or (type(count) is int and count > 0):
             detected += 1
         scored = _score(row, key[0] in official)
+        question = questions[key[:2]]
+        question['scores'][key[2]] = scored
         if scored is not None:
             if row.get('grading_kind') == 'invoice':
                 for field, outcome in (row.get('grading') or {}).get('fields', {}).items():
                     field_scores[field].append(outcome['passed'])
+                    if not outcome['passed']:
+                        question['wrong_fields'].setdefault(field, []).append(key[2])
             paired[key] = scored
             clusters[key[:2]].append(scored)
             if type(row.get('strict_passed')) is bool:
@@ -235,6 +256,8 @@ def _measure(model, exp, rows, tasks, repeats, datasets, tag_tasks):
         failure = _failure(row, scored)
         if failure:
             failures[failure] += 1
+            if failure != '答案未通过':
+                question['errors'][key[2]] = failure
         validation_errors += int(_validator_error(row))
         if _number(row.get('seconds')):
             durations.append(row['seconds'])
@@ -290,6 +313,7 @@ def _measure(model, exp, rows, tasks, repeats, datasets, tag_tasks):
     counted = bool(observed and len(reasoning) == observed)
     conflict = bool((mode == 'off' and detected) or (mode == 'on' and counted and not detected))
     metrics = {
+        'questions': list(questions.values()),
         'invoice_fields': {k: {'passed': sum(v), 'scored': len(v)} for k, v in field_scores.items()},
         'thinking_mode': mode,
         'thinking_level': exp['config'].get('thinking_level'),
@@ -479,6 +503,8 @@ def _group(key, cohort, baseline_id, architecture_entries):
             'temperature',
             'max_tokens',
             'max_steps',
+            'max_trial_tokens',
+            'max_batch_calls',
             'trial_timeout',
             'concurrency',
         )
@@ -544,6 +570,9 @@ def _group(key, cohort, baseline_id, architecture_entries):
         not m['reasoning_detected_trials'] and m['reasoning_tokens'] is None for m in models
     ):
         warnings.append('按请求的思考模式展示。接口未提供足够的推理用量信息，无法确认开关实际生效。')
+    diagnostic = first.get('diagnostic')
+    if diagnostic:
+        warnings.append('诊断复跑只覆盖所选题目，不替换原成绩，不用于正式选型。')
     if not complete:
         warnings.append('存在未完成、未评分、重复或与快照不符的记录。仅统计可用结果，不推断选型结论。')
         for model in models:
@@ -559,7 +588,7 @@ def _group(key, cohort, baseline_id, architecture_entries):
     if synthetic:
         warnings.append('合成发票仅用于字段识别测试，结果不代表真实票据表现。')
     elif first.get('grading_kind') == 'invoice':
-        warnings.append('整票通过要求类型、号码、金额和日期全部正确。字段准确率按已评分票据统计。')
+        warnings.append('整票通过要求所选字段全部正确。字段准确率按已评分票据统计。')
     elif demo:
         warnings.append('含演示数据，不用于正式选型。')
     if repeats == 1:
@@ -576,10 +605,14 @@ def _group(key, cohort, baseline_id, architecture_entries):
         for mid, entry in measured.items():
             if mid != baseline_id:
                 same = bool(targets[mid][1]) and targets[baseline_id] == targets[mid]
-                pairs.append(_pair(measured[baseline_id], entry, complete, repeats, demo or synthetic, same))
+                pair = _pair(measured[baseline_id], entry, complete, repeats, demo or synthetic, same)
+                if diagnostic:
+                    pair.update(decision='insufficient', reason='诊断复跑结果仅供排查，不推断换模收益。')
+                pairs.append(pair)
     experiment_ids = [exp['id'] for exp in cohort]
     return {
         'group_id': _digest([key, experiment_ids])[:16],
+        **({'diagnostic': diagnostic} if diagnostic else {}),
         'architecture': config['architecture'],
         **(
             {
@@ -601,10 +634,23 @@ def _group(key, cohort, baseline_id, architecture_entries):
         'python_tool': bool(manifest.get('python_tool')),
         'budget': {
             k: config.get(k)
-            for k in ('temperature', 'max_tokens', 'max_steps', 'trial_timeout', 'concurrency')
+            for k in (
+                'temperature',
+                'max_tokens',
+                'max_steps',
+                'trial_timeout',
+                'concurrency',
+                'max_trial_tokens',
+                'max_batch_calls',
+            )
         },
         'experiment_ids': experiment_ids,
         'scope': scope,
+        **(
+            {'question_scope': scopes.describe(datasets, first.get('benchmark_commit'))}
+            if first.get('grading_kind') == 'official-dab'
+            else {}
+        ),
         'question_count': len(tasks),
         'repeats': repeats,
         'complete': complete,

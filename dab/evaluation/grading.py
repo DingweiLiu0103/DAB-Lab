@@ -27,8 +27,13 @@ def score(answer, task):
                     a, b, rel_tol=float(task.get('rtol', 1e-6)), abs_tol=float(task.get('atol', 1e-8))
                 )
             )
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, OverflowError):
             return False
+    if kind == 'json':
+        # Canonical JSON also distinguishes booleans from the numbers 0 and 1.
+        return json.dumps(answer, sort_keys=True, ensure_ascii=False) == json.dumps(
+            expected, sort_keys=True, ensure_ascii=False
+        )
     if kind == 'set':
         if not isinstance(answer, list) or not isinstance(expected, list):
             return False
@@ -107,6 +112,7 @@ def stats(results):
         'pass1': sum(dataset_scores.values()) / len(dataset_scores) if dataset_scores else None,
         'by_dataset': dataset_scores,
         'tokens': sum(r.get('tokens', 0) for r in results),
+        'usage_known': all(r.get('usage_known', True) for r in results),
         'seconds': sum(r.get('seconds', 0) for r in results),
         'cost': sum(r.get('cost') or 0 for r in results)
         if results and all(r.get('cost') is not None for r in results)

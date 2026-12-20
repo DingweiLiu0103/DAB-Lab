@@ -1,4 +1,4 @@
-"""Local persistence. Credentials use Windows DPAPI, never browser storage."""
+"""Local persistence. Credentials use Windows DPAPI or a local application key."""
 
 import base64
 import ctypes
@@ -49,6 +49,9 @@ def init():
         db.execute(
             'CREATE TABLE IF NOT EXISTS objects (kind TEXT, id TEXT, payload TEXT, PRIMARY KEY(kind,id))'
         )
+        db.execute('''CREATE TABLE IF NOT EXISTS call_budgets (
+            batch TEXT PRIMARY KEY, calls INTEGER NOT NULL, cap INTEGER NOT NULL
+        )''')
         db.execute('''CREATE TABLE IF NOT EXISTS trials (
             experiment TEXT, dataset TEXT, task TEXT, model TEXT, iteration INTEGER,
             payload TEXT NOT NULL, PRIMARY KEY(experiment,dataset,task,model,iteration))''')
@@ -57,6 +60,12 @@ def init():
 def save_trials_batch(experiments):
     """Commit all architecture snapshots or none of them."""
     with LOCK, connect() as db:
+        budgets = {
+            (e.get('batch_id') or e['id'], e['config']['max_batch_calls'])
+            for e in experiments
+            if e.get('config', {}).get('max_batch_calls')
+        }
+        db.executemany('INSERT INTO call_budgets VALUES (?,0,?)', budgets)
         db.executemany(
             'INSERT INTO objects VALUES (?,?,?)',
             [
@@ -64,6 +73,28 @@ def save_trials_batch(experiments):
                 for exp in experiments
             ],
         )
+
+
+def reserve_call(exp):
+    """Commit the reservation before the request, even if the process exits mid-call."""
+    with LOCK, connect() as db:
+        key = exp.get('batch_id') or exp['id']
+        return (
+            db.execute(
+                'UPDATE call_budgets SET calls=calls+1 WHERE batch=? AND cap=? AND calls<cap',
+                (key, exp['config']['max_batch_calls']),
+            ).rowcount
+            == 1
+        )
+
+
+def batch_calls(exp):
+    with connect() as db:
+        row = db.execute(
+            'SELECT calls FROM call_budgets WHERE batch=? AND cap=?',
+            (exp.get('batch_id') or exp['id'], exp['config']['max_batch_calls']),
+        ).fetchone()
+        return row[0] if row else None
 
 
 def save_trial(ident, trial, stats):
@@ -153,7 +184,11 @@ class Blob(ctypes.Structure):
 
 def protect(text, decrypt=False):
     if os.name != 'nt':
-        raise ValueError('此版本的持久密钥保管需要 Windows DPAPI；其他系统请使用 DAB_API_KEY 环境变量')
+        from dab import credentials
+
+        return credentials.protect(text, decrypt, os.environ.get('DAB_KEY_DIR') or DATA / 'keys')
+    if decrypt and text.startswith('fernet:'):
+        raise ValueError('此凭据来自其他系统，请在模型连接中重新配置密钥。')
     raw = base64.b64decode(text) if decrypt else text.encode()
     buf = ctypes.create_string_buffer(raw)
     source = Blob(len(raw), ctypes.cast(buf, ctypes.POINTER(ctypes.c_ubyte)))
@@ -185,12 +220,32 @@ def public_model(model):
     }
 
 
+def fixed_invoice_warning(registered=None):
+    from dab.datasets import invoice
+
+    if not invoice.root().exists():
+        if registered is None:
+            registered = (DATA / 'state.sqlite').is_file() and any(
+                d['id'] == invoice.DATASET for d in all_of('datasets')
+            )
+        if not registered:
+            return ''
+    try:
+        invoice.verify_package()
+    except (OSError, ValueError):
+        return '固定票据包缺失或校验失败，该题集已暂停使用。可恢复原文件，或通过「导入票据」单独添加。'
+    return ''
+
+
 def seed():
     init()
     from dab.datasets import invoice
 
-    if (invoice.root() / 'labels.json').is_file():
-        catalog = invoice.dataset()
+    try:
+        catalog = invoice.dataset() if invoice.root().exists() and not fixed_invoice_warning() else None
+    except (OSError, ValueError):
+        catalog = None
+    if catalog:
         with LOCK, connect() as db:
             db.execute(
                 "DELETE FROM objects WHERE kind='datasets' AND id='invoice-zh-v1' AND json_extract(payload,'$.source')='invoice'"
@@ -204,9 +259,9 @@ def seed():
             'models',
             {
                 'id': 'default',
-                'name': 'Qwen4 默认连接',
+                'name': 'Qwen4 本地示例',
                 'model': 'Qwen4-35B-A3B',
-                'base_url': 'http://27.154.56.66:8000/v1',
+                'base_url': 'http://127.0.0.1:8000/v1',
                 'secret': '',
                 'input_price': 0,
                 'output_price': 0,

@@ -5,20 +5,27 @@
   </picture>
 </h1>
 <p align="center">
-  A local workbench for evaluating LLMs on data analysis and Chinese invoice OCR.<br>
+  A local workbench for evaluating LLMs on business tasks, data analysis and Chinese invoice OCR.<br>
   Give models the same questions and compare answers, tool calls, latency and cost.<br>
-  Data analysis evaluations use 104 questions across 17 datasets from <a href="https://github.com/ucbepic/DataAgentBench">Data Agent Benchmark (DAB)</a>.
+  <a href="https://github.com/ucbepic/DataAgentBench">DAB</a> leaderboard set · 54 questions in 12 datasets · full pinned repository · 104 questions in 17 datasets
 </p>
 <p align="center">
   <a href="README.md">中文</a> · <strong>English</strong>
 </p>
 <p align="center">
   <a href="#run-locally">Quick start</a> ·
+  <a href="docs/docker.md">Docker</a> ·
+  <a href="docs/agents.md">Assistant and tool API</a> ·
+  <a href="docs/scenarios.md">AI-assisted datasets</a> ·
   <a href="#evaluation-tasks">Evaluation tasks</a> ·
   <a href="#reading-a-comparison-report">Reports</a> ·
   <a href="docs/usage.md">Usage guide</a> ·
   <a href="docs/development.md">Development guide</a>
 </p>
+
+**Which questions did the new model start getting wrong?** [Start the app](#run-locally), open the [sample report](http://127.0.0.1:8770/demo) and click **3 负** (3 losses). Compare SQL, answers and latency side by side. Both sample models score 50% overall, yet they pass completely different questions. No account or API key is needed.
+
+**A run from the project log** used one model on two questions, twice each. Single-Pass SQL failed both attempts at a cross-database join and passed 2/4 trials, averaging 12.0 seconds and using 7,981 tokens in total. ReAct could query in stages and use restricted Python. It passed 3/4 trials, averaging 20.9 seconds and using 118,620 tokens. This tiny sample also involves different tool permissions. [See the setup and all three architectures](docs/baseline.md#早期双库子集验证)
 
 ![Experiment dashboard with live progress across three architectures, past runs and links to reports](docs/screenshots/workspace.png)
 
@@ -26,13 +33,27 @@
 
 ## Run locally
 
-Start with **Windows, Python 3.12 and Git**. Run these commands in PowerShell. The first example uses a built-in SQLite database, so you can skip the full benchmark download.
+### Docker Compose
+
+Run these commands from the folder containing `compose.yaml`. The second command displays a one-time code for the first sign-in.
+
+```sh
+docker compose up -d --build --wait
+docker compose exec web cat /var/lib/dab/setup-code.txt
+```
+
+Compose uses project `dab-lab`, service `web` and container `dab-lab-web-1` by default. The image includes DeepSeek Harness. Open [DAB Lab](http://127.0.0.1:8770/) and paste the code to set up your account. Use an independent workspace per colleague. Keep both named volumes when updating. The [deployment guide](docs/docker.md) covers multiple instances, host model endpoints and backups.
+
+### Windows and Python
+
+Start with **Windows, Python 3.12 and Git**. The embedded assistant also requires **Node.js 24**. You can skip the npm step for the regular evaluation UI. Run these commands in PowerShell. The first example uses a built-in SQLite database, so you can skip the full benchmark download.
 
 ```powershell
 git clone https://github.com/DingweiLiu0103/DAB-Lab.git
 Set-Location DAB-Lab
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+npm.cmd ci --prefix agent-runtime --omit=dev --ignore-scripts --no-fund --no-audit
 .\.venv\Scripts\python.exe start.py
 ```
 
@@ -40,33 +61,51 @@ Open [http://127.0.0.1:8770](http://127.0.0.1:8770). On the first visit, select 
 
 To start the app again, run the last command from the repository root. Append `--port 8771` if the default port is busy. With the virtual environment activated, you can also run `.\start.ps1`.
 
+### Work with the evaluation assistant
+
+Save a model that supports tool calls, then open [评测助手](http://127.0.0.1:8770/#assistant). Describe a scenario, upload a CSV or Excel file, or import a shared scenario package. The embedded DeepSeek Harness agent can draft and validate questions, propose a comparison and interpret aggregate results. Review questions and confirm the models and call budget before the run starts.
+
+Under **接入智能体** you can issue a temporary scoped token for another agent, copy an MCP configuration or download the OpenAPI definition. See the [tool guide and Python examples](docs/agents.md).
+
 ### Run your first question
 
 The interface and detailed guides are in Chinese. The steps below include the labels you’ll see on screen.
 
 1. Open **模型连接 → 添加模型** (Model connections → Add model). Choose a [provider or custom endpoint](docs/usage.md#模型供应商), enter the model ID and API key, then save.
-2. Go to **新建实验 → 数据集评测** (New experiment → Dataset evaluation). Choose one model, select only **Single-Pass SQL** and set the repeat count to **1**.
-3. Under **系统自测** (Self-test), open **选题** (Select questions) for **Retail · 管线自测**. Select only `revenue` and click **开始运行** (Start).
+2. If you have no runs yet, click **试跑 Retail 单题** (Try one Retail question) under **实验记录** (Experiments). Check your model and click **开始运行** (Start). For an existing workspace, select the question manually in the next step.
+3. Go to **新建实验 → 数据集评测** (New experiment → Dataset evaluation). Choose one model, select only **Single-Pass SQL** and set the repeat count to **1**.
+   Under **系统自测** (Self-test), open **选题** (Select questions) for **Retail · 管线自测**. Select only `revenue` and click **开始运行** (Start).
 4. Open the run by name under **实验记录** (Experiments). Inspect the generated SQL and grade. The question asks for the sum of all paid orders. The expected answer is **470**.
 
 > Starting the workbench makes no model calls. Testing a connection or running an experiment sends requests to the selected endpoint and may incur charges. This example makes one model call. ReAct and Plan-and-Execute can make several calls per trial.
+
+## Build a dataset for your team
+
+Open **数据集 → AI 构建题集** (Datasets → Build with AI). Describe a text task, upload a CSV or Excel sheet, or have AI generate a small synthetic table. **试用完整样例** opens a ready-to-edit example without an API key. [Scenario walkthrough](docs/scenarios.md)
+
+Use a configured model as the author, or connect [DeepSeek Harness via MCP](docs/scenarios.md#选用-deepseek-harness). Preview the outbound context before generation. Review text labels and locally calculated SQL answers, then publish a frozen version and choose the models to compare. Share a scenario package without including the original business table, credentials or chat history.
 
 ## Evaluation tasks
 
 | Task | What you can compare | Requirements |
 | --- | --- | --- |
-| [Official DAB questions](official/README.md) | Single-pass SQL generation, iterative queries and planning before execution on the same questions | The repository includes 104 questions across 17 datasets and their verifiers. [Set up the databases separately](docs/usage.md#准备完整题库). |
-| [Chinese invoice OCR](docs/usage.md#中文发票识别) | Accuracy by field (type, number, amount and date) and exact matches across all four fields | Import samples locally. Direct LLM sends all pages of an invoice to a vision model in a single request. |
+| [Business scenarios](docs/scenarios.md) | Text classification, structured extraction, calculations and tabular analysis | Text brief, CSV, XLSX, synthetic data or an existing scenario package |
+| [Official DAB questions](official/README.md) | Single-pass SQL generation, iterative queries and planning before execution on the same questions | Start with [six questions across two datasets](docs/usage.md#选择-dab-题集). Attach databases as needed. |
+| [Chinese invoice OCR](docs/usage.md#中文发票识别) | Field errors, whole-invoice accuracy and two prompts on the same model | Drop PDFs or images, then enter labels or load Excel / JSON. A trial sends all pages to the vision model. |
 | [Custom datasets](docs/usage.md#自定义数据) | Answers on your own data | Import JSON with exact, numeric or set-based grading. |
-| [Concurrency tests](docs/usage.md#并发性能测试) | Time to first token, request latency and throughput for short and long inputs | The endpoint must support streaming Chat Completions and `stream_options.include_usage`. |
+| [Concurrency tests](docs/usage.md#并发性能测试) | P50 / P95 / P99 latency, success rate, throughput and suggested concurrency for each context length | The endpoint must support streaming Chat Completions and `stream_options.include_usage`. |
 
-The full DAB download is about 13.6 GB. Allow extra space to unpack the files and restore the databases. **ReAct** and **Plan-and-Execute** support all 104 questions once the databases are ready. For a three-way comparison, use the same selection from the 53 questions that **Single-Pass SQL** supports. These questions have no MongoDB dependencies.
+Presets cover a six-question starter, 17 file-backed questions, the 54-question leaderboard set and all 104 questions in the pinned tree. Check tool access, hints and settings before comparing scores. The full DAB download is about 13.6 GB. Allow extra space to unpack the files and restore the databases. **ReAct** and **Plan-and-Execute** support all 104 questions once the databases are ready. For a three-way comparison, use the same selection from the 53 questions that **Single-Pass SQL** supports. These questions have no MongoDB dependencies.
 
 | Filter datasets by source and capability | Compare concurrency across context lengths |
 | :---: | :---: |
 | [![Filtered DAB datasets and database readiness](docs/screenshots/datasets.png)](docs/screenshots/datasets.png) | [![Request latency, total duration, throughput and output speed at different concurrency levels](docs/screenshots/concurrency.png)](docs/screenshots/concurrency.png) |
 
 ## Reading a comparison report
+
+The demo models tie on the overall score. Open the first of the **3 负** (3 losses) and look at the two SQL queries. The candidate omitted `paid = 1`, including unpaid orders and changing the answer from 60 to 105. Run `python -m dab.reports.demo exports/DAB-Lab-demo.html` to generate an interactive offline copy.
+
+![The fifth trial for both models with the first different SQL call highlighted](docs/screenshots/paired-trial.png)
 
 Open **报告** (Report) from the experiment list and switch from the overall score to **数据集** (Datasets). In this simulated run, **24 questions × 3 models × 5 repetitions = 360 trials**. Demo-32B leads overall at 81.7%, while Demo-14B scores highest on order aggregation (订单汇总) at 93.3%.
 
@@ -75,7 +114,8 @@ Open **报告** (Report) from the experiment list and switch from the overall sc
 - **Pass@1** averages repeated scores for each question, then weights questions equally within each dataset and datasets equally in the overall score. [Scoring method](docs/usage.md#架构和统计方法)
 - Compare [reasoning settings](docs/usage.md#思考模式对比) by pass rate, latency and token usage. The report also shows costs when you configure prices and the provider returns complete usage data.
 - **引入历史成绩** (Add historical results) recalculates scores on shared questions with complete grades for all selected models. It makes no new model calls. [Comparison criteria](docs/usage.md#在报告里比较其他模型)
-- **Trial details** show model responses and tool calls. Export the report as JSON, save charts as SVG or 600 dpi PNG, or print to PDF. [Offline export and verification](docs/usage.md#离线导出和复核)
+- **逐题对比** (Per-question comparison) separates regressions, incorrect answers and execution errors. Review the same repetition on both sides and rerun selected questions as a separate diagnostic experiment.
+- Export an anonymized HTML summary or a detailed analysis JSON. Apply local score, critical-question and cost rules with `check_report.py`. Save charts as SVG or 600 dpi PNG, or print to PDF. [Offline export and verification](docs/usage.md#离线导出和复核)
 
 ## Dataset credits
 
@@ -87,7 +127,7 @@ If you use DAB in your research, please cite the original paper, [Can AI Agents 
 
 The runtime directory defaults to `.runtime/official-v6/`. Override it with `DAB_DATA_DIR` and give each running server its own directory. See [account recovery and backups](docs/usage.md#登录与管理) and [external database configuration](docs/usage.md#准备完整题库).
 
-Use `--configure-key` to set a key for the default Qwen4 connection. Its default address uses HTTP. Only use it on a trusted network.
+New installations point the Qwen4 example at `http://127.0.0.1:8000/v1`. Existing connections are preserved. Check the endpoint and model ID before testing. Use `--configure-key` to set a key for the default connection.
 
 Model requests can include query results or invoice images. Choose an endpoint authorized to process that data. Keep secrets, real invoices, runtime databases and sensitive exports out of version control.
 

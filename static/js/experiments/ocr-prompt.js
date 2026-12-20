@@ -20,15 +20,19 @@ function ocrPromptEditor(defaults,clone,limit){
       </div>
     </div>
     <textarea id="ocr-instructions" maxlength="${limit}" rows="5" spellcheck="false" required>${esc(prompt.user)}</textarea>
-    <div class="helper">可直接编辑。评分仍读取 JSON 中的发票类型、发票号码、发票金额和发票日期。</div>
+    <div class="helper" id="ocr-prompt-fields">可直接编辑。评分字段由票据题集决定。</div>
     <details ${prompt.system!==defaults.system?'open':''}><summary>系统提示词</summary>
       <textarea id="ocr-system" aria-label="系统提示词" maxlength="${limit}" rows="3" required>${esc(prompt.system)}</textarea>
     </details>
   </fieldset>`;
 }
-function bindOcrPrompt(defaults){
+function bindOcrPrompt(defaults,clone){
   if(!defaults)return ()=>null;
   const box=$('#ocr-prompt'), system=$('#ocr-system'), user=$('#ocr-instructions');
+  const drafts=new Map();
+  const original=savedOcrPrompt(clone?.manifest);
+  if(original)drafts.set(clone.manifest.datasets[0].id,original);
+  let currentId,reset=defaults;
   const rules={
     types:state.capabilities.ocr_type_rule,
     zeros:'发票号码按字符串逐位抄录。输出前再从右向左核对位数，特别检查开头、末尾和中间连续的 0 的数量，不要增减任何一位，也不要将数字 0 写成字母 O。'
@@ -44,15 +48,28 @@ function bindOcrPrompt(defaults){
     const rule=event.target.closest('[data-rule]')?.dataset.rule;
     if(!rule)return;
     if(rule==='reset'){
-      user.value=defaults.user;system.value=defaults.system;
+      user.value=reset.user;system.value=reset.system;
     }else if(!user.value.includes(rules[rule])){
       user.value=[user.value.trimEnd(),rules[rule]].filter(Boolean).join('\n');
     }
     validate(user);validate(system);
     user.focus();user.setSelectionRange(user.value.length,user.value.length);user.scrollTop=user.scrollHeight;
   };
-  return active=>{
+  return (active,ds)=>{
     box.disabled=box.hidden=!active;
+    if(active && ds && currentId!==ds.id){
+      if(currentId)drafts.set(currentId,{user:user.value,system:system.value});
+      currentId=ds.id;
+      reset=ds.ocr_prompt||defaults;
+      const prompt=drafts.get(currentId)||reset;
+      user.value=prompt.user;system.value=prompt.system;
+      validate(user);validate(system);
+      if(ds.fields){
+        $('#ocr-prompt-fields').textContent='评分仍读取 JSON 中的 '+Object.keys(ds.fields).join('、')+'。';
+        box.querySelector('[data-rule="types"]').hidden=ds.id!=='invoice-zh-v2';
+        box.querySelector('[data-rule="zeros"]').hidden=!Object.hasOwn(ds.fields,'发票号码');
+      }
+    }
     return active?{system:system.value,user:user.value}:null;
   };
 }

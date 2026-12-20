@@ -1,0 +1,166 @@
+# 评测助手与智能体接口
+
+[项目首页](../README.md) · [Docker 部署](docker.md) · [场景与评分规则](scenarios.md) · [仓库开发指南](../AGENTS.md)
+
+同事可以直接使用侧栏的「评测助手」，也可以将已有智能体连接到工作台。三种入口共用题集校验、实验队列、授权和确认机制。
+
+| 想做什么 | 从这里开始 |
+| --- | --- |
+| 在平台里描述业务、出题、比较模型 | 打开[评测助手](http://127.0.0.1:8770/#assistant)，用已经保存的模型对话 |
+| 在自己的智能体中调用工作台 | 「评测助手 → 接入智能体」，选择权限，复制 MCP 配置 |
+| 对接脚本或支持 OpenAPI 的客户端 | 生成临时令牌，下载该连接可用的 OpenAPI 3.1 定义 |
+| 只授权一次出题 | 在题集编辑器使用[单草稿连接](scenarios.md#选用-deepseek-harness)，授权 20 分钟，最多提交一次 |
+
+## 从业务描述到对比报告
+
+[Docker 镜像](docker.md)包含助手运行环境。Windows 原生运行时安装 Node.js 24，在仓库根目录执行 `npm.cmd ci --prefix agent-runtime --omit=dev --ignore-scripts --no-audit --no-fund`。依赖安装完成后刷新页面。助手会在一分钟内重新检查环境，也可重启服务立即复查。
+
+1. 在「模型连接」保存一个支持函数调用的助手模型和希望比较的模型。可以使用 DeepSeek 或其他已支持的模型服务。建议由独立的模型出题，随后由了解业务的人核对答案。
+2. 进入「评测助手」，在输入框下选择助手模型，设置本轮最多请求次数。示例按钮只填入消息，点击发送或按 Ctrl + Enter 后才会请求模型。
+
+   > 我们做电商售后，请设计 6 道分类题，覆盖退款、换货、物流和其他诉求。每题只允许一个标签。如果同时出现多个意图，先问我优先级。核对规则后，把题目写成可自动评分的草稿并申请发布。
+
+3. 若已有材料，点击「添加资料」选择已保存的草稿、上传 CSV 或 XLSX，或导入同事分享的场景包。选中资料后，发送消息会授权助手读取和改写该版本。也可在草稿编辑器里点击「交给评测助手」。有未保存的修改时，先校验并保存。
+4. 查看对话里的工具记录。点草稿按钮可以编辑。点击「查看并确认」逐题核对后发布。若编辑过草稿，旧请求会失效，请选中最新草稿后重新申请。
+5. 点击「让助手对比」，也可直接说明要求。比如「以模型 A 为基准，与 B 在刚发布的题集上比较，每题重复两次，并发 2，批次上限 24 次请求」。
+6. 在确认卡片复核发往哪些接口、题量、重复次数和预算。确认启动后，可以查看进度、打开完整报告，或让助手解读通过率、样本量、配对差值、延迟和费用。请求上限是停止线，实际用量以供应商返回为准。未完成实验的统计只供观察。
+
+![在评测助手中设计工单题目并申请发布，使用本地模拟模型](screenshots/assistant-draft.png)
+
+**资料如何发送**
+
+- 对话请求可能包含最近 6 轮对话、当前选中的草稿、目录信息、操作回执和工具返回的指标。文本出题时模型可以看到标准答案，表格出题时可以看到题面、列名、类型、行数和参考 SQL。表格原始行与本地计算的答案不会通过助手的草稿工具返回。请勿把敏感数据直接写在题目或消息中。
+- 启动实验后，被测模型根据所选架构接收题面、票据图片、数据库结构或查询结果。评测和出题是独立请求。真实数据的权限和供应商留存规则需由使用者确认。
+- 每轮默认最多请求助手模型 6 次，可在界面调整至 2、4、6 或 8 次，每次最多输出 8,192 Token。每轮最多执行 16 次平台工具，运行时限 4 分钟。停止操作会拦住后续请求，已发出的请求仍可能产生费用。最后一次模型请求用于总结。
+- 最近 20 轮对话保存在当前登录会话的内存中。切换助手模型需要新对话。新对话会清除助手的历史和待确认操作，已经保存到本地的草稿、题集和实验会保留。
+
+## 连接外部智能体
+
+点击右上角「接入智能体」。填写便于识别的名称，选择权限和 15、30 或 60 分钟有效期。默认只读模型与数据集目录。令牌只展示一次，关闭页面后无法找回。可以在同一窗口切换 Bearer、MCP JSON 或 DeepSeek Harness YAML，或者下载 OpenAPI 文件。定义文件不含令牌。
+
+![为外部智能体选择工具权限](screenshots/assistant-connections.png)
+
+- 工具服务沿用工作台的本机访问限制。下面示例使用默认端口。若启动时指定其他端口，请使用界面生成的地址。同事在其他电脑上可以各自运行一套工作区，通过[场景包](scenarios.md#给同事复用)传递题集。
+- 令牌与签发它的浏览器登录会话绑定。退出、会话失效、改密、重启或手动撤销都会中止授权。外部调用不会延长浏览器的空闲登录时间。不要将令牌放进聊天、URL、代码或共享文档。
+- 同一连接最多处理 24 份草稿，最多调用工具 1,200 次，其中写操作最多 80 次。单个连接最多同时挂起 6 项申请。确认请求 10 分钟内有效，若连接先过期则一并失效。
+- 侧栏数字提示有待确认操作。用签发令牌的浏览器进入「评测助手 → 待确认」，核对并批准或拒绝。撤销连接不会自动取消已批准的实验，如有需要可在实验详情中手动停止。
+
+### MCP
+
+使用 [Streamable HTTP](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)，同一 URL 处理初始化、工具发现和调用。服务逐个处理 JSON-RPC POST 请求，返回 JSON。客户端配置字段因产品而异，以下为常见格式。占位符请替换为临时令牌，优先使用客户端的密钥管理功能。
+
+```json
+{
+  "mcpServers": {
+    "dab-lab": {
+      "type": "http",
+      "url": "http://127.0.0.1:8770/mcp/lab",
+      "headers": { "Authorization": "Bearer <令牌>" }
+    }
+  }
+}
+```
+
+使用外部 [DeepSeek Harness 的 MCP 插件](https://github.com/deepseek-ai/deepseek-harness/tree/master/packages/mcp/mcp-client)时，可将以下配置加入可信的插件列表。已嵌入平台的助手无需此步骤。
+
+```yaml
+- id: mcp-dab
+  name: '@deepseek-ai/dsh-mcp-client'
+  config:
+    serverName: dab
+    transport: streamable-http
+    url: http://127.0.0.1:8770/mcp/lab
+    headers:
+      Authorization: 'Bearer <令牌>'
+```
+
+连通后可告诉智能体「先列出 DAB Lab 工具，查一下可用模型和题集。以现有客服场景为例设计三道不同难度的题，写入新草稿，先等我复核。」外部 DSH 的工具名会带 `mcp__dab__` 前缀。
+
+### HTTP 与 OpenAPI
+
+所有接口都需要 `Authorization: Bearer <令牌>`。POST 的内容类型为 `application/json`，请求上限为 10 MB。访问被拒时请检查连接范围和有效期，浏览器登录 Cookie 不能替代外部工具令牌。
+
+| 请求 | 用途 |
+| --- | --- |
+| `GET /api/v1/tools` | 列出本连接可用的工具和输入结构 |
+| `GET /api/v1/openapi.json` | 获取同一批工具的 OpenAPI 3.1 定义 |
+| `POST /api/v1/tools/{工具名}` | 直接将参数对象作为 JSON 请求体，响应为工具结果 |
+
+**工具清单**
+
+| 所需权限 | 工具 | 作用 |
+| --- | --- | --- |
+| 目录 | `lab_catalog`、`dataset_outline` | 查模型与题集、题量、架构、题目 ID 和标签 |
+| 题集 | `create_draft`、`get_draft`、`write_questions` | 创建文本或合成表格场景，读取本连接的草稿，校验并追加或替换题目 |
+| 题集 | `import_table`、`import_scenario` | 接收文件内容或场景包，创建独立草稿 |
+| 题集 | `request_publish` | 根据草稿 ID 和版本申请发布，等待人工核对 |
+| 实验 | `request_experiment`、`request_cancel` | 为一个题集申请模型对比，或申请取消本连接启动的实验 |
+| 题集或实验 | `get_action` | 查询本连接发起的申请及执行回执 |
+| 实验或历史报告 | `experiment_status`、`compare_models` | 查询进度和按模型聚合的结果。仅有实验权限时限本连接创建的实验 |
+| 历史报告 | `list_experiments` | 分页查询当前工作台的评测历史，不含并发压测 |
+
+**可运行示例**
+
+先在工作台签发带有题集权限的令牌。下面的脚本使用 Python 标准库，运行时输入令牌。它会新建一份草稿并申请发布，模型不会收到请求。脚本不使用系统代理或跟随重定向。
+
+```python
+import getpass
+import json
+import urllib.request
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+base = "http://127.0.0.1:8770/api/v1/tools/"
+token = getpass.getpass("输入工作台临时令牌 ")
+http = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+
+def call(tool, **args):
+    request = urllib.request.Request(
+        base + tool,
+        data=json.dumps(args, ensure_ascii=False).encode(),
+        headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"},
+    )
+    with http.open(request, timeout=20) as response:
+        return json.load(response)
+
+def ref(doc):
+    return {"draft_id": doc["draft_id"], "version": doc["version"]}
+
+catalog = call("lab_catalog")
+draft = call("create_draft", title="售后工单", brief="按诉求分类，只输出一个标签", kind="text")
+draft = call("write_questions", **ref(draft), mode="replace", tasks=[
+    {"question": "订单已经退货，钱还没收到。从退款、换货、物流中选一项。", "validator": "exact", "expected": "退款"},
+    {"question": "快递还在运输中，请问何时到？从退款、换货、物流中选一项。", "validator": "exact", "expected": "物流"},
+])
+publication = call("request_publish", **ref(draft))
+print(publication["action_id"], publication["status"])
+```
+
+继续在同一 Python 进程运行下一段时，需要题集和实验权限。先在浏览器确认发布，挑选两条已配置的模型连接。脚本只提交实验申请。用户再次在平台确认之后，才会向被测模型发起请求。
+
+```python
+published = call("get_action", action_id=publication["action_id"])
+assert published["status"] == "approved", "请在平台核对并确认发布"
+models = [m for m in catalog["models"] if m["ready"]]
+for m in models:
+    print(m["model_id"], m["name"])
+chosen = [input("基准模型 ID "), input("候选模型 ID ")]
+plan = call("request_experiment", name="售后分类对比",
+            dataset_id=published["result"]["dataset_id"], model_ids=chosen,
+            repeats=1, max_batch_calls=4)
+print(plan["action_id"], plan["preview"])
+```
+
+确认实验后再次通过 `get_action` 读取 `result.experiment_ids`。将其中一个 ID 传给 `experiment_status` 和 `compare_models` 的 `experiment_id`。结果含每个模型的 `pass1`、`scored`、`tokens`、`cost`、`performance` 和相对于首个模型的配对差值。缺失费用或延迟数据请按未知处理。
+
+**导入与校验**
+
+- `import_table` 传 `title`、`brief` 和 `file`。文件对象为 `{"name":"orders.csv","content":"<Base64>"}`，支持 UTF-8 CSV 和 XLSX。文件最大 4 MiB、5,000 行数据、40 列。`import_scenario` 传 `package` 对象，真实表格还需传原版 `file`。示例见[文本场景](examples/support.scenario.json)和[合成表格](examples/sales.scenario.json)。
+- `write_questions` 的 `mode` 为 `append` 或 `replace`，一次提交 1–20 题，总数最多 100 题。每次写入后使用返回的新版本。表格题写 `question` 和 `sql`，引用 `records` 表。合成场景的首次提交需附带 `data.columns` 和 `data.rows`。
+- `pending` 表示待批准。只有 `approved` 才有成功回执。遇到 `rejected`、`failed` 或 `expired` 时停止自动调用，核对原因再决定是否创建新申请。外部智能体不能自行批准、获取模型密钥、执行终端命令或任意读取本机路径。
+
+## 运行时与许可证
+
+内置助手采用 [DeepSeek Harness 的官方 Agent Loop](https://github.com/deepseek-ai/deepseek-harness/tree/master/packages/core/agent-loop) 和原生工具注册组件。每条消息使用一个独立的内存会话，Python 服务提供模型连接与工具调度。运行环境没有装载终端、文件浏览器或自动加载用户插件的 CLI 配置。[依赖锁文件](../agent-runtime/package-lock.json)固定版本，[第三方声明](../agent-runtime/THIRD_PARTY_NOTICES.txt)保留相应版权与 MIT 条款。模型 API 的使用和计费按各供应商的条件执行。

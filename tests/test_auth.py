@@ -211,6 +211,17 @@ class LoginTests(unittest.TestCase):
             self.create()
             self.assertEqual(self.accounts.retry_after('setup'), 0)
 
+    def test_exact_five_minute_boundary_on_short_uptime(self):
+        # This clock value makes (last + 300) - last round down to 299.99999999999994.
+        last = 500.00000000000006
+        with patch.object(auth, 'time') as clock:
+            self.accounts.failures['login'] = (5, last)
+            clock.monotonic.return_value = last + 300
+            with self.assertRaises(auth.Denied) as denied:
+                self.accounts.fail('login')
+        self.assertEqual(denied.exception.status, 403)
+        self.assertEqual(self.accounts.failures['login'][0], 1)
+
     def test_login_cooldown_reset_and_scope(self):
         cookie = self.create()
         with patch.object(auth, 'time') as clock:

@@ -1,6 +1,7 @@
 """Stream model requests at successive load levels, one experiment per sweep."""
 
 import json
+import math
 import random
 import re
 import threading
@@ -83,8 +84,10 @@ def _request(http, model, prompt, limit):
     import httpx
 
     payload = {
-        'model': model['model'], 'messages': [{'role': 'user', 'content': prompt}],
-        'stream': True, 'stream_options': {'include_usage': True},
+        'model': model['model'],
+        'messages': [{'role': 'user', 'content': prompt}],
+        'stream': True,
+        'stream_options': {'include_usage': True},
     }
     if model.get('provider') == 'openai' and re.match(r'^(gpt-5|o[134])', model['model']):
         payload['max_completion_tokens'] = limit
@@ -109,7 +112,8 @@ def _request(http, model, prompt, limit):
 def configuration(body):
     levels = body.get('levels', [body['concurrency']] if 'concurrency' in body else DEFAULT_LEVELS)
     if (
-        not isinstance(levels, list) or not 1 <= len(levels) <= 8
+        not isinstance(levels, list)
+        or not 1 <= len(levels) <= 8
         or any(type(v) is not int or not 1 <= v <= 128 for v in levels)
         or levels != sorted(set(levels))
         or (len(levels) > 1 and any(v not in [1, *DEFAULT_LEVELS] for v in levels))
@@ -136,8 +140,13 @@ def configuration(body):
         raise ValueError('单次最大输出应为 1–16384 Token')
     targets = {'short': [short_tokens], 'long': [long_tokens], 'both': [short_tokens, long_tokens]}
     return {
-        'architecture': 'benchmark', 'concurrency': levels[-1], 'levels': levels,
-        'requests_per_level': total, 'mode': mode, 'targets': targets[mode], 'max_tokens': max_tokens,
+        'architecture': 'benchmark',
+        'concurrency': levels[-1],
+        'levels': levels,
+        'requests_per_level': total,
+        'mode': mode,
+        'targets': targets[mode],
+        'max_tokens': max_tokens,
     }
 
 
@@ -150,7 +159,9 @@ def progress(rows):
     success = sum(row['success'] for row in rows)
     failed = sum(row['failed'] for row in rows)
     return {
-        'completed': success + failed, 'success': success, 'failed': failed,
+        'completed': success + failed,
+        'success': success,
+        'failed': failed,
         'seconds': round(sum(row['seconds'] for row in rows), 4),
         'stages': sum(row['status'] == 'completed' for row in rows),
     }
@@ -158,9 +169,15 @@ def progress(rows):
 
 def experiment(model, config, name):
     return {
-        'id': s.uid(), 'name': name.strip()[:120] or '并发测试 · ' + model['model'],
-        'grading_kind': 'benchmark', 'models': [model], 'config': config, 'created_at': s.now(),
-        'status': 'queued', 'stats': progress([]), 'cancel_requested': False,
+        'id': s.uid(),
+        'name': name.strip()[:120] or '并发测试 · ' + model['model'],
+        'grading_kind': 'benchmark',
+        'models': [model],
+        'config': config,
+        'created_at': s.now(),
+        'status': 'queued',
+        'stats': progress([]),
+        'cancel_requested': False,
         'total': sum(stage_requests(config, width) for width in config['levels']) * len(config['targets']),
         'manifest': {'protocol': 'stream-sweep-v1', 'datasets': [], 'config': config},
     }
@@ -180,10 +197,17 @@ def import_history():
                 kind = 'target' if run.get('target') else 'chars'
                 targets = [stage.get(kind) for stage in stages]
                 cfg = {
-                    'architecture': 'benchmark', 'concurrency': level, 'levels': [level],
-                    'requests_per_level': run['total'], 'max_tokens': run.get('max_tokens', 256),
-                    'mode': 'both' if len(stages) == 2 else ('long' if run.get('mode') == 'long' else 'short'),
-                    'targets': targets, 'legacy': True, 'characters': kind == 'chars',
+                    'architecture': 'benchmark',
+                    'concurrency': level,
+                    'levels': [level],
+                    'requests_per_level': run['total'],
+                    'max_tokens': run.get('max_tokens', 256),
+                    'mode': 'both'
+                    if len(stages) == 2
+                    else ('long' if run.get('mode') == 'long' else 'short'),
+                    'targets': targets,
+                    'legacy': True,
+                    'characters': kind == 'chars',
                 }
                 model = {'id': archive['id'], 'model': run['model'], 'name': run['model']}
                 item = experiment(model, cfg, f'并发测试 · {level} 路 · {run["model"]}')
@@ -194,15 +218,50 @@ def import_history():
                     row['mean_ttft_ms'] = (stage.get('ttft_ms') or {}).get('mean')
                     row['mean_request_tps'] = (stage.get('request_tps') or {}).get('mean')
                     rows.append(row)
-                item.update(id=run['job'], created_at=run['started_at'], status=run['status'],
-                            results=rows, stats=progress(rows), error=run.get('problem'))
-                db.execute('INSERT OR IGNORE INTO objects VALUES (?,?,?)',
-                           ('experiments', item['id'], json.dumps(item, ensure_ascii=False)))
+                item.update(
+                    id=run['job'],
+                    created_at=run['started_at'],
+                    status=run['status'],
+                    results=rows,
+                    stats=progress(rows),
+                    error=run.get('problem'),
+                )
+                db.execute(
+                    'INSERT OR IGNORE INTO objects VALUES (?,?,?)',
+                    ('experiments', item['id'], json.dumps(item, ensure_ascii=False)),
+                )
             db.execute('INSERT INTO objects VALUES (?,?,?)', (*marker, '{}'))
 
 
 def _average(values):
     return round(sum(values) / len(values), 4) if values else None
+
+
+def distribution(samples, success, failed):
+    """Nearest-rank percentiles of successful requests. Never infer tails from means."""
+    attempts = success + failed
+    values = {'success_rate': success / attempts if attempts else None}
+    for source, suffix in [('seconds', 'ms'), ('ttft', 'ttft_ms')]:
+        ordered = sorted(
+            v
+            for r in samples
+            for v in [r.get(source)]
+            if type(v) in (float, int) and math.isfinite(v) and v >= 0
+        )
+        complete = success > 0 and len(samples) == len(ordered) == success
+        for p in (50, 95, 99):
+            values[f'p{p}_{suffix}'] = (
+                round(ordered[math.ceil(success * p / 100) - 1] * 1000, 4) if complete else None
+            )
+    return values
+
+
+def with_distribution(stage):
+    """Enrich old rows in memory without modifying the immutable result."""
+    return {
+        **stage,
+        **distribution(stage.get('samples') or [], stage['success'], stage['failed']),
+    }
 
 
 class Stage:
@@ -230,10 +289,19 @@ class Stage:
         known = n and all(r['output'] is not None for r in self.samples)
         outputs = sum(r['output'] for r in self.samples) if known else None
         return {
-            'stage': self.index, 'target': self.target, 'concurrency': self.width,
-            'total': self.total, 'peak': self.peak, 'probes': self.probes, 'status': status,
-            'success': n, 'failed': sum(self.errors.values()), 'errors': dict(self.errors),
-            'input_tokens': self.target * n, 'output_tokens': outputs,
+            'stage': self.index,
+            'target': self.target,
+            'concurrency': self.width,
+            'total': self.total,
+            'peak': self.peak,
+            'probes': self.probes,
+            'status': status,
+            'success': n,
+            'failed': sum(self.errors.values()),
+            'errors': dict(self.errors),
+            **distribution(self.samples, n, sum(self.errors.values())),
+            'input_tokens': self.target * n,
+            'output_tokens': outputs,
             'seconds': round(duration, 4),
             'rps': round(n / duration, 4) if duration else None,
             'output_tps': round(outputs / duration, 4) if known and duration else None,
@@ -244,9 +312,14 @@ class Stage:
 
     def publish(self, status):
         current = self.snapshot(status)
-        s.patch('experiments', self.ident, {
-            'current': current, 'stats': progress([*self.exp['results'], current]),
-        })
+        s.patch(
+            'experiments',
+            self.ident,
+            {
+                'current': current,
+                'stats': progress([*self.exp['results'], current]),
+            },
+        )
 
     def calibrate(self, http):
         units = 8
@@ -322,7 +395,10 @@ class Stage:
         row = self.snapshot('completed' if done == self.total else 'cancelled')
         row.update(
             samples=sorted(self.samples, key=lambda r: r['index']),
-            dataset_id='benchmark', task_id=str(self.index), model_id=self.model['id'], repeat=0,
+            dataset_id='benchmark',
+            task_id=str(self.index),
+            model_id=self.model['id'],
+            repeat=0,
         )
         self.exp['results'].append(row)
         s.save_trial(self.ident, row, progress(self.exp['results']))
@@ -349,14 +425,19 @@ def _run_levels(exp, stopped):
     url = providers.endpoint(model.get('provider', 'custom'), model['base_url'])
     headers = {
         'Authorization': 'Bearer ' + s.model_key(model),
-        'Accept': 'text/event-stream', 'Accept-Encoding': 'identity',
+        'Accept': 'text/event-stream',
+        'Accept-Encoding': 'identity',
     }
     capacity = max(cfg['levels'])
     with (
         httpx.Client(
-            base_url=url + '/', headers=headers,
+            base_url=url + '/',
+            headers=headers,
             limits=httpx.Limits(max_connections=capacity, max_keepalive_connections=capacity),
-            timeout=120, trust_env=False, follow_redirects=False, verify=providers._tls(),
+            timeout=120,
+            trust_env=False,
+            follow_redirects=False,
+            verify=providers._tls(),
         ) as http,
         ThreadPoolExecutor(max_workers=capacity, thread_name_prefix='inference') as pool,
     ):

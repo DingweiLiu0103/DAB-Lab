@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f4f6fa">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121419">
+  <title>示例报告 · DAB Lab</title>
+  <link rel="icon" id="brand-icon" type="image/png" href="/logo.png">
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/reports.js"></script>
+  <script defer src="/app.js"></script>
+</head>
+<body class="demo-page">
+  <a class="skip-link" href="#main">跳到主要内容</a>
+  <main id="main" tabindex="-1"><div class="loading">正在加载…</div></main>
+  <dialog id="dialog" aria-labelledby="dialog-title">
+    <div class="dialog-top"><h2 id="dialog-title"></h2><button id="close-dialog" class="icon-button" aria-label="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+    <div id="dialog-body"></div>
+  </dialog>
+  <div id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

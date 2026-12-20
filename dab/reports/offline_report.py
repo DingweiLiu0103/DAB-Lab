@@ -17,7 +17,13 @@ from dab.paths import DEFAULT_RUNTIME, OFFICIAL, RUNTIME
 
 from . import analysis_report
 
-ARCH = {'single': 'Single-Pass SQL', 'react': 'ReAct', 'plan': 'Plan-and-Execute', 'vision': 'Direct LLM'}
+ARCH = {
+    'single': 'Single-Pass SQL',
+    'react': 'ReAct',
+    'plan': 'Plan-and-Execute',
+    'vision': 'Direct LLM',
+    'text': '文本直答',
+}
 CSS = """
 *{box-sizing:border-box}body{margin:0;background:#f5f6f9;color:#182941;
 font:15px/1.65 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
@@ -184,7 +190,10 @@ def render(exps, report):
     models = '、'.join(
         h(m['model'] + (' · ' + m['version'] if m.get('version') else '')) for m in first['models']
     )
-    scope = '官方 DAB 全量' if info['full_catalog'] else ('官方 DAB 子集' if official else '自定义评测')
+    scope = '自定义评测'
+    if official:
+        selection = report['groups'][0]['question_scope']
+        scope = f"DAB · {selection['label']} · {selection['hints']} · {h(first['benchmark_commit'][:12])}"
     if first.get('grading_kind') == 'invoice':
         scope = '发票识别'
     variants = '、'.join(
@@ -201,7 +210,8 @@ def render(exps, report):
     <header><div><b>DAB Lab　/　{scope}</b><span>{created:%Y-%m-%d %H:%M}　北京时间</span></div>
     <h1>{name}</h1><p>{models}　·　{variants}</p>
     <p>{len(datasets)} 个数据集　·　{info['questions']} 道题　·　每题 {cfg['repeats']} 次　·　已评分 {info['trials']} 次</p>
-    <p class="note">{h(report['summary'])}</p></header><section><h2>架构表现</h2>"""
+    <p class="note">{h(report['summary'])}</p>
+    {'<p>上游榜单覆盖 54 题。题集范围仅描述选题，本报告使用本地 Agent 与固定验证器。</p>' if official else ''}</header><section><h2>架构表现</h2>"""
     ]
     rows = []
     scores = []
@@ -330,6 +340,10 @@ def render(exps, report):
     doc.append(
         f"""<p>温度 {cfg['temperature']:g}　·　每次响应上限 {cfg['max_tokens']} Token　·　{rounds}　·　单题上限 {cfg['trial_timeout']} 秒　·　并发数 {cfg.get('concurrency', 1)}</p>"""
     )
+    if cfg.get('max_batch_calls'):
+        doc.append(f"<p>批次调用次数上限　{int(cfg['max_batch_calls']):,} 次</p>")
+    if cfg.get('max_trial_tokens'):
+        doc.append(f"<p>单次试验停止线　{int(cfg['max_trial_tokens']):,} Token</p>")
     for exp in exps:
         c = exp['config']
         doc.append(
@@ -487,6 +501,8 @@ def build(exps):
                     'temperature',
                     'max_tokens',
                     'trial_timeout',
+                    'max_trial_tokens',
+                    'max_batch_calls',
                     'concurrency',
                     'repeats',
                     'python_tool',
@@ -518,10 +534,16 @@ def build(exps):
     return report
 
 
-def export(batch_id, output, data_dir=None):
+def export(batch_id, output, data_dir=None, *, share=False):
     exps = load_batch(batch_id, data_dir)
     report = build(exps)
-    body = render(exps, report)
+    if share:
+        from . import summary_report
+
+        report = summary_report.build(report)
+        body = summary_report.render(report)
+    else:
+        body = render(exps, report)
     raw = json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False)
     # Do not redact official JSON answers in-place: a modified answer cannot be replayed.
     private = {m.get(k) for e in exps for m in e['models'] for k in ('secret', 'base_url', 'api_key')}
@@ -533,7 +555,9 @@ def export(batch_id, output, data_dir=None):
         for suffix, text in (('.html', body), ('.json', raw)):
             (Path(temp) / ('report' + suffix)).write_text(text, encoding='utf-8')
         for suffix in ('.html', '.json'):
-            (Path(temp) / ('report' + suffix)).replace(output.with_suffix(suffix))
+            (Path(temp) / ('report' + suffix)).replace(
+                output.with_suffix(('.summary' if share else '') + suffix)
+            )
     return report
 
 
@@ -542,11 +566,15 @@ def main():
     parser.add_argument('batch_id')
     parser.add_argument('output', type=Path, help='输出文件名前缀')
     parser.add_argument('--data-dir', type=Path, help='包含 state.sqlite 的运行目录')
+    parser.add_argument('--share', action='store_true', help='只导出模型代号和汇总数字，使用 .summary 后缀')
     args = parser.parse_args()
     try:
-        result = export(args.batch_id, args.output, args.data_dir)
+        result = export(args.batch_id, args.output, args.data_dir, share=args.share)
     except (ValueError, sqlite3.Error, OSError) as error:
         parser.error(str(error))
+    if args.share:
+        print(f"已导出 {len(result['groups'])} 组汇总数据，文件后缀为 .summary.html 和 .summary.json。")
+        return
     print(
         f"已导出 {result['coverage']['questions']} 题、{result['coverage']['trials']} 次试验的 HTML 和 JSON。"
     )

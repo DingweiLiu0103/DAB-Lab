@@ -1,0 +1,108 @@
+{
+  "format": "dab-scenario-v1",
+  "kind": "table",
+  "title": "门店经营 · 收款与退款",
+  "tasks": [
+    {
+      "question": "数据表中共有多少条订单记录？",
+      "tags": [
+        "记录计数"
+      ],
+      "sql": "SELECT COUNT(*) FROM records"
+    },
+    {
+      "question": "只计状态为已支付的订单，金额合计多少元？",
+      "tags": [
+        "条件求和"
+      ],
+      "sql": "SELECT SUM(\"金额\") FROM records WHERE \"状态\" = '已支付'"
+    },
+    {
+      "question": "2026 年 2 月有多少个不同的门店有已支付订单？",
+      "tags": [
+        "去重统计"
+      ],
+      "sql": "SELECT COUNT(DISTINCT \"门店\") FROM records WHERE \"月份\" = '2026-02' AND \"状态\" = '已支付'"
+    },
+    {
+      "question": "按全部月份已支付订单的金额总和从高到低排序，第一名门店的总金额是多少元？",
+      "tags": [
+        "分组与排序"
+      ],
+      "sql": "SELECT SUM(\"金额\") AS total FROM records WHERE \"状态\" = '已支付' GROUP BY \"门店\" ORDER BY total DESC, \"门店\" ASC LIMIT 1"
+    },
+    {
+      "question": "按已支付总额降序排列门店，如果相同则按门店名的 SQLite BINARY 排序升序排列。返回排在第一位的门店名。",
+      "tags": [
+        "并列处理"
+      ],
+      "sql": "SELECT \"门店\" FROM records WHERE \"状态\" = '已支付' GROUP BY \"门店\" ORDER BY SUM(\"金额\") DESC, \"门店\" COLLATE BINARY ASC LIMIT 1"
+    },
+    {
+      "question": "2026 年 1 月的已支付金额减去 2 月的已支付金额是多少元？",
+      "tags": [
+        "跨月比较"
+      ],
+      "sql": "SELECT SUM(CASE \"月份\" WHEN '2026-01' THEN \"金额\" WHEN '2026-02' THEN -\"金额\" ELSE 0 END) FROM records WHERE \"状态\" = '已支付'"
+    }
+  ],
+  "synthetic": {
+    "columns": [
+      "门店",
+      "月份",
+      "金额",
+      "状态"
+    ],
+    "rows": [
+      [
+        "南店",
+        "2026-01",
+        "120",
+        "已支付"
+      ],
+      [
+        "北店",
+        "2026-01",
+        "80",
+        "已支付"
+      ],
+      [
+        "南店",
+        "2026-01",
+        "20",
+        "已退款"
+      ],
+      [
+        "北店",
+        "2026-01",
+        "50",
+        "已取消"
+      ],
+      [
+        "北店",
+        "2026-02",
+        "75",
+        "已支付"
+      ],
+      [
+        "南店",
+        "2026-02",
+        "35",
+        "已支付"
+      ],
+      [
+        "西店",
+        "2026-02",
+        "25",
+        "已支付"
+      ],
+      [
+        "西店",
+        "2026-02",
+        "25",
+        "已支付"
+      ]
+    ]
+  },
+  "content_hash": "3ff71c1e904edb2d676d4e1e443776c39c92d1550f0338d4d9599c1e56324d08"
+}

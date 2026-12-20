@@ -50,6 +50,7 @@ function benchmarkForm(id,host=null,replay=null){
       <label class="field">短上下文输入 Token<input name="short_tokens" type="number" min="32" max="131072" value="${mode!=='long'&&targets[0]||256}" required></label>
       <label class="field">长上下文输入 Token<input name="long_tokens" type="number" min="32" max="131072" value="${mode!=='short'&&targets.at(-1)||8192}" required></label>
     </div>
+    <p class="helper">要按延迟和成功率推荐并发，请使用每档固定请求数，至少选择两档，每档至少 20 次成功请求。观察 P99 建议每档成功 100 次以上。</p>
     ${cfg?.characters?'<p class="helper">旧实验按字符计量。请确认本次复跑的输入 Token 数。</p>':''}
     <div class="sweep-budget" role="status"></div>
     <div class="inline-error" role="alert"></div>
@@ -278,6 +279,7 @@ function benchmarkPage(e){
     ${cfg.characters?'<p>此历史测试按字符设置输入长度，未记录首 Token 等待和单请求输出速度。</p>':''}
     ${ready?`<div class="sweep-summary">已完成 ${fmt(e.stats.completed)} 次请求，成功 ${fmt(e.stats.success)} 次，<span class="${e.stats.failed?'bench-warning':''}">失败 ${fmt(e.stats.failed)} 次</span>。各档总用时 ${benchNumber(e.stats.seconds)} 秒（不含校准）。${e.stats.failed?'快速失败会缩短总耗时，请结合成功数比较。':''}</div>`:''}
     ${live?'':graph}${sweepTable(e,series)}${live?graph:''}
+    ${ready?latencyPanel(e,series):''}
     <div class="sweep-notes">${batch&&cfg.levels.length>1?'<p>各档请求数随并发数增加。比较处理能力时，请看总吞吐量和每秒成功请求数。比较相同请求数的总耗时，请选择“每档固定请求数”。</p>':''}
       <p>单请求平均耗时从发出请求算到响应结束，首 Token 等待从发出请求算到收到首段输出。两者只统计成功请求。本档总耗时从开始发送算到全部请求结束。</p>
       <p>单请求输出速度按每次请求的生成阶段计算后取平均。总吞吐量为成功请求的输出 Token 总数除以本档总耗时。缺少用量或有效输出片段时显示“—”。</p>

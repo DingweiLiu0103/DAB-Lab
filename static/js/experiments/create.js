@@ -4,7 +4,7 @@ function trialEstimate(architectures,modelCount,questionCount,repeats,maxSteps,m
   if(!maxSteps && architectures.some(k=>k==='react'||k==='plan')){
     return {attempts,calls:null,outputTokens:null};
   }
-  const calls=base*architectures.reduce((n,key)=>n+(['single','vision'].includes(key)?1:maxSteps+Number(key==='plan')),0);
+  const calls=base*architectures.reduce((n,key)=>n+(['single','vision','text'].includes(key)?1:maxSteps+Number(key==='plan')),0);
   return {attempts,calls,outputTokens:calls*maxTokens};
 }
 
@@ -86,22 +86,28 @@ function newExperiment(clone,batch=[],datasetId=null,benchmark=null) {
   if(clone?.grading_kind==='benchmark')return benchmarkForm(clone.models[0].id,null,clone);
   const models=[...state.models].sort((a,b)=>(b.id==='default')-(a.id==='default'));
   const bank=experimentBank(clone,datasetId);
+  if(benchmark?.quickRetail){
+    const retail=bank.groups.find(g=>g.id==='demo-retail');
+    if(retail)retail.selected=new Set(['revenue']);
+  }
   if(!clone && !datasetId && route.page==='datasets' && bank.groups.some(g=>g.source===datasetView.source))bank.source=datasetView.source;
-  const firstReady=benchmark?.id||models.find(m=>m.has_key)?.id;
+  const target=state.datasets.find(d=>d.id===datasetId);
+  const authorMatch=(d,m)=>d?.authors?.some(a=>a.id===m.id||a.model===m.model);
+  const firstReady=benchmark?.id||models.find(m=>m.has_key&&!authorMatch(target,m))?.id||models.find(m=>m.has_key)?.id;
   if (!bank.groups.length) {
     const message='请先安装官方数据集或导入本地题目。';
     modal('新建实验',experimentModes()+'<div>'+empty('准备实验',message,action('管理数据集','setup','datasets','btn primary'))+'</div>');
     return;
   }
-  const cfg=clone?.config||{}, available=state.capabilities?.python;
+  const cfg=clone?.config||(benchmark?.quickRetail||target?.source==='scenario-table'?{architecture:'single'}:{}), available=state.capabilities?.python;
   const modes=new Set(batch.map(e=>e.config.thinking_mode||'default'));
   const thinking=modes.size>1?'compare':cfg.thinking_mode||'default';
-  const chosenArchitectures=cfg.architecture==='vision'?['react']:batch.length?batch.map(e=>e.config.architecture):[cfg.architecture||'react'];
+  const chosenArchitectures=['vision','text'].includes(cfg.architecture)?['react']:batch.length?batch.map(e=>e.config.architecture):[cfg.architecture||'react'];
   const python=batch.length?batch.some(e=>e.config.python_tool):cfg.python_tool;
-  modal(batch.length?'按此批次复跑':clone?'复跑实验':'新建实验',`${clone?'':experimentModes()}<form id="modal-form" class="run-form">
-    ${batch.length?batchReplayNote(clone,python):''}
+  modal(clone?.diagnostic?'诊断复跑':batch.length?'按此批次复跑':clone?'复跑实验':'新建实验',`${clone?'':experimentModes()}<form id="modal-form" class="run-form">
+    ${clone?.diagnostic?`<div class="note">只复跑来源实验中勾选的题目，使用当前连接和数据集。新成绩单独保存，点击「开始运行」后才会调用模型。${new Set(clone.models.map(m=>m.id)).size===1?' 请核对当前模型和参数。':''}</div>`:batch.length?batchReplayNote(clone,python):''}
     <div class="run-fields">
-      <label class="field">名称<input name="name" required maxlength="120" value="${esc(clone?(clone.batch_name||clone.name)+' · 复跑':'实验 '+date(new Date().toISOString()))}"></label>
+      <label class="field">名称<input name="name" required maxlength="120" value="${esc(clone?(clone.batch_name||clone.name)+(clone.diagnostic?' · 诊断复跑':' · 复跑'):target?.source?.startsWith('scenario-')?target.name+' · 模型对比':'实验 '+date(new Date().toISOString()))}"></label>
       <div class="repeat-field"><div class="repeat-title"><label for="run-repeats">重复次数</label>${action('设为 5 次','repeat-five','','text-btn')}</div><input id="run-repeats" aria-label="每题重复次数" name="repeats" type="number" min="1" max="20" value="${cfg.repeats||1}" required></div>
       <label class="field" title="各模型共用并发名额，评测同时统计正确率和请求性能"><span>并发数</span><input type="number" name="concurrency" min="1" max="${state.capabilities?.max_concurrency||128}" step="1" value="${cfg.concurrency||benchmark?.concurrency||1}" required></label>
     </div>
@@ -118,23 +124,27 @@ function newExperiment(clone,batch=[],datasetId=null,benchmark=null) {
       <small id="thinking-hint"></small>
       ${state.capabilities.thinking_levels?levelFields(models,cfg):''}
     </div>`:''}
+    <div class="helper" id="author-note" hidden>所选模型参与过出题。建议加入独立模型，复核评分答案后再作选型判断。</div>
     <div id="db-architectures"><div class="form-section">架构 ${action('全选 SQL 与智能体','all-architectures','','text-btn')}</div>
-    <div class="checks arch-choices${bank.groups.some(g=>g.source==='invoice')?' with-direct':''}">${Object.entries(arch).filter(([key])=>key!=='vision').map(([key,label])=>`<label class="check" data-arch="${key}" title="${esc(archHelp[key])}"><input type="checkbox" name="architectures" value="${key}" ${chosenArchitectures.includes(key)?'checked':''}>${arch[key]}</label>`).join('')}
+    <div class="checks arch-choices${bank.groups.some(g=>g.source==='invoice')?' with-direct':''}">${Object.entries(arch).filter(([key])=>!['vision','text'].includes(key)).map(([key,label])=>`<label class="check" data-arch="${key}" title="${esc(archHelp[key])}"><input type="checkbox" name="architectures" value="${key}" ${chosenArchitectures.includes(key)?'checked':''}>${arch[key]}</label>`).join('')}
     ${bank.groups.some(g=>g.source==='invoice')?`<label class="check" data-arch="vision" title="${esc(archHelp.vision)}"><input type="checkbox" id="direct-llm" value="vision">Direct LLM</label>`:''}</div>
-    <div class="helper" id="vision-help" hidden>整份票据 → 视觉模型 → 四字段 JSON · 不调用工具</div>
+    <div class="helper" id="vision-help" hidden>整份票据 → 视觉模型 → 字段 JSON · 不调用工具</div>
     </div>${ocrPromptEditor(state.capabilities?.ocr_prompt,clone,state.capabilities?.ocr_prompt_limit)}${datasetChoices(bank)}
     <div id="run-warning" class="helper" role="status"></div>
     <details class="advanced"><summary>运行参数</summary><div class="form-grid">
     <label class="field">单题超时（秒）<input name="trial_timeout" type="number" min="10" max="1800" value="${cfg.trial_timeout||600}" required></label>
     <label class="field" id="steps-field">循环轮数上限（可选）<input name="max_steps" type="number" min="1" step="1" placeholder="留空不限轮数" value="${cfg.max_steps??''}"></label>
     <label class="field">Temperature<input name="temperature" type="number" min="0" max="2" step="0.1" value="${cfg.temperature??0}" required></label>
-    <label class="field">最大响应 token<input name="max_tokens" type="number" min="128" max="16384" value="${cfg.max_tokens||4096}" required></label></div>
+    <label class="field">最大响应 token<input name="max_tokens" type="number" min="128" max="16384" value="${cfg.max_tokens||4096}" required></label>
+    <label class="field">批次调用次数上限（可选）<input name="max_batch_calls" type="number" min="1" max="2147483647" step="1" value="${cfg.max_batch_calls??''}" placeholder="留空不限次数"></label>
+    <label class="field">单次试验累计 Token 停止线（可选）<input name="max_trial_tokens" type="number" min="1" max="2147483647" step="1" value="${cfg.max_trial_tokens??''}" placeholder="仅用于多轮调用"></label></div>
+    <p class="helper">一个批次内的所有模型、架构与思考模式共用调用次数。请求发出前占用一次，失败或中断仍计入。单次试验按已返回的输入和输出合计，达到停止线或用量未知时不再追加调用，最后一次可能超出。</p>
     <div id="python-options"><label class="check simple"><input type="checkbox" name="python_tool" ${available&&python?'checked':''}>启用 Python 沙箱<span class="check-meta">${available?'仅限 ReAct 与 Plan-and-Execute':'当前不可用'}</span></label>
     ${state.capabilities?.python_runtime?`<div class="helper">${esc(state.capabilities.python_runtime)}</div>`:''}
     </div><p class="helper" id="token-budget"></p></details>
     ${formActions('开始运行','<div class="run-estimate" id="run-estimate" aria-live="polite"></div>')}</form>`);
   const form=$('#modal-form');
-  const syncOcrPrompt=bindOcrPrompt(state.capabilities?.ocr_prompt);
+  const syncOcrPrompt=bindOcrPrompt(state.capabilities?.ocr_prompt,clone);
   const picker=bindQuestionBank(bank,updateEstimate);
   const direct=$('#direct-llm'), dbChoices=$$('#modal-form [name=architectures]');
   let priorBank=bank.groups.find(g=>g.source!=='invoice')?.source;
@@ -143,37 +153,41 @@ function newExperiment(clone,batch=[],datasetId=null,benchmark=null) {
   const syncLevels=bindLevels(form);
   function updateEstimate(event) {
     const selected=$$('#modal-form [name=model_ids]:checked').map(x=>x.value);
-    const vision=$('#data-source').value==='invoice';
+    const vision=$('#data-source').value==='invoice', text=$('#data-source').value==='text';
     if(event?.target?.name==='architectures' && $('#data-source').value==='invoice' && priorBank){
       priorChoices=null;
       picker.switchSource(priorBank);
       return;
     }
-    if(vision && !priorChoices){
+    if((vision||text) && !priorChoices){
       priorChoices=dbChoices.filter(input=>input.checked).map(input=>input.value);
       dbChoices.forEach(input=>input.checked=false);
-    } else if(!vision){
+    } else if(!vision&&!text){
       priorBank=$('#data-source').value;
       if(priorChoices)dbChoices.forEach(input=>input.checked=priorChoices.includes(input.value));
       priorChoices=null;
     }
     if(direct) direct.checked=vision;
-    syncOcrPrompt(vision);
-    $('#vision-help').hidden=!vision;
+    syncOcrPrompt(vision,vision?picker.selectedInvoice():null);
+    $('#vision-help').hidden=!vision&&!text;
+    form.querySelector('.arch-choices').hidden=text;
+    if(text)$('#vision-help').textContent='文本直答 · 每题一次调用，按文本、数值、集合或 JSON 自动评分';
     if(vision){
       const plain=models.some(m=>selected.includes(m.id) && /^http:\/\//i.test(m.base_url));
-      $('#vision-help').textContent='整份票据 → 视觉模型 → 四字段 JSON · 不调用工具'+(plain?'。所选接口含 HTTP，票据将明文传输。':'');
+      $('#vision-help').textContent='整份票据 → 视觉模型 → 字段 JSON · 不调用工具'+(plain?'。所选接口含 HTTP，票据将明文传输。':'');
     }
-    $('#python-options').hidden=vision;
-    form.querySelector('[data-action=all-architectures]').hidden=vision;
-    const architectures=vision?['vision']:$$('#modal-form [name=architectures]:checked').map(x=>x.value);
-    const {count,mongo,small}=picker.update(event,architectures);
+    $('#python-options').hidden=vision||text;
+    form.querySelector('[data-action=all-architectures]').hidden=vision||text;
+    const architectures=vision?['vision']:text?['text']:$$('#modal-form [name=architectures]:checked').map(x=>x.value);
+    const {count,mongo,small,preview}=picker.update(event,architectures);
+    const chosenIds=new Set(picker.selected().map(s=>s.id));
+    $('#author-note').hidden=!state.datasets.some(d=>chosenIds.has(d.id)&&models.some(m=>selected.includes(m.id)&&authorMatch(d,m)));
     const baseline=$('#baseline'),prior=baseline.value || clone?.models[0]?.id;
     if (!event || event.target.name==='model_ids') {
       baseline.innerHTML=selected.map(id=>`<option value="${esc(id)}" ${id===prior?'selected':''}>${esc(modelLabel(models.find(m=>m.id===id)))}</option>`).join('');
       $('#baseline-field').hidden=selected.length<2;
     }
-    const iterative=!vision && architectures.some(k=>k!=='single');
+    const iterative=!vision && !text && architectures.some(k=>k!=='single');
     $('#steps-field').hidden=form.elements.max_steps.disabled=!iterative;
     form.elements.python_tool.disabled=!iterative || !available;
     const repeats=Number(form.elements.repeats.value);
@@ -191,10 +205,16 @@ function newExperiment(clone,batch=[],datasetId=null,benchmark=null) {
     $('#run-warning').classList.toggle('blocking',incompatible||tooMany);
     const timeout=Number(form.elements.trial_timeout?.value);
     const parallel=Math.min(count*selected.length*repeats,Number(form.elements.concurrency?.value||1));
-    const limit=budget.calls==null?(timeout>0?`每题限时 ${fmt(timeout)} 秒`:'请填写单题超时'):`最多 ${fmt(budget.calls)} 次模型调用`;
+    const callLimit=Number(form.elements.max_batch_calls?.value)||null;
+    if(form.elements.max_trial_tokens)form.elements.max_trial_tokens.disabled=!iterative;
+    const calls=callLimit?Math.min(callLimit,budget.calls??Infinity):budget.calls;
+    const limit=calls==null?(timeout>0?`每题限时 ${fmt(timeout)} 秒`:'请填写单题超时'):`最多 ${fmt(calls)} 次模型调用`;
     $('#run-estimate').innerHTML=!count?'请先选择数据集或题目':`<strong>${fmt(budget.attempts)} 次试验</strong> · 同步统计并发性能 · ${limit}${parallel>1?' · 最多 '+parallel+' 路并发':''}<br> ${architectures.length} 架构 × ${compare?'2 种模式 × ':''}${selected.length} 模型 × ${count} 题 × ${repeats} 次`;
-    $('#token-budget').textContent=budget.calls==null?'不限轮数，模型提交答案或达到单题时限时停止。调用次数和总 Token 用量不设固定上限。':`${iterative?'轮数或时间先达到上限时停止。':''}按每次响应上限计算，最多输出 ${fmt(budget.outputTokens)} token。`;
-    form.querySelector('[type=submit]').disabled=incompatible || tooMany || budget.attempts<1;
+    $('#token-budget').textContent=callLimit?
+      (callLimit<budget.attempts?'额度少于试验次数，部分题目将无法运行。':'')+'本批次最多输出 '+fmt(calls*Number(form.elements.max_tokens.value))+' Token，输入量取决于题目和工具返回。':
+      budget.calls==null?'不限轮数，模型提交答案或达到单题时限时停止。调用次数和总 Token 用量不设固定上限。':`${iterative?'轮数或时间先达到上限时停止。':''}按每次响应上限计算，最多输出 ${fmt(budget.outputTokens)} token。`;
+    if(preview&&count)$('#run-warning').textContent='正在预览题集。请点击「选用」替换已选题，或切回「题集预设」保留原选择。';
+    form.querySelector('[type=submit]').disabled=!!preview || incompatible || tooMany || budget.attempts<1;
   }
   form.querySelector('[data-action=all-architectures]').addEventListener('click',()=>{
     $$('#modal-form [name=architectures]').forEach(input=>input.checked=true);
@@ -211,17 +231,19 @@ function newExperiment(clone,batch=[],datasetId=null,benchmark=null) {
     const ids=f.getAll('model_ids'),base=f.get('baseline');
     const selection=picker.selected();
     if(!selection.length) throw Error('请先选择已就绪的题目。');
-    const vision=$('#data-source').value==='invoice';
+    const vision=$('#data-source').value==='invoice', text=$('#data-source').value==='text';
     if(!vision && f.getAll('architectures').includes('single') && selection.some(d=>d.mongo)) throw Error('Single-Pass SQL 不支持 MongoDB。');
     const task_ids=Object.fromEntries(selection.filter(d=>d.ids.length).map(d=>[d.id,d.ids]));
     const payload={
-      name:f.get('name'), model_ids:base?[base,...ids.filter(id=>id!==base)]:ids, architectures:vision?['vision']:f.getAll('architectures'),
+      name:f.get('name'), model_ids:base?[base,...ids.filter(id=>id!==base)]:ids, architectures:vision?['vision']:text?['text']:f.getAll('architectures'),
       thinking_mode:f.get('thinking_mode')||'default',thinking_api:f.get('thinking_api')||'template',...syncLevels(),
-      dataset_ids:selection.map(d=>d.id),task_ids,python_tool:!vision && f.has('python_tool'),repeats:Number(f.get('repeats')),concurrency:Number(f.get('concurrency')||1),
+      dataset_ids:selection.map(d=>d.id),task_ids,python_tool:!vision && !text && f.has('python_tool'),repeats:Number(f.get('repeats')),concurrency:Number(f.get('concurrency')||1),
       max_steps:f.get('max_steps')?Number(f.get('max_steps')):null, max_tokens:Number(f.get('max_tokens')),
       temperature:Number(f.get('temperature')), trial_timeout:Number(f.get('trial_timeout'))
     };
-    const prompt=syncOcrPrompt(vision);
+    for(const key of ['max_batch_calls','max_trial_tokens'])if(f.get(key))payload[key]=Number(f.get(key));
+    if(clone?.diagnostic)payload.diagnostic=clone.diagnostic;
+    const prompt=syncOcrPrompt(vision,vision?picker.selectedInvoice():null);
     if(prompt)payload.ocr_prompt=prompt;
     const batch=await submitExperiment(form,payload,selection.reduce((n,d)=>n+d.count,0));
     toast(`${batch.experiments.length} 个实验已加入队列`);

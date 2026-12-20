@@ -18,7 +18,8 @@ function ocrChart(report){
   if(!keys.length)return '';
   const options=panels.map((p,i)=>`<option value="${i}" ${p===panel?'selected':''}>${i+1}. ${esc(p.title)}</option>`).join('');
   const legend=series.map(s=>s.label).join(' / ');
-  const w=920,left=series.length>1?154:116,span=718-left,line=series.length>1?31:43;
+  const pad=Math.min(230,Math.max(0,...keys.map(k=>(Array.from(k).length-4)*17)));
+  const w=920+pad,left=(series.length>1?154:116)+pad,span=718+pad-left,line=series.length>1?31:43;
   const top=32,step=series.length*line+12,base=top+step*keys.length,h=base+40;
   const ticks=[0,25,50,75,100].map(n=>{
     const x=left+span*n/100;
@@ -26,7 +27,7 @@ function ocrChart(report){
   }).join('');
   const bars=keys.map((key,j)=>{
     const y=top+j*step+6;
-    return `<text x="${left-(series.length>1?39:16)}" y="${y+series.length*line/2+5}" text-anchor="end">${esc(key)}</text>`+series.map(({model,label},i)=>{
+    return `<text x="${left-(series.length>1?39:16)}" y="${y+series.length*line/2+5}" text-anchor="end"><title>${esc(key)}</title>${esc(Array.from(key).length>17?Array.from(key).slice(0,16).join('')+'…':key)}</text>`+series.map(({model,label},i)=>{
       const f=model.invoice_fields?.[key],rate=f?.scored?f.passed/f.scored:null;
       const cy=y+i*line+line/2;
       const name=series.length>1?String(i+1):'';

@@ -2,7 +2,7 @@
 
 // A batch is a stable permalink. An ad hoc comparison carries its exact selection in the URL.
 const reportView = {tab:'overview', chartIndex:0, dimension:'', result:null, signature:'', error:''};
-const reportTabs = {overview:'总览', datasets:'数据集', tags:'能力标签', costs:'耗时与成本', failures:'失败分析'};
+const reportTabs = {overview:'总览', questions:'逐题对比', datasets:'数据集', tags:'能力标签', costs:'耗时与成本', failures:'失败分析'};
 const decisions = {insufficient:'样本不足', inconclusive:'差异不确定', retain:'保留基线', tradeoff:'需权衡', candidate:'候选占优'};
 
 function modelLabel(m) {
@@ -18,11 +18,11 @@ function selectedRuns(source, request) {
   return request.ids.map(id=>byId.get(id)).filter(Boolean);
 }
 function resetReport() {
-  Object.assign(reportView,{ocrTrials:[],tab:'overview', chartIndex:0, dimension:'', result:null, signature:'', error:''});
+  Object.assign(reportView,{review:null,ocrTrials:[],tab:'overview', chartIndex:0, dimension:'', result:null, signature:'', error:''});
 }
 
 function visibleTabs(){
-  if(isOcrReport(reportView.result))return {overview:'OCR 结果',...(route.history?{history:'历史对比'}:{}),tags:'票种与格式',costs:'耗时与成本'};
+  if(isOcrReport(reportView.result))return {overview:'OCR 结果',questions:'逐题对比',...(route.history?{history:route.history.prompt_model_id?'提示词对比':'历史对比'}:{}),tags:'票种与格式',costs:'耗时与成本'};
   return route.history?{overview:'总览',history:'历史对比',...reportTabs}:reportTabs;
 }
 async function loadReport(next, request) {
@@ -67,6 +67,18 @@ async function prepareBatchReplay(batchId=route.batchId) {
   if (current!==route || $('#dialog').open) return;
   if (snapshot.batch_id!==request.batchId) throw Error('实验与原批次不匹配，请刷新后重试。');
   newExperiment(snapshot,runs);
+}
+async function shareReport(){
+  const request=route;
+  const experiment_ids=selectedRuns(state,request).map(e=>e.id);
+  const {html}=await api('/api/reports/share',{experiment_ids,baseline_id:reportView.result.baseline_id});
+  if(route!==request)return;
+  const link=document.createElement('a');
+  link.download='dab-summary.html';
+  link.href=URL.createObjectURL(new Blob([html],{type:'text/html;charset=utf-8'}));
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+  toast('已导出当前实验汇总，未包含逐题内容或引入的历史成绩');
 }
 function exportReport() {
   if (!reportView.result) return;
@@ -129,17 +141,39 @@ function bindReportControls() {
   });
 }
 
+async function startDemo(){
+  route={page:'report',batchId:'demo',reportKey:'demo',demo:true};
+  try{
+    const data=document.getElementById('demo-data');
+    const {runs,report,trials}=data?JSON.parse(data.textContent):await (async()=>{
+      const response=await fetch('/demo/report.json',{credentials:'omit'});
+      if(!response.ok)throw Error('无法读取示例');
+      return response.json();
+    })();
+    state.experiments=runs;
+    Object.assign(reportView,{result:report,demoTrials:trials});
+    render();
+  }catch{
+    $('#main').innerHTML=empty('示例报告暂不可用','请检查本机服务。','<a class="btn" href="/demo">重新加载</a>');
+  }
+}
+
 function reportsPage() {
   const runs=selectedRuns(state,route), report=reportView.result;
   const active=runs.filter(e=>liveStatus(e.status));
   const canReplay=route.batchId && runs.length>0;
-  const controls=(route.batchId && active.some(e=>!e.cancel_requested)?action('取消批次','cancel-batch',route.batchId,'btn danger'):'')+
+  const controls=route.demo?action('导出 JSON','export-report')+action('查看退步的 3 题','q-jump',report?.groups[0].group_id+':B:loss','btn primary'):(route.batchId && active.some(e=>!e.cancel_requested)?action('取消批次','cancel-batch',route.batchId,'btn danger'):'')+
     (route.batchId?'':action('选择实验','compare-runs'))+
-    (report?action('导出 JSON','export-report'):'')+
+    (report?`<details class="dropdown"><summary class="btn">导出报告</summary>
+      <div class="dropdown-menu">
+        <button type="button" data-action="share-report" title="仅导出当前实验，使用模型代号，不含逐题记录与提示词">分享摘要 HTML</button>
+        <button type="button" data-action="export-report" title="含题号、分数、分组及自定义提示词等信息">分析 JSON</button>
+      </div></details>`:'')+
     (canReplay && !active.length?action('复跑批次','replay-batch'):'')+
-    (report?.groups.length?action(route.history?'编辑历史对比':'引入历史成绩','history-open','','btn primary'):'');
+    (isOcrReport(report)&&runs.some(e=>e.status==='completed'&&!e.diagnostic)?action(route.history?.prompt_model_id?'修改提示词对比':'对比提示词','prompt-open'):'')+
+    (report?.groups.length?action(route.history&&!route.history.prompt_model_id?'编辑历史对比':'引入历史成绩','history-open','','btn primary'):'');
   const title=route.batchId?runs[0]?.batch_name:runs.length===1?runs[0].name:'历史实验对比';
-  const back='<a class="report-back" href="#experiments"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m11 5-5 5 5 5"/></svg>实验记录</a>';
+  const back=route.demo?(document.getElementById('demo-data')?'<a class="report-back" href="http://127.0.0.1:8770/" target="_blank" rel="noopener">打开本机工作台 ↗</a>':'<a class="report-back" href="/">← 返回 DAB Lab</a>'):'<a class="report-back" href="#experiments"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m11 5-5 5 5 5"/></svg>实验记录</a>';
   if (reportView.error) return back+empty('报告暂不可用',reportView.error,action('重试','refresh'));
   if (!report) return '<div class="loading">正在生成报告…</div>';
   const common=(report.groups[0]?.warnings||[]).filter(w=>report.groups.every(g=>g.warnings?.includes(w)));
@@ -160,34 +194,42 @@ function reportsPage() {
   const families=overview?architectureFamilies(report):[];
   const modePairs=overview?thinkingComparisons(report):[];
   const allCompared=(families.length===1 && models.length===families[0].variants.length) || (modePairs.length>0 && modePairs.length*2===models.length);
-  const detailTables=historical?'':report.groups.map(g=>reportGroup(g,runs,common)).join('');
+  const reviewing=reportView.tab==='questions';
+  const detailTables=historical||reviewing?'':report.groups.map(g=>reportGroup(g,runs,common)).join('');
   const metrics=modePairs.map(thinkingTable).join('')+families.map(architectureTable).join('');
   const details=allCompared?`<details class="report-fold report-drill" data-preserve="report-drill-${esc(route.reportKey)}" ${strictDisagreements?'open':''}>
     <summary>${modePairs.length?'各模式评分明细':'各架构评分明细'} <small>${strictDisagreements?`${fmt(strictDisagreements)} 次复核分歧`:'置信区间、评分与协议'}</small></summary>
     ${detailTables}</details>`:detailTables;
   const methodLabels={pass1:'Pass@1',strict_pass1:'严格复核',pass_at_k:'Pass@k',stability:'重复一致率',ci95:'95% 区间',decision:'选型建议',architecture_pairs:'架构差异',thinking_pairs:'思考模式'};
+  const scopes=[...new Set(report.groups.filter(g=>g.question_scope).map(g=>{
+    const q=g.question_scope;
+    return q.label+' · '+q.questions+' 题 · '+q.hints+' · 每题 '+g.repeats+' 次 · '+(g.complete?'完整判分':'部分结果');
+  }))];
   const progress=`<div class="report-count">${runs.length===1?badge(runs[0].status):'<span>试验进度</span>'} <b>${fmt(completed)} / ${fmt(total)}</b>
     ${active.length?`<progress max="${total}" value="${completed}" aria-label="试验进度"></progress>`:''}</div>`;
   return `<div class="selection-report">
     <div class="report-path">${back}${progress}</div>
     ${heading(title||'实验报告','',controls)}
-    ${ocr&&!historical?ocrSummary(models,reportView.ocrTrials):''}
+    ${route.demo?'<div class="report-scope">合成示例 · 无需密钥，不调用模型，也不保存到实验记录。<small>模型 A 答对全部 3 道订单题，模型 B 答对全部 9 道库存题。两个数据集各占一半，因此两者 Pass@1 都是 50%。打开逐题对比可核对 SQL 和回答。</small></div>':''}
+    ${runs.some(r=>r.diagnostic)?'<div class="note">诊断复跑 · 仅展示所选题目，原批次成绩不变。</div>':''}
+    ${!historical&&scopes.length?`<div class="report-scope">${scopes.map(esc).join('<br>')}<small>上游榜单覆盖 54 题。题集相同的实验仍需核对工具和协议。</small></div>`:''}
+    ${ocr&&!historical&&!reviewing?ocrSummary(models,reportView.ocrTrials):''}
     ${historical||ocr?'':`<div class="report-caption">
       <p>${esc(report.summary)}</p>
       ${warnings.length?`<details data-preserve="report-notes-${esc(route.reportKey)}"><summary>样本与限制（${warnings.length}）</summary>${reportWarnings(warnings)}</details>`:''}
     </div>
     `}<div class="tabs" role="tablist" aria-label="报告指标">${Object.entries(visibleTabs()).map(([id,label])=>`<button role="tab" class="tab ${id===reportView.tab?'active':''}" id="report-tab-${id}" data-action="report-tab" data-id="${id}" aria-selected="${id===reportView.tab}" aria-controls="report-content" tabindex="${id===reportView.tab?0:-1}">${label}</button>`).join('')}</div>
     <div id="report-content" role="tabpanel" aria-labelledby="report-tab-${reportView.tab}" tabindex="0">
-      ${historical?historyPanel():ocr&&overview?`
+      ${reviewing?questionsPanel():historical?historyPanel():ocr&&overview?`
         ${report.groups.map((g,i)=>showOcrPrompt(g.ocr_prompt,report.groups.length>1?'OCR 提示词 · '+g.experiment_ids.map(id=>runs.find(e=>e.id===id)?.name||id).join(' / '):'本次 OCR 提示词',g.group_id||i)).join('')}
         ${ocrChart(report)}
         ${ocrReview(reportView.ocrTrials||[])}
         <details class="report-method" data-preserve="ocr-notes"><summary>计分口径与实验详情</summary>
-        <p>字段准确率按正确字段数除以已评分字段数计算。整票全对率要求类型、号码、金额和日期全部正确。每次重复独立计数，无效 JSON 计错，未评分不计入分母。</p>
+        <p>字段准确率按正确字段数除以已评分字段数计算。整票全对率要求所有评分字段均正确。每次重复独立计数，无效 JSON 计错，未评分不计入分母。</p>
         ${reportWarnings(warnings)}${metrics}${details}</details>
         `:`${reportView.tab==='tags'&&!ocr?'<p class="helper">同一道题可有多个能力标签，各列题数不能直接相加。官方 DAB 的能力标签按题干关键词标注。</p>':''}${overview?benchmarkChart(report,families):''}${metrics}${details}
       <details class="report-method" data-preserve="report-method"><summary>指标说明与计算方法</summary>
-        <p>${notes[reportView.tab]} <a href="#protocol">评测说明</a></p>
+        <p>${notes[reportView.tab]} ${route.demo?'':'<a href="#protocol">评测说明</a>'}</p>
         ${Object.entries(report.method||{}).map(([name,text])=>`<p>${methodLabels[name]||esc(name)} · ${esc(text)}</p>`).join('')}
       </details>
     `}</div></div>`;

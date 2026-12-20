@@ -7,6 +7,7 @@ import re
 import unicodedata
 from datetime import date
 from decimal import Decimal
+from functools import lru_cache
 
 from dab import storage as s
 
@@ -34,17 +35,44 @@ FIELDS = {'发票类型': 'text', '发票号码': 'text', '发票金额': 'money
 
 
 def records():
-    data = (root() / 'labels.json').read_bytes()
+    try:
+        data = (root() / 'labels.json').read_bytes()
+    except OSError as exc:
+        raise ValueError('固定发票样本清单缺失') from exc
     if hashlib.sha256(data).hexdigest() != LOCK:
         raise ValueError('发票样本清单校验失败')
     return json.loads(data)
 
 
+@lru_cache(maxsize=32)
+def _page_matches(path, expected, size, modified):
+    # Cache only the readiness check between UI polls. image() always hashes bytes again.
+    return hashlib.sha256(path.read_bytes()).hexdigest() == expected
+
+
+def verify_package():
+    for row in records():
+        for page in row['pages']:
+            path = root() / (page['id'] + '.png')
+            meta = path.stat()
+            if not _page_matches(path, page['sha256'], meta.st_size, meta.st_mtime_ns):
+                raise ValueError('发票图片校验失败')
+
+
 def image(key):
-    pages = {p['id']: p['sha256'] for row in records() for p in row['pages']}
-    if not isinstance(key, str) or key not in pages:
+    if isinstance(key, str) and key.startswith('user-'):
+        from . import custom_invoices
+
+        return custom_invoices.image(key)
+    if not isinstance(key, str) or not re.fullmatch(r'bill-\d{2}-p\d+', key):
         raise ValueError('发票页面不存在')
-    data = (root() / (key + '.png')).read_bytes()
+    pages = {p['id']: p['sha256'] for row in records() for p in row['pages']}
+    if key not in pages:
+        raise ValueError('发票页面不存在')
+    try:
+        data = (root() / (key + '.png')).read_bytes()
+    except OSError as exc:
+        raise ValueError('发票图片缺失') from exc
     if hashlib.sha256(data).hexdigest() != pages[key]:
         raise ValueError('发票图片校验失败')
     return data
@@ -82,6 +110,10 @@ def dataset():
 
 
 def fingerprints(ds):
+    if ds['id'] != DATASET:
+        from . import custom_invoices
+
+        return custom_invoices.fingerprints(ds)
     canonical = dataset()
     tasks = {task['id']: task for task in canonical['tasks']}
     if (
@@ -101,8 +133,9 @@ def fingerprints(ds):
 PROMPT_LIMIT = 12000
 
 
-def default_prompt():
-    return {'system': SYSTEM, 'user': QUESTION}
+def default_prompt(ds=None):
+    question = ds['tasks'][0]['question'] if ds and ds['id'] != DATASET else QUESTION
+    return {'system': SYSTEM, 'user': question}
 
 
 def validate_prompt(prompt):
@@ -137,7 +170,7 @@ def matches(actual, expected, kind):
     value = normalize(actual)
     expected = normalize(expected)
     if kind == 'money':
-        match = re.fullmatch(r'(?:¥\s*)?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?\s*元?', value)
+        match = re.fullmatch(r'(?:¥\s*)?(-?(?:\d{1,3}(?:,\d{3})+|\d+))(?:\.(\d{1,2}))?\s*元?', value)
         return bool(
             match
             and Decimal(match[1].replace(',', '') + '.' + (match[2] or '0')) == Decimal(expected.lstrip('¥'))
@@ -164,7 +197,7 @@ def grade(answer, task):
             pass
     values = parsed if isinstance(parsed, dict) else {}
     fields = {}
-    for key, kind in FIELDS.items():
+    for key, kind in task.get('field_types', FIELDS).items():
         expected = task['expected'][key]
         value = values.get(key)
         fields[key] = {

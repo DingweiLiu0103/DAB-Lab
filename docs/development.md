@@ -16,6 +16,9 @@ python start.py --port 8771
 ## 代码从哪里开始
 
 - [start.py](../start.py) 选定运行目录，读取 [provision/managed.py](../provision/managed.py) 的准备选项，再加载 Web 应用。路径由 [dab/paths.py](../dab/paths.py) 统一定义。运行库读写及 Windows 密钥保护位于 [storage.py](../dab/storage.py)。
+- [Dockerfile](../Dockerfile) 和 [compose.yaml](../compose.yaml) 使用非特权用户、只读根文件系统和两个命名卷。Linux 凭据保护见 [credentials.py](../dab/credentials.py)，部署方法见 [Docker 指南](docker.md)。
+- [评测助手](agents.md)使用 [worker.mjs](../agent-runtime/worker.mjs) 加载官方 DSH 对话循环，模型密钥由 Python 服务管理。[registry.py](../dab/agents/registry.py) 统一工具定义，入口见 [transport.py](../dab/agents/transport.py)，会话、令牌与人工确认见 [workspace.py](../dab/agents/workspace.py)。开发时可参阅 [AGENTS.md](../AGENTS.md)。
+- [场景构建](../dab/scenarios/)将出题请求投影、表格校验、草稿发布、场景包和 MCP 授权分开。前端在 [scenarios.js](../static/js/datasets/scenarios.js) 与 [scenario-editor.js](../static/js/datasets/scenario-editor.js)。发布后通过现有评测队列、报告与预算机制运行。
 - [server.py](../dab/web/server.py) 校验来源、会话和请求格式，再调用业务模块。账号初始化、登录与改密在 [auth.py](../dab/web/auth.py)。
 - 新建批次走 `POST /api/batches` → [experiments.create_batch](../dab/evaluation/experiments.py) → [engine.work_loop](../dab/evaluation/engine.py)。提交时保存题目、预算、模型和协议快照，工作线程执行试验，[grading.py](../dab/evaluation/grading.py) 判分并汇总。
 - [connections.py](../dab/models/connections.py) 保存和测试模型连接，[providers.py](../dab/models/providers.py) 维护供应商和适配参数，[client.py](../dab/models/client.py) 发起请求并提取响应与用量。自定义思考等级由 [thinking_levels.py](../dab/models/thinking_levels.py) 校验。
@@ -24,13 +27,14 @@ python start.py --port 8771
 
 ## 修改前端
 
-页面入口为 [index.html](../static/index.html) 和 [login.html](../static/login.html)。工作台使用原生 JavaScript 和 CSS，运行服务时无需 Node.js。
+页面入口为 [index.html](../static/index.html) 和 [login.html](../static/login.html)。工作台页面使用原生 JavaScript 和 CSS。内嵌助手单独使用 Node.js 24，运行前执行 `npm.cmd ci --prefix agent-runtime --omit=dev --ignore-scripts --no-audit --no-fund`。缺少运行依赖时，传统评测页和外部 MCP / HTTP 工具仍可使用。
 
 | 修改内容 | 主要文件 |
 | --- | --- |
 | 导航、品牌、路由、通用控件 | [workspace.js](../static/js/workspace.js)、[shared.js](../static/js/shared.js) |
 | 实验列表、详情、选题、思考等级、OCR 提示词 | [js/experiments](../static/js/experiments/) |
 | 数据集、样本预览和 OCR 错误对照 | [js/datasets](../static/js/datasets/) |
+| 评测助手、操作确认与外部连接 | [js/agents](../static/js/agents/) |
 | 供应商表单和连接列表 | [models.js](../static/js/models.js) |
 | 结果表、历史对比、跑分图、图片导出 | [js/reports](../static/js/reports/) |
 | 页面样式与适配 | [css](../static/css/) |
@@ -51,8 +55,42 @@ Windows 下运行，前端检查需要 Node.js。测试使用临时运行库、[
 python -m unittest tests.test_layout tests.test_frontend -v
 python -m unittest tests.test_batches tests.test_providers tests.test_thinking -v
 python -m unittest tests.test_official tests.test_invoice -v
+$env:DAB_REQUIRE_DSH = '1'
+python -m unittest tests.test_scenarios tests.test_container tests.test_agents -v
 python -m unittest discover -s tests -v
 ```
+
+### 浏览器端到端检查
+
+安装 Chrome，在已激活的 Python 3.12 虚拟环境中执行以下命令。可通过 `PYTHON` 指定解释器，通过 `DAB_CHROME_CHANNEL` 选择本机的 Chrome 或 Edge 通道。Playwright 仅供开发测试使用。
+
+```powershell
+$ui = Join-Path $env:TEMP 'dab-lab-ui-test'
+npm.cmd install --prefix $ui --no-save --package-lock=false --ignore-scripts playwright@1.62.1
+$env:NODE_PATH = Join-Path $ui 'node_modules'
+node tests/browser_smoke.cjs
+node tests/agents_smoke.cjs
+```
+
+脚本使用临时管理员、临时数据库、本机模拟接口和合成票据。浏览器阻止外部网络请求。默认路径不下载官方数据，会检查示例报告、逐题对照、诊断复跑、预算、票据导入、提示词对比、智能体追问、场景校验和发布、双模型报告、分享与压测。设定 `DAB_TEST_SHOTS` 可将截图存到指定目录。若要额外测试官方双库的 6 道题，将 `DAB_TEST_FILES` 指向已准备好 `music_brainz_20k` 与 `stockindex` 的官方数据根目录（和 `DAB_OFFICIAL_DATA_DIR` 的目录层次相同）。只使用实验用数据副本。
+
+[Windows 测试工作流](../.github/workflows/tests.yml) 可在 GitHub Actions 手动启动。它运行依赖检查、全套单元测试和默认的浏览器检查，使用本机模拟模型，无需供应商密钥。请勿上传个人运行库和真实模型快照。
+
+### Docker 与 DeepSeek Harness 集成测试
+
+在项目根目录用已安装 Playwright 的测试环境运行 `node tests/docker_smoke.cjs`。需启动 Docker Desktop 或 Docker Engine。脚本随机生成独立 Compose 项目，使用动态本机端口，验证首次登录、示例、密钥保护和工作区持久化。脚本还检查项目和容器命名。重建后通过临时的容器内模拟接口运行 DSH 对话、工具调用、出题与双模型试验。结束时只清理本次测试项目和它创建的卷。
+
+以下可选检查使用 Node.js 24，真实 MCP 客户端和 DeepSeek Harness 发布的插件。脚本启动临时工作区，用实际的 Cordis 上下文、原生工具注册表与 DSH MCP 插件调用工作台，并用通用客户端完成发布、对比和撤销测试。模型由本机 HTTP 服务模拟。若只验证通用 MCP SDK，省略 `DAB_TEST_DSH` 和插件安装即可。
+
+```powershell
+$tools = Join-Path $env:TEMP 'dab-mcp-test'
+npm.cmd install --prefix $tools --no-save --package-lock=false --ignore-scripts '@modelcontextprotocol/sdk@1.32.3' '@deepseek-ai/dsh-mcp-client@0.3.0-rc.4' '@deepseek-ai/dsh-tool-registry-native@0.3.0-rc.4' '@deepseek-ai/dsh-session-data@0.3.0-rc.4' '@deepseek-ai/dsh-session-projection@0.3.0-rc.4' '@deepseek-ai/dsh-system-prompt@0.3.0-rc.4'
+$env:NODE_PATH = Join-Path $tools 'node_modules'
+$env:DAB_TEST_DSH = '1'
+node tests/mcp_smoke.cjs
+```
+
+### 静态检查
 
 可选的 Python 代码检查使用仓库内的 [ruff.toml](../ruff.toml)，已排除官方文件和本地运行目录。
 

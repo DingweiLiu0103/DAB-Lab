@@ -4,6 +4,7 @@ import json
 from collections import defaultdict
 
 from dab import storage as s
+from dab.datasets import scopes
 
 from . import analysis_report as report
 
@@ -24,7 +25,19 @@ def _selection(items):
     return selected
 
 
-def _history(excluded, datasets, selected, first, identities):
+def _connection(model):
+    return (model['id'], *_identity(model), model.get('provider', 'custom'), model.get('base_url', ''))
+
+
+def _prompt(exp):
+    manifest = exp['manifest']
+    return {
+        'system': manifest['system_prompt'],
+        'user': manifest.get('user_prompt', manifest['datasets'][0]['tasks'][0]['question']),
+    }
+
+
+def _history(excluded, datasets, selected, first, identities, prompt_model=None):
     """Read finished runs one at a time. Only retrieve traces for chosen runs."""
     if not datasets:
         return
@@ -37,6 +50,8 @@ def _history(excluded, datasets, selected, first, identities):
             if eid in excluded:
                 continue
             exp = json.loads(row[1])
+            if exp.get('diagnostic'):
+                continue
             if not any(d['id'] in datasets for d in exp.get('manifest', {}).get('datasets', [])):
                 continue
             if not exp.get('models') or len({m['id'] for m in exp['models']}) != len(exp['models']):
@@ -49,7 +64,10 @@ def _history(excluded, datasets, selected, first, identities):
             ) != first.get('benchmark_commit'):
                 continue
             # Do not scan trace blobs for runs that only repeat the anchor model.
-            exp['models'] = [m for m in exp['models'] if _identity(m) not in identities]
+            if prompt_model:
+                exp['models'] = [m for m in exp['models'] if _connection(m) == _connection(prompt_model)]
+            else:
+                exp['models'] = [m for m in exp['models'] if _identity(m) not in identities]
             if not exp['models']:
                 continue
             full = [mid for chosen, mid in selected if chosen == eid]
@@ -94,7 +112,24 @@ def _tasks(exp, dataset_id):
     return tasks
 
 
-def _scored(exp, model, tasks, official):
+def _valid_fields(exp, row, task, did):
+    fields = (row.get('grading') or {}).get('fields') or {}
+    expected = task.get('expected')
+    hashes = exp['manifest'].get('database_fingerprints', {})
+    return (
+        row.get('status') == 'completed'
+        and row.get('grading_kind') == 'invoice'
+        and isinstance(expected, dict)
+        and bool(expected)
+        and set(fields) == set(expected)
+        and all(type(f.get('passed')) is bool and f.get('expected') == expected[k] for k, f in fields.items())
+        and row['passed'] is all(f['passed'] for f in fields.values())
+        and bool(task.get('image_ids'))
+        and all(hashes.get(did + '/' + page) for page in task['image_ids'])
+    )
+
+
+def _scored(exp, model, tasks, official, prompt=False):
     """Each eligible question must have exactly one valid score per repeat."""
     seen = defaultdict(set)
     invalid = set()
@@ -106,6 +141,7 @@ def _scored(exp, model, tasks, official):
             not report._matches_trial(row, model, exp['config'], tasks[key][0])
             or row['repeat'] in seen[key]
             or report._score(row, key[0] in official) is None
+            or (prompt and not _valid_fields(exp, row, tasks[key][0], key[0]))
         ):
             invalid.add(key)
         else:
@@ -127,6 +163,8 @@ def _differences(left, right):
         'temperature': '温度',
         'max_tokens': '输出上限',
         'max_steps': '步数上限',
+        'max_trial_tokens': '单题 Token 停止线',
+        'max_batch_calls': '批次调用上限',
         'trial_timeout': '超时',
         'concurrency': '并发数',
         'tools': '工具',
@@ -180,7 +218,7 @@ def _label(exp, model, differences):
     }
 
 
-def _group(members, common, warnings):
+def _group(members, common, warnings, prompt=False):
     """Recompute per-model metrics. Never pool trials or run selection tests."""
     first = members[0][0]
     datasets, scope, tasks, tags = [], [], {}, defaultdict(list)
@@ -216,6 +254,7 @@ def _group(members, common, warnings):
                 **metrics,
                 **_label(exp, model, diff),
                 'history': history,
+                **({'ocr_prompt': _prompt(exp)} if prompt else {}),
                 'protocol_hash': exp.get('protocol_hash'),
             }
         )
@@ -236,6 +275,11 @@ def _group(members, common, warnings):
         'protocol_hash': shared('protocol_hash'),
         'experiment_ids': ids,
         'scope': scope,
+        **(
+            {'question_scope': scopes.describe(datasets, first.get('benchmark_commit'))}
+            if first.get('grading_kind') == 'official-dab'
+            else {}
+        ),
         'question_count': len(common),
         'repeats': shared('repeats'),
         'complete': True,
@@ -256,27 +300,49 @@ def build(experiments, body):
         raise ValueError('请选择有效的报告分组')
     cohort = bins[index][1]
     first = cohort[0]
+    anchor = [(e, m, False, []) for e in cohort for m in e['models']]
+    prompt_id = body.get('prompt_model_id')
+    prompt_model = None
+    if prompt_id is not None:
+        anchor = [member for member in anchor if member[1]['id'] == prompt_id]
+        if len(anchor) != 1 or len(selected) > 1:
+            raise ValueError('提示词对比需要指定一个当前模型和至多一条历史成绩')
+        first, prompt_model = anchor[0][:2]
+        if (
+            first.get('grading_kind') != 'invoice'
+            or first['config']['architecture'] != 'vision'
+            or first['status'] != 'completed'
+            or first.get('diagnostic')
+            or not prompt_model.get('base_url')
+            or not first['manifest'].get('system_prompt')
+        ):
+            raise ValueError('请选择已完成的正式票据实验进行提示词对比')
     tasks = _tasks(first, dataset_id)
     if not tasks:
         raise ValueError('请选择当前分组中的数据集')
     official = {d['id'] for d in first['manifest']['datasets'] if d.get('source') == 'dab-official'}
-    anchor = [(e, m, False, []) for e in cohort for m in e['models']]
     anchor.sort(key=lambda item: item[1]['id'] != body.get('baseline_id'))
     identities = {_identity(m) for _, m, _, _ in anchor}
     available = set(tasks)
     for exp, model, _, _ in anchor:
-        available &= _scored(exp, model, tasks, official)
+        available &= _scored(exp, model, tasks, official, bool(prompt_model))
     common = available.copy()
     candidates, chosen = [], {}
-    excluded = {e['id'] for e in experiments}
-    for exp in _history(excluded, {k[0] for k in available}, selected, first, identities):
+    excluded = {first['id']} if prompt_model else {e['id'] for e in experiments}
+    for exp in _history(excluded, {k[0] for k in available}, selected, first, identities, prompt_model):
         other = _tasks(exp, dataset_id)
         same = {k: tasks[k] for k in available if k in other and tasks[k][1] == other[k][1]}
         if not same:
             continue
         differences = _differences(first, exp)
+        if prompt_model and (
+            not differences
+            or set(differences) - {'系统提示词', '识别要求'}
+            or not exp['manifest'].get('system_prompt')
+        ):
+            continue
         for model in exp['models']:
-            keys = _scored(exp, model, same, official)
+            keys = _scored(exp, model, same, official, bool(prompt_model))
             if not keys:
                 continue
             candidates.append(
@@ -300,16 +366,23 @@ def build(experiments, body):
     elif selected:
         if len(common) < len(tasks):
             warnings.append('仅统计各模型均完整判分的共同题目，结果不代表整个数据集。')
-        if not matched:
+        if prompt_model:
+            warnings.append(
+                '同一模型与配置，仅对比共同票据上的提示词版本。服务状态或随机采样也可能影响结果。'
+            )
+        elif not matched:
             warnings.append('评测条件不同，成绩仅供参考。')
         warnings.append('历史成绩仅作描述性对比，不参与原报告的配对推断。')
     members = anchor + [chosen[k] for k in selected]
+    if prompt_model:
+        members.reverse()  # Historical prompt is A, current prompt is B.
     return {
+        **({'prompt_model_id': prompt_id} if prompt_model else {}),
         'candidates': candidates,
         'anchor_count': len(tasks),
         'available_count': len(available),
         'common_count': len(common),
         'matched': matched,
         'warnings': warnings,
-        'group': _group(members, common, warnings) if selected and common else None,
+        'group': _group(members, common, warnings, bool(prompt_model)) if selected and common else None,
     }

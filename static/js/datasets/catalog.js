@@ -3,7 +3,7 @@ function fileSize(bytes) {
   const level=bytes>=1024**3?3:bytes>=1024**2?2:bytes>=1024?1:0;
   return fmt(+(bytes/1024**level).toFixed(level===0?0:1))+' '+['B','KB','MB','GB'][level];
 }
-const initialDatasetView = {source:'all',status:'',skill:'',engine:'',query:'',open:'',preferPlain:false};
+const initialDatasetView = {source:'all',status:'',skill:'',engine:'',query:'',open:'',preferPlain:false,preset:''};
 const datasetView = {...initialDatasetView};
 const dbErrors = new Map();
 // Summaries of the pinned public questions for browsing only. They never enter model prompts or grading.
@@ -27,12 +27,18 @@ const datasetProfiles = {
   patents:{topic:'专利',skill:'趋势分析与引用追踪',note:'计算申请量的指数移动平均，追踪机构间的专利引用'}
 };
 const retailProfile={skill:'关联键清洗与文本解析',note:'匹配客户和订单编号，从订单备注提取配送天数'};
+function localCategory(d){
+  if(d.source==='scenario-text')return 'text';
+  if(d.source==='scenario-table')return 'table';
+  if(d.source==='invoice'||d.source==='demo')return d.source;
+  return 'custom';
+}
 function datasetProfile(d) {
-  if(d.source==='invoice')return {skill:'OCR · 票据识别',note:'提取票据类型、号码、金额和日期'};
+  if(d.source==='invoice')return {skill:'OCR · 票据识别',note:d.ability_note||'提取票据类型、号码、金额和日期'};
   const name=d.source==='dab-official'?d.official?.dataset:!d.source && d.dataset_id?d.name:null;
   if(name && Object.hasOwn(datasetProfiles,name.toLowerCase())) return datasetProfiles[name.toLowerCase()];
   if(d.source==='demo' && d.id==='demo-retail') return retailProfile;
-  if(d.source==='custom' && typeof d.ability==='string' && d.ability.trim()) {
+  if(['custom','scenario-text','scenario-table'].includes(d.source) && typeof d.ability==='string' && d.ability.trim()) {
     return {skill:d.ability.trim(),note:typeof d.ability_note==='string'?d.ability_note.trim():''};
   }
   return {};
@@ -41,8 +47,8 @@ function datasetSkillCell({skill,note}) {
   return `<td class="ds-skill">${skill?`<strong>${esc(skill)}</strong>${note?`<div>${esc(note)}</div>`:''}`:'<span class="muted">未标注</span>'}</td>`;
 }
 function datasetEngines(d) {
-  if(d.source==='invoice')return 'PDF / JPG';
-  const names={sqlite:'SQLite', duckdb:'DuckDB', postgres:'PostgreSQL', mongodb:'MongoDB', image:'PNG 图片'};
+  if(d.source==='invoice')return 'PDF / JPG / PNG';
+  const names={text:'文本',sqlite:'SQLite', duckdb:'DuckDB', postgres:'PostgreSQL', mongodb:'MongoDB', image:'PNG 图片'};
   return (d.engines || []).map(k=>Object.hasOwn(names,k)?names[k]:k).join(' / ') || '—';
 }
 function datasetMatches(d, query) {
@@ -83,14 +89,15 @@ function datasetRows() {
   for(const data of local.values()) {
     const orphan=data.source==='dab-official';
     const ready=!orphan && !dbErrors.has(data.id);
-    rows.push({id:data.id,key:data.id,source:orphan?'official':data.source==='invoice'?'invoice':data.source==='demo'?'demo':'custom',
+    rows.push({id:data.id,key:data.id,source:orphan?'official':localCategory(data),
       data,saved:data,profile:datasetProfile(data),count:data.task_count,ready,bucket:ready?'ready':'error',
       status:orphan?'版本待核对':ready?'已就绪':'连接异常'});
   }
   return rows.sort((a,b)=>Object.keys(sourceNames).indexOf(a.source)-Object.keys(sourceNames).indexOf(b.source));
 }
 function datasetVisible(row) {
-  const {source,status,skill,engine,query}=datasetView;
+  const {source,status,skill,engine,query,preset}=datasetView;
+  if(preset&&!state.official_dab?.presets?.find(p=>p.key===preset)?.datasets.includes(row.data.name))return false;
   if(source!=='all' && source!==row.source || status && row.bucket!==status) return false;
   if(skill && row.profile.skill!==skill) return false;
   if(engine==='local' && row.data.engines?.some(k=>['postgres','mongodb'].includes(k))) return false;
@@ -102,7 +109,7 @@ function datasetSelect(key,label,options) {
   const option=([value,text])=>`<option value="${esc(value)}" ${datasetView[key]===value?'selected':''}>${esc(text)}</option>`;
   return `<select id="ds-${key}" data-ds-select="${key}" aria-label="${label}">${option(['','全部'+label])}${options.map(option).join('')}</select>`;
 }
-const sourceNames={all:'全部',official:'官方 DAB',invoice:'OCR · 发票识别',demo:'系统自测',custom:'自定义',replay:'原实验组合'};
+const sourceNames={all:'全部',official:'官方 DAB',invoice:'OCR · 发票识别',text:'文本场景',table:'表格场景',demo:'系统自测',custom:'自定义',replay:'原实验组合'};
 function categoryStrip(rows,source,picker=false){
   const buttons=Object.entries(sourceNames).map(([key,title])=>{
     if(picker && key==='all')return '';
@@ -119,15 +126,19 @@ function datasetControls(rows,visible) {
   const sources=Object.entries(sourceNames).filter(([key])=>key==='all'||key===datasetView.source||rows.some(r=>r.source===key))
     .map(([key,title])=>`<option value="${key}" data-ds-source="${key}" ${datasetView.source===key?'selected':''}>${key==='all'?'全部分类':title}</option>`).join('');
   const skills=[...new Set(rows.filter(r=>datasetView.source==='all'||r.source===datasetView.source).map(r=>r.profile.skill).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'zh-CN'));
-  const engines=[['sqlite','SQLite'],['duckdb','DuckDB'],['postgres','PostgreSQL'],['mongodb','MongoDB'],['image','PDF / JPG'],['local','可本地运行'],['setup','需配置']];
+  const engines=[['sqlite','SQLite'],['duckdb','DuckDB'],['postgres','PostgreSQL'],['mongodb','MongoDB'],['image','PDF / JPG / PNG'],['text','文本'],['local','可本地运行'],['setup','需配置']];
   const statuses=[['ready','已就绪'],['pending','未接入'],['running','准备中'],['error','异常']];
-  const filtered=datasetView.status||datasetView.skill||datasetView.engine||datasetView.query;
+  const filtered=datasetView.preset||datasetView.status||datasetView.skill||datasetView.engine||datasetView.query;
   const total=items=>items.reduce((n,r)=>n+r.count,0);
   const active=rows.filter(r=>datasetView.source==='all'||datasetView.source===r.source);
-  const description=datasetView.source==='invoice'?'每份票据 1 题 · 一次识别 4 个字段':
+  const description=datasetView.source==='invoice'?'每份票据 1 题 · 一次识别所有字段':
     datasetView.source==='demo'?'用于检查评测流程，不计入官方 DAB 成绩':
     datasetView.source==='official'?'带提示与无提示共用题目，题数只计一次':'';
-  return `<div class="filters ds-tools">
+  const presets=state.official_dab?.presets||[];
+  const scope=datasetView.source==='official'&&presets.length?`<div class="ds-scopes">
+    ${datasetSelect('preset','题集',presets.map(p=>[p.key,p.name+' · '+p.questions+' 题']))}
+    <span>榜单覆盖 12 组 54 题，仓库另含 5 组 50 题。提示版本共用数据。</span></div>`:'';
+  return `${scope}<div class="filters ds-tools">
       <select id="ds-source" data-ds-select="source" aria-label="数据集分类">${sources}</select>
       ${datasetSelect('status','状态',statuses)}
       ${datasetSelect('skill','能力',skills.map(s=>[s,s]))}
@@ -160,10 +171,10 @@ function installButton(spec,version) {
 }
 function datasetManagement(row) {
   const {data,versions,saved}=row;
-  const check=saved && !dbErrors.has(row.key)?action('检查连接','check-db',saved.id,'text-btn'):'';
+  const check=saved && row.source!=='text' && !dbErrors.has(row.key)?action('检查连接','check-db',saved.id,'text-btn'):'';
   const error=dbErrors.has(row.key)?`<p class="ds-error">${esc(dbErrors.get(row.key))}</p>`:'';
   if(!versions) return `<div class="ds-settings"><span>${esc(data.revision||'未指定版本')}</span>${check}
-    ${row.source!=='official'?action('评分答案','answers',saved.id,'text-btn'):'<span>未匹配当前官方版本，请检查题库。</span>'}</div>${error}`;
+    ${['text','table'].includes(row.source)?action('查看题目和答案','dataset-detail',saved.id,'text-btn'):row.source!=='official'?action('评分答案','answers',saved.id,'text-btn'):'<span>未匹配当前官方版本，请检查题库。</span>'}</div>${error}`;
   const missing=data.missing_env||[];
   return `<div class="ds-settings"><b>数据大小</b><span>${fileSize(data.bytes)}</span>${check}</div>${error}
     ${versions.map(v=>`<div class="ds-settings"><b>${v.noHints?'无提示':'带提示'}</b><span>${esc(v.status)}</span>
@@ -178,8 +189,8 @@ function datasetManagement(row) {
 function datasetRow(row) {
   const {data,profile,saved,versions,id,key,ready,count,bucket}=row;
   const open=datasetView.open===key;
-  const source=versions?[profile.topic,'DAB '+(row.noHints?'无提示':'带提示')]:
-    [row.source==='invoice'?`${count} 份票据`:row.source==='official'?'官方 DAB':row.source==='demo'?'系统自测':data.source==='dab'?'自定义 · 本地 DAB':'自定义',data.revision];
+  const source=versions?[profile.topic,'DAB '+(row.noHints?'无提示':'带提示'),state.official_dab?.presets?.find(p=>p.key==='leaderboard')?.datasets.includes(data.name)?'榜单题集':'']:
+    [row.source==='invoice'?`${count} 份票据`:row.source==='official'?'官方 DAB':row.source==='demo'?'系统自测':['text','table'].includes(row.source)?sourceNames[row.source]+(data.synthetic?' · 合成数据':''):data.source==='dab'?'自定义 · 本地 DAB':'自定义',data.revision];
   const name=saved?action(esc(data.name),'dataset-detail',saved.id,'text-btn row-title'):
     data.questions?.length?action(esc(data.name),'preview-dataset',key,'text-btn row-title'):`<b>${esc(data.name)}</b>`;
   const style={ready:'ready',pending:'wait',running:'busy',error:'error'}[bucket];
@@ -228,9 +239,10 @@ function bindDatasetControls() {
 function datasetsPage() {
   const rows=datasetRows(), visible=rows.filter(datasetVisible);
   const error=state.official_dab?.error;
-  return heading('数据集','',`<details class="dropdown import-menu"><summary class="btn">导入</summary><div class="dropdown-menu">${action('从本地目录导入','import-dab','','menu-item')}${action('导入 JSON','import-json','','menu-item')}</div></details>`+action(icon('plus')+'新建实验','new','','btn primary'))+
+  return heading('数据集','',action('AI 构建题集','build-scenario')+`<details class="dropdown import-menu"><summary class="btn">导入</summary><div class="dropdown-menu">${action('导入票据','import-invoices','','menu-item')}${action('从本地目录导入','import-dab','','menu-item')}${action('导入 JSON','import-json','','menu-item')}</div></details>`+action(icon('plus')+'新建实验','new','','btn primary'))+
     `<section class="panel ds-panel">
       ${datasetControls(rows,visible)}
+      ${state.invoice_warning?'<div class="note error" role="alert">'+esc(state.invoice_warning)+'</div>':''}
       ${error?`<div class="note error" role="alert">${esc(error)}</div>`:''}
       ${visible.length?`<div class="table-wrap"><table class="ds-table"><thead><tr><th>数据集</th><th>主要考查能力</th><th class="numeric">题数</th><th>数据格式</th><th>状态</th><th class="numeric">操作</th></tr></thead>
         <tbody>${visible.map(datasetRow).join('')}</tbody></table></div>`:

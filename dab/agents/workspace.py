@@ -1,0 +1,286 @@
+"""Short-lived, session-bound grants. Only the signed-in web UI can approve actions."""
+
+import hashlib
+import secrets
+import threading
+import time
+from dataclasses import dataclass, field
+from typing import Literal
+
+from pydantic import Field
+
+from dab import storage as s
+
+from . import author, evaluation
+from .registry import SCOPES, TOOLS, Args, Id, parse, tool, visible
+
+DECISIONS = {'publish': author.publish, 'run': evaluation.start, 'cancel': evaluation.cancel}
+PENDING_SECONDS = 10 * 60
+
+
+class Unauthorized(ValueError):
+    pass
+
+
+class Forbidden(ValueError):
+    pass
+
+
+class Issue(Args):
+    label: str = Field(min_length=1, max_length=48)
+    scopes: list[Literal['catalog', 'datasets', 'experiments', 'reports']] = Field(min_length=1, max_length=4)
+    minutes: Literal[15, 30, 60] = 30
+
+
+class Revoke(Args):
+    grant_id: Id
+
+
+class ActionId(Args):
+    action_id: Id
+
+
+class Decision(ActionId):
+    approve: bool
+
+
+def _digest(token):
+    return hashlib.sha256(token.encode()).digest()
+
+
+@dataclass
+class Action:
+    kind: str
+    payload: dict
+    preview: dict
+    expires: float
+    id: str = field(default_factory=s.uid)
+    status: str = 'pending'
+    result: dict = field(default_factory=dict)
+
+    def public(self):
+        if self.status == 'pending' and self.expires <= time.time():
+            self.status = 'expired'
+        return dict(
+            action_id=self.id,
+            kind=self.kind,
+            status=self.status,
+            expires=self.expires,
+            preview=self.preview,
+            result=self.result,
+        )
+
+
+@dataclass
+class Grant:
+    owner: bytes
+    label: str
+    scopes: set
+    expires: float
+    embedded: bool = False
+    id: str = field(default_factory=s.uid)
+    drafts: dict = field(default_factory=dict)
+    experiments: set = field(default_factory=set)
+    actions: dict = field(default_factory=dict)
+    author: dict = field(default_factory=lambda: {'id': 'lab-agent', 'model': '外部智能体'})
+    turns: list = field(default_factory=list)
+    running: object = None
+    model_fingerprint: str = ''
+    calls: int = 0
+    writes: int = 0
+    last_tool: str = ''
+
+    def public(self):
+        return dict(
+            grant_id=self.id,
+            label=self.label,
+            scopes=sorted(self.scopes),
+            expires=self.expires,
+            calls=self.calls,
+            last_tool=self.last_tool,
+        )
+
+    def request(self, kind, payload, preview):
+        pending = [a for a in self.actions.values() if a.public()['status'] == 'pending']
+        for action in pending:
+            if action.kind == kind and action.payload == payload:
+                return action.public()
+        if len(pending) >= 6:
+            raise ValueError('待确认操作过多，请先在平台处理')
+        if len(self.actions) >= 40:
+            oldest = next(i for i, a in self.actions.items() if a.status != 'pending')
+            del self.actions[oldest]
+        action = Action(kind, payload, preview, min(self.expires, time.time() + PENDING_SECONDS))
+        self.actions[action.id] = action
+        return action.public()
+
+    def invalidate(self):
+        if self.running:
+            self.running.stop.set()
+        self.expires = 0
+
+
+@tool('catalog', '查询确认结果')
+def get_action(grant, args: ActionId):
+    """确认后查询本连接的操作。approved 才表示已执行，读取 result 中的数据集或实验 ID。pending 时等待用户。"""
+    action = grant.actions.get(args.action_id)
+    if not action:
+        raise ValueError('当前连接找不到该操作')
+    return action.public()
+
+
+class Hub:
+    def __init__(self, accounts):
+        self.accounts = accounts
+        self.lock = threading.RLock()
+        self.external = {}
+        self.chats = {}
+
+    def _prune(self):
+        now = time.time()
+        for index in (self.external, self.chats):
+            for key, grant in list(index.items()):
+                if grant.expires <= now or grant.owner not in self.accounts.sessions:
+                    grant.invalidate()
+                    del index[key]
+
+    def require(self, grant):
+        if not grant or grant.expires <= time.time() or not self.accounts.session_by_key(grant.owner):
+            if grant:
+                grant.invalidate()
+            raise Unauthorized('智能体授权已失效，请重新连接')
+
+    def clear(self, owner=None):
+        with self.lock:
+            for g in (*self.external.values(), *self.chats.values()):
+                if owner is None or g.owner == owner:
+                    g.invalidate()
+            self._prune()
+
+    def lookup(self, token):
+        with self.lock:
+            self._prune()
+            grant = self.external.get(_digest(token))
+            self.require(grant)
+            return grant
+
+    def issue(self, owner, body):
+        spec = parse(Issue, body)
+        with self.lock:
+            self._prune()
+            if len(self.external) >= 24:
+                raise ValueError('请先撤销未使用的连接')
+            token = 'dab_' + secrets.token_urlsafe(32)
+            grant = Grant(owner, spec.label, set(spec.scopes) | {'catalog'}, time.time() + 60 * spec.minutes)
+            self.require(grant)
+            self.external[_digest(token)] = grant
+            return {**grant.public(), 'token': token}
+
+    def revoke(self, owner, body):
+        target = parse(Revoke, body)
+        with self.lock:
+            for key, grant in self.external.items():
+                if grant.owner == owner and grant.id == target.grant_id:
+                    grant.invalidate()
+                    del self.external[key]
+                    return {'ok': True}
+        raise ValueError('连接不存在或已失效')
+
+    def chat(self, owner):
+        with self.lock:
+            self._prune()
+            if owner not in self.chats:
+                self.chats[owner] = Grant(owner, '平台助手 · DSH', set(SCOPES), time.time() + 8 * 3600, True)
+            grant = self.chats[owner]
+            self.require(grant)
+            return grant
+
+    def reset(self, owner):
+        with self.lock:
+            self.chat(owner).invalidate()
+            self._prune()
+        return {'ok': True}
+
+    def dispatch(self, grant, name, arguments):
+        with self.lock:
+            self.require(grant)
+            item = visible(grant).get(name) if isinstance(name, str) else None
+            if not item:
+                raise Forbidden('未知工具或此连接未获授权')
+            if not grant.embedded and (grant.calls >= 1200 or (item.writes and grant.writes >= 80)):
+                raise ValueError('当前连接已达到工具调用上限')
+            grant.calls += 1
+            grant.writes += int(item.writes)
+            grant.last_tool = name
+            return item.execute(grant, parse(item.args, arguments))
+
+    def decide(self, owner, body):
+        spec = parse(Decision, body)
+        with self.lock:
+            self._prune()
+            for g in (*self.chats.values(), *self.external.values()):
+                if g.owner != owner or spec.action_id not in g.actions:
+                    continue
+                self.require(g)
+                action = g.actions[spec.action_id]
+                if action.public()['status'] != 'pending':
+                    raise ValueError('操作已处理或已过期')
+                if not spec.approve:
+                    action.status = 'rejected'
+                else:
+                    # Consume before doing any work. A retry cannot launch twice.
+                    action.status = 'failed'
+                    try:
+                        action.result = DECISIONS[action.kind](g, action.payload)
+                    except ValueError:
+                        action.result = {'error': '执行失败，请在平台核对配置后重新申请'}
+                        raise
+                    action.status = 'approved'
+                return action.public()
+        raise ValueError('操作不存在或连接已失效')
+
+    def pending(self, owner):
+        """The navigation badge should not start DSH or create a conversation."""
+        with self.lock:
+            self._prune()
+            return sum(
+                action.status == 'pending' and action.expires > time.time()
+                for g in (*self.chats.values(), *self.external.values())
+                if g.owner == owner
+                for action in g.actions.values()
+            )
+
+    def state(self, owner):
+        from . import runtime
+
+        with self.lock:
+            chat = self.chat(owner)
+            grants = [g for g in self.external.values() if g.owner == owner]
+            actions = [
+                {
+                    **act.public(),
+                    'label': g.label,
+                    'embedded': g.embedded,
+                    'destinations': act.payload.get('destinations', []),
+                }
+                for g in [chat, *grants]
+                for act in g.actions.values()
+            ]
+            return dict(
+                runtime=runtime.status(),
+                scopes=SCOPES,
+                connections=[g.public() for g in grants],
+                actions=actions,
+                turns=[t.public() for t in chat.turns],
+                busy=bool(chat.running),
+                tools=[
+                    dict(
+                        name=i.name,
+                        title=i.label,
+                        scope=i.scope,
+                        description=i.description,
+                        external_only=i.external_only,
+                    )
+                    for i in TOOLS.values()
+                ],
+            )

@@ -13,6 +13,7 @@ from dab import storage as s
 from dab.evaluation import engine, experiments
 from dab.models import client, providers
 from dab.reports import analysis_report
+from dab.scenarios import agent, workshop
 
 
 class ProviderTests(unittest.TestCase):
@@ -34,6 +35,8 @@ class ProviderTests(unittest.TestCase):
                 return httpx.Response(200, json={'data': [{'id': 'a'}, {'id': 'a'}, {'id': 'b'}]})
             body = json.loads(request.content)
             msg = {'content': 'OK', 'reasoning_content': 'private-reasoning'}
+            if any('DAB_SCENARIO_AUTHOR' in m.get('content', '') for m in body.get('messages', [])):
+                msg['content'] = json.dumps({'tasks': [{'question': '选出工单类别', 'expected': '退款'}]})
             if 'tools' in body:
                 args = json.dumps({'answer': 470})
                 msg['tool_calls'] = [
@@ -90,6 +93,27 @@ class ProviderTests(unittest.TestCase):
                 client.api_call(m, [])
             self.assertNotIn('do-not-echo', str(exc.exception))
         self.assertEqual(len(self.requests), 4)
+
+    def test_deepseek_author_sdk_uses_explicit_model_and_no_retry(self):
+        m = dict(self.model('deepseek'), model='deepseek-v4-pro')
+        s.put('models', m)
+        doc = workshop.create(dict(title='工单', brief='识别意图', quantity=1, kind='text'))
+        args = dict(id=doc['id'], version=1, model_id=m['id'])
+        doc = agent.generate(args)
+        self.assertEqual(doc['tasks'][0]['expected'], '退款')
+        self.assertNotIn('private-reasoning', str(doc))
+        self.assertNotIn('test-local', str(doc))
+        self.assertEqual(len(self.requests), 1)
+        self.assertEqual(str(self.requests[0].url), m['base_url'] + '/chat/completions')
+        body = json.loads(self.requests[0].content)
+        self.assertEqual(body['model'], m['model'])
+        self.assertEqual(body['max_tokens'], 8192)
+        self.assertNotIn('tools', body)
+        self.status = 429
+        with self.assertRaisesRegex(ValueError, '429'):
+            agent.generate(dict(args, version=doc['version'], repair=True))
+        self.assertEqual(len(self.requests), 2)
+        self.assertEqual(doc, workshop.get(doc['id']))
 
     def test_auto_mixed_batch(self):
         for name in ('qwen', 'deepseek'):

@@ -44,6 +44,15 @@ main#main .sweep-table .sweep-active :is(th,td){background:var(--soft);color:var
 .sweep-notes{margin-top:10px;color:var(--secondary);font:14px/1.7 var(--serif)}
 .sweep-notes p{margin:2px 0}
 .sweep-notes .bench-warning{margin-top:9px}
+.latency-panel{margin:22px 0 14px}
+.latency-panel h2{font:600 15px var(--ui);margin-bottom:10px}
+.latency-controls{display:flex;align-items:center;gap:12px 24px;flex-wrap:wrap;font:13px var(--ui)}
+.latency-controls label{display:inline-flex;align-items:center;gap:6px}
+.latency-controls input{width:82px;height:32px;padding:4px 6px;font:14px var(--ui)}
+.latency-summary{font:14px/1.8 var(--ui);padding:10px 0}
+.latency-summary strong{color:var(--accent)}
+.latency-panel .sweep-table table{min-width:890px}
+@media print{.latency-panel{break-before:page}.latency-controls input{border:none;width:50px;font:inherit}}
 @media(max-width:655px){
   .sweep-levels{grid-template-columns:repeat(4,1fr)}
   .sweep-paper .figure-export{gap:10px}

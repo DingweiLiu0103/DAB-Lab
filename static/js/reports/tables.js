@@ -24,7 +24,7 @@ function reportOverview(group) {
   if (!group.pairs?.length) return table;
   const comparisons=group.pairs.map(p=>[
     `<b>${esc(modelLabel(group.models.find(m=>m.model_id===p.candidate_id)||{name:p.candidate}))} − ${esc(modelLabel(group.models.find(m=>m.model_id===p.baseline_id)||{name:p.baseline}))}</b><div class="subline">${esc(p.reason)}</div>`,deltaText(p.delta),
-    p.ci95?p.ci95.map(deltaText).join(' ~ '):'—',`${fmt(p.paired_questions)}<div class="subline">${p.wins} 胜 ${p.ties} 平 ${p.losses} 负</div>`,esc(decisions[p.decision]||p.decision)
+    p.ci95?p.ci95.map(deltaText).join(' ~ '):'—',`${fmt(p.paired_questions)}<div class="subline">${pairButtons(p,group)}</div>`,esc(decisions[p.decision]||p.decision)
   ]);
   return table+reportTable(['相对基线','差值（百分点）','95% 区间','配对题数','判定'],comparisons);
 }
@@ -130,7 +130,7 @@ function architectureTable(family) {
   });
   const differences=links.map(p=>[
     `<a href="#experiments/${esc(p.candidate_experiment_id)}">${arch[p.candidate_architecture]}</a> − <a href="#experiments/${esc(p.baseline_experiment_id)}">${arch[p.baseline_architecture]}</a>`,
-    deltaText(p.delta),fmt(p.paired_questions),`${p.wins} / ${p.ties} / ${p.losses}`
+    deltaText(p.delta),fmt(p.paired_questions),pairButtons(p)
   ]);
   const source=group.grading_kind==='official-dab'?'官方 DAB · ':'';
   const familyKey=variants.map(r=>r.model.experiment_id).join('-')+'-'+model.model_id;
@@ -151,7 +151,7 @@ function architectureTable(family) {
   </section>`;
 }
 function reportGroup(group,runs,common) {
-  const links=group.experiment_ids.map(id=>{
+  const links=route.demo?[]:group.experiment_ids.map(id=>{
     const run=runs.find(e=>e.id===id);
     if (!run) return '';
     const status=run.status==='completed'||runs.length===1?'':` · ${esc(statusNames[run.status]||run.status)}（${fmt(run.stats.completed)}/${fmt(run.total)}）`;
@@ -163,7 +163,10 @@ function reportGroup(group,runs,common) {
     <div class="report-links"><details class="scope-list" data-preserve="scope-${esc(group.experiment_ids.join('-'))}">
       <summary>${sources.length?sources.length+' 个数据集':'评测范围'}与协议</summary>
       ${group.thinking_mode==='level'?group.models.map(m=>`<div class="subline">${esc(m.model)} · ${esc(m.thinking_param?.path)} = ${esc(JSON.stringify(m.thinking_param?.value))}</div>`).join(''):group.thinking_api?`<div class="subline">思考参数 · ${group.thinking_api==='auto'?'按供应商适配':group.thinking_api==='template'?'chat_template_kwargs.enable_thinking':'enable_thinking'}</div>`:''}
+      ${group.question_scope?`<div class="subline">${esc(group.question_scope.label)} · ${esc(group.question_scope.hints)} · 验证器 ${esc(group.benchmark_commit?.slice(0,12))}</div>`:''}
       <div class="subline">并发数 ${group.budget?.concurrency||1} · 协议 <span class="mono">${esc(group.protocol_hash?.slice(0,10))}</span></div>
+      ${group.budget?.max_batch_calls?`<div>批次调用上限 ${fmt(group.budget.max_batch_calls)} 次</div>`:''}
+      ${group.budget?.max_trial_tokens?`<div>单次试验停止线 ${fmt(group.budget.max_trial_tokens)} Token</div>`:''}
       ${sources.map(name=>`<div>${name}</div>`).join('')}
     </details>${links.join('')}</div></div>
     ${reportSlice(group,reportView.tab)}

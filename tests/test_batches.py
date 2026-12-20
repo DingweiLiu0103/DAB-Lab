@@ -80,10 +80,17 @@ class BatchTests(unittest.TestCase):
         dataset = s.get('datasets', 'demo-retail')
         dataset['tasks'] = [dict(dataset['tasks'][0], id=str(i)) for i in range(8)]
         s.put('datasets', dataset)
-        item = experiments.create_experiment({
-            **self.spec, 'architecture': 'single', 'model_ids': ['default'],
-            'task_ids': {}, 'repeats': 16, 'concurrency': 128, 'python_tool': False,
-        })
+        item = experiments.create_experiment(
+            {
+                **self.spec,
+                'architecture': 'single',
+                'model_ids': ['default'],
+                'task_ids': {},
+                'repeats': 16,
+                'concurrency': 128,
+                'python_tool': False,
+            }
+        )
         exp = s.get('experiments', item['id'])
         active, _ = engine.verified_block(exp, set())
         gate = threading.Barrier(128, timeout=30)
@@ -111,11 +118,22 @@ class BatchTests(unittest.TestCase):
             dict(row, request_intervals=[(0.5, 2.5, True)]),
             dict(row, timing_block='b', block_elapsed=1, request_intervals=[(0, 0.75, True)]),
         ]
-        self.assertEqual(grading.performance(rows)['m'], {
-            'elapsed': 4, 'success': 3, 'failed': 1, 'rps': 0.75, 'peak': 2,
-            'input_tokens': None, 'output_tokens': None, 'output_tps': None,
-            'trials_per_second': 0.75, 'mean_ms': 1250, 'p95_ms': 2000,
-        })
+        self.assertEqual(
+            grading.performance(rows)['m'],
+            {
+                'elapsed': 4,
+                'success': 3,
+                'failed': 1,
+                'rps': 0.75,
+                'peak': 2,
+                'input_tokens': None,
+                'output_tokens': None,
+                'output_tps': None,
+                'trials_per_second': 0.75,
+                'mean_ms': 1250,
+                'p95_ms': 2000,
+            },
+        )
         self.assertEqual(grading.performance([{}]), {})
 
     def test_parallel_limit_and_cancel(self):
@@ -417,6 +435,14 @@ class BatchTests(unittest.TestCase):
             'official_trials': [row],
         }
         self.assertEqual(verify_report.verify(doc), 1)
+        item = {'dataset_id': dataset, 'task_id': 'query1', 'scores': [1]}
+        m['questions'] = [item]
+        self.assertEqual(verify_report.verify(doc), 1)
+        for invalid in ([0], [True], [1, 0], [], [None]):
+            m['questions'] = [{**item, 'scores': invalid}]
+            with self.assertRaises(ValueError):
+                verify_report.verify(doc)
+        m['questions'] = [item]
         for change in (
             {'answer': 'wrong'},
             {'repeat': 1},

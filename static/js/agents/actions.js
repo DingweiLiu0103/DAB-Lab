@@ -1,0 +1,128 @@
+// Import bytes only over the authenticated local channel. The agent gets a draft ID on send.
+function assistantSelect(doc){
+  assistantState.draft={id:doc.id,version:doc.version,title:doc.title,task_count:doc.tasks.length};
+  if(!assistantState.text){
+    const prompt=doc.kind==='text'?'请按这份草稿的场景说明，设计 3 道有唯一答案的文本题，附标准答案和评分规则。':
+      doc.table?'请根据选中的表格结构出 3 道有唯一答案的分析题，使用本地参考 SQL 校验，完成后申请发布。':
+        '请按草稿要求合成表格并编写 3 道分析题，使用参考 SQL 校验。';
+    assistantPrompt(doc.tasks.length?'请查看选中的场景草稿，检查题目能否客观评分，指出覆盖不足的地方。':prompt);
+  }
+  updateAssistant();
+}
+
+async function assistantAttach(){
+  const drafts=await api('/api/scenarios');
+  modal('添加资料',`<div class="agent-dialog">
+    <p class="helper">文件先在本机导入为草稿。发送消息后，助手可读取并修改所选草稿，包括文本题答案和参考 SQL。表格只提供列名、类型和行数。</p>
+    ${drafts.length?`<div class="assistant-pick">
+      <select id="assistant-drafts" aria-label="选择草稿">${drafts.map(d=>`<option value="${esc(d.id)}">${esc(d.title)} · ${fmt(d.task_count)} 题</option>`).join('')}</select>
+      <button class="btn" id="assistant-existing">使用草稿</button></div>`:''}
+    <form id="modal-form">
+      <label class="field">上传表格<input type="file" accept=".csv,.xlsx" id="assistant-file" required>
+        <small>UTF-8 CSV 或 Excel 首张表，最多 4 MB、5,000 行、40 列。</small></label>
+      <label class="field">场景名称<input name="title" maxlength="80" required placeholder="例如 门店月度经营分析"></label>
+      <label class="field">业务说明<textarea name="brief" maxlength="4000" required rows="2" placeholder="希望考察哪些指标，有哪些计算规则？"></textarea></label>
+      ${formActions('导入并选用','<button class="text-btn" type="button" id="assistant-package">导入场景包</button>')}
+    </form></div>`);
+  $('#assistant-package').onclick=()=>restoreScenario(doc=>{assistantSelect(doc);$('#dialog').close();},assistantAttach);
+  if(drafts.length)$('#assistant-existing').onclick=async()=>{
+    try{assistantSelect(await scenarioApi($('#assistant-drafts').value));closeModal();}
+    catch(e){$('#form-error').textContent=e.message;}
+  };
+  bindForm(async fields=>{
+    const file=$('#assistant-file').files[0];
+    if(!file||file.size>4*1024*1024)throw Error('请选择不超过 4 MB 的表格。');
+    const doc=await scenarioApi('create',{title:fields.get('title'),brief:fields.get('brief'),kind:'table',quantity:3,
+      share_examples:false,file:{name:file.name,content:await readFileBase64(file)}});
+    assistantSelect(doc);
+  });
+}
+
+const assistantKinds={publish:'发布题集',run:'启动评测',cancel:'取消实验'};
+const assistantStatuses={pending:'待确认',approved:'已确认',rejected:'已拒绝',expired:'已过期',failed:'未执行'};
+function assistantCard(a){
+  const p=a.preview,r=a.result,active=a.status==='pending';
+  const note=a.kind==='run'?`${p.models.map(m=>m.name).join(' / ')} · ${p.dataset.name} · ${fmt(p.trials)} 次运行 · 最多 ${fmt(p.max_batch_calls)} 次模型请求`:
+    a.kind==='publish'?`${scenarioTypes[p.kind].name} · ${fmt(p.task_count)} 题 · 草稿 v${p.version}`:'确认后将尽快停止当前实验';
+  let links='';
+  if(active)links=action('查看并确认','assistant-review',a.action_id,'btn primary small');
+  if(r.dataset_id){
+    links=action('选择模型','assistant-start',r.dataset_id,'btn small');
+    if(a.embedded)links+=action('让助手对比','assistant-compare',r.dataset_id,'btn small');
+  }
+  if(r.batch_id){
+    links=`<a class="btn small" href="#experiments/${encodeURIComponent(r.experiment_ids[0])}">查看进度</a>
+      <a class="btn small" href="#report/${encodeURIComponent(r.batch_id)}">评测报告</a>`;
+    if(a.embedded&&r.experiment_ids.length===1)links+=action('解读结果','assistant-analyze',r.experiment_ids[0],'btn small');
+  }
+  return `<div class="assistant-card ${active?'pending':''}">
+    <div class="assistant-card-title"><strong>${assistantKinds[a.kind]} · ${esc(p.title||p.name)}</strong><span>${assistantStatuses[a.status]}</span></div>
+    <p>${esc(note)}</p>${r.error?`<p class="assistant-error">${esc(r.error)}</p>`:''}
+    <div class="assistant-card-footer"><small>${esc(a.label)}${active?' · '+esc(date(a.expires*1000))+' 前确认':''}</small>
+    <div class="assistant-links">${links}</div></div>
+  </div>`;
+}
+
+async function assistantInbox(){
+  const d=await fetchAssistant();
+  const items=d.actions.slice().reverse().sort((a,b)=>Number(b.status==='pending')-Number(a.status==='pending'));
+  modal('操作记录',`<div class="agent-dialog">${items.map(assistantCard).join('')||'<p>暂无操作请求。</p>'}</div>`);
+}
+
+function assistantRunSummary(p,destinations){
+  const names={single:'Single-Pass SQL',react:'ReAct',plan:'Plan-and-Execute',vision:'Direct LLM',text:'文本直答'};
+  return `<div class="assistant-facts">
+    ${keyval('数据集',esc(p.dataset.name)+' · '+fmt(p.task_count)+' 题')}
+    ${keyval('评测架构',p.architectures.map(v=>names[v]).join(' / '))}
+    ${keyval('运行参数',`每题 ${p.repeats} 次 · 并发 ${p.concurrency} · 思考${esc(thinkingNames[p.thinking_mode])}`)}
+    ${keyval('调用上限',`${fmt(p.trials)} 次运行 · 最多 ${fmt(p.max_batch_calls)} 次请求`)}
+    ${keyval('输出上限',`每次 ${fmt(p.max_tokens)} Token`)}
+    ${p.architectures.some(v=>['react','plan'].includes(v))?keyval('执行步数','每次最多 '+p.max_steps+' 步'):''}
+    ${p.models.map((m,i)=>keyval(i?'对比模型':'基准模型',`${esc(m.name)} · ${esc(m.model)}<small>${esc(destinations[i]||'请检查连接')}</small>`)).join('')}
+  </div>
+  ${p.task_ids.length?`<details><summary>选中的题目</summary>${esc(p.task_ids.join('、'))}</details>`:''}
+  ${p.author_overlap?.length?`<p class="assistant-error">${esc(p.author_overlap.join('、'))} 也参与了出题，结果可能偏高。建议另选模型或请同事独立复核题目。</p>`:''}
+  ${p.budget_may_stop?'<p class="assistant-error">调用上限可能在全部任务完成前用尽。</p>':''}
+  <p class="helper">题目与必要的图片、表结构或查询结果将发送给上述模型，按供应商规则计费。单次运行限时 300 秒，累计 Token 达 32,768 后停止继续请求。</p>`;
+}
+
+async function assistantReview(id){
+  const data=await fetchAssistant(),a=data.actions.find(item=>item.action_id===id);
+  if(!a||a.status!=='pending'){updateAssistant();throw Error('请求已过期或已处理。');}
+  const p=a.preview;
+  let content='',valid=true;
+  if(a.kind==='publish'){
+    const doc=await scenarioApi(p.draft_id);
+    valid=doc.version===p.version;
+    content=valid?`<p class="helper">${scenarioTypes[doc.kind].name} · ${fmt(doc.tasks.length)} 题 · 版本 ${doc.version}</p>
+      ${doc.table?scenarioTableInfo(doc.table):''}
+      <ol class="assistant-questions">${doc.tasks.map(q=>`<li><b>${esc(q.question)}</b>
+        <div>${esc(q.sql?'计算结果':q.validator)} · ${esc(scenarioAnswer(q.expected,q.validator))}</div>
+        ${q.sql?`<code>${esc(q.sql)}</code>`:''}</li>`).join('')}</ol>`:'<p class="assistant-error">草稿已变化，请拒绝旧请求并重新提交。</p>';
+  }else if(a.kind==='run')content=assistantRunSummary(p,a.destinations);
+  else content='<p>停止后将保留已经完成的结果，正在处理的模型请求仍可能产生费用。</p>';
+  const verb=assistantKinds[a.kind];
+  modal('确认'+verb,`<form id="modal-form" class="agent-dialog">
+    <small>${esc(a.label)} 提交 · ${esc(date(a.expires*1000))} 前有效</small><h3>${esc(p.title||p.name)}</h3>
+    ${content}
+    ${a.kind==='publish'&&valid?'<label class="sc-checkbox"><input type="checkbox" required id="assistant-reviewed">已核对题目、评分方式和答案</label>':''}
+    ${formActions('确认'+verb,'<button type="button" id="assistant-reject" class="text-btn">拒绝请求</button>')}
+  </form>`);
+  if(!valid)$('#modal-form [type="submit"]').disabled=true;
+  const reject=$('#assistant-reject');
+  reject.onclick=async()=>{
+    if(modalBusy)return;
+    reject.disabled=true;
+    modalBusy=true;
+    try{
+      await assistantApi('decide',{action_id:id,approve:false});
+      $('#dialog').close();toast('已拒绝请求');
+      await refresh();
+    }catch(e){$('#form-error').textContent=e.message;}
+    finally{modalBusy=reject.disabled=false;}
+  };
+  bindForm(async()=>{
+    const reply=await assistantApi('decide',{action_id:id,approve:true});
+    toast(reply.kind==='run'?'实验已加入队列':reply.kind==='cancel'?'已申请取消实验':'题集已发布');
+  });
+}

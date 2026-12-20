@@ -4,7 +4,7 @@ import threading
 
 from dab import storage as s
 
-from . import databases, official_dab
+from . import databases, invoice, official_dab, scopes
 
 INSTALLS = {}
 INSTALL_LOCK = threading.RLock()
@@ -23,9 +23,15 @@ def public_dataset(ds, detail=False):
     )
     if ds.get('source') == 'invoice':
         result['engines'] = ['image']
+        result['fields'] = ds.get('fields', invoice.FIELDS)
+        result['ocr_prompt'] = invoice.default_prompt(ds)
         result['questions'] = [
             {k: t[k] for k in ('id', 'question', 'filename', 'image_ids', 'tags')} for t in ds['tasks']
         ]
+    if ds.get('source') in ('scenario-text', 'scenario-table'):
+        result['questions'] = [{k: t[k] for k in ('id', 'question', 'tags')} for t in ds['tasks']]
+    if ds.get('source') == 'scenario-text':
+        result['engines'] = ['text']
     if detail:
         result['tasks'] = ds['tasks']
         result['databases'] = {
@@ -65,6 +71,7 @@ def install(body):
 
 def status():
     official = official_dab.status()
+    official['presets'] = scopes.presets(official.get('datasets', []))
     with INSTALL_LOCK:
         for item in official.get('datasets', []):
             if item['name'] in INSTALLS:
@@ -92,9 +99,11 @@ def import_directory(body):
 
 def save_answers(body):
     ds = s.get('datasets', body['id'])
+    if ds.get('source') in ('scenario-table', 'scenario-text'):
+        raise ValueError('请从场景草稿修改答案后重新发布，历史题集保持不变')
     mapping = body['answers']
     if ds.get('source') == 'invoice':
-        raise ValueError('内置发票题目不允许覆盖评分答案')
+        raise ValueError('票据题集不允许覆盖评分答案，请重新导入以创建新版本')
     if ds.get('source') == 'dab-official':
         raise ValueError('官方数据集使用固定版本的官方验证器，不允许覆盖评分答案')
     if not isinstance(mapping, dict):

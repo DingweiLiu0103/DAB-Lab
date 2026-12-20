@@ -2,9 +2,26 @@
 
 import argparse
 import json
+import math
 import os
 import tempfile
 from pathlib import Path
+
+
+def _question_scores(model, repeats):
+    if 'questions' not in model:
+        return None  # Reports exported before the per-question view have only the trial ledger.
+    scores = {}
+    for question in model['questions']:
+        series = question['scores']
+        if not isinstance(series, list) or len(series) != repeats:
+            raise ValueError('逐题得分的重复次数与范围不符')
+        for i, value in enumerate(series):
+            trial = question['dataset_id'], question['task_id'], i
+            if trial in scores or type(value) is not int or value not in (0, 1):
+                raise ValueError('逐题得分重复或无效')
+            scores[trial] = value
+    return scores
 
 
 def verify(doc):
@@ -21,12 +38,22 @@ def verify(doc):
             raise ValueError('当前仅支持完整判分的批次')
         for model in group['models']:
             key = model['experiment_id'], model['model_id']
+            if key in expected:
+                raise ValueError('实验模型重复')
             expected[key] = (group, model)
-    scopes = {}
+    scopes, scores = {}, {}
     for key, (group, model) in expected.items():
+        repeats = group['repeats']
+        if type(repeats) is not int or not 1 <= repeats <= 20:
+            raise ValueError('无效的重复次数')
         scopes[key] = {
             (d['id'], t, i) for d in group['scope'] for t in d['task_ids'] for i in range(group['repeats'])
         }
+        if len(scopes[key]) != sum(len(d['task_ids']) for d in group['scope']) * repeats:
+            raise ValueError('题目范围存在重复')
+        scores[key] = _question_scores(model, repeats)
+        if scores[key] is not None and scores[key].keys() != scopes[key]:
+            raise ValueError('逐题得分与题目范围不符')
     if sum(map(len, scopes.values())) != len(rows):
         raise ValueError('明细总量与评测范围不匹配')
     replayed = {key: [] for key in expected}
@@ -34,7 +61,7 @@ def verify(doc):
     for row in rows:
         key = row['experiment_id'], row['model_id']
         trial = row['dataset_id'], row['task_id'], row['repeat']
-        if trial not in scopes.get(key, set()):
+        if type(row['repeat']) is not int or trial not in scopes.get(key, set()):
             raise ValueError('发现重复或超出评测范围的记录')
         scopes[key].remove(trial)
         ref = row['official_ref']
@@ -57,6 +84,7 @@ def verify(doc):
             raise ValueError(graded['validation_error'])
         if (
             graded['official_passed'] is not row['official_passed']
+            or (scores[key] is not None and scores[key][trial] != graded['official_passed'])
             or graded['strict_passed'] is not row['strict_passed']
             or graded['grading']['validator_sha256'] != row['validator_sha256']
         ):
@@ -67,6 +95,8 @@ def verify(doc):
         model = expected[key][1]
         if (
             any(stats[k] != model[k] for k in ('scored', 'passed', 'official_scored'))
+            or type(model['pass1']) not in (int, float)
+            or not math.isfinite(model['pass1'])
             or abs(stats['pass1'] - model['pass1']) > 1e-12
             or sum(r['strict_passed'] is True for r in results) != model['strict_passed']
             or sum(r['strict_passed'] is not None for r in results) != model['strict_scored']

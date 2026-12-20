@@ -20,7 +20,13 @@ class LayoutTests(unittest.TestCase):
         runtime = folder / "runtime"
         env = {k: v for k, v in os.environ.items() if not k.startswith("DAB_")}
         env["DAB_DATA_DIR"] = str(runtime)
-        for script in ("start.py", "official_dab.py", "offline_report.py", "verify_report.py"):
+        for script in (
+            "start.py",
+            "official_dab.py",
+            "offline_report.py",
+            "verify_report.py",
+            "check_report.py",
+        ):
             with self.subTest(script=script):
                 proc = subprocess.run(
                     [sys.executable, "-X", "utf8", str(ROOT / script), "--help"],
@@ -37,7 +43,7 @@ class LayoutTests(unittest.TestCase):
         files = engine.source_fingerprints()
         self.assertEqual(files, engine.LOADED_SOURCE_FINGERPRINTS)
         self.assertIn("official/lock.json", files)
-        for package in ("datasets", "models", "evaluation"):
+        for package in ("datasets", "models", "evaluation", "scenarios"):
             for path in (ROOT / "dab" / package).rglob("*.py"):
                 if path.name != "__init__.py":
                     self.assertIn(path.relative_to(ROOT).as_posix(), files)

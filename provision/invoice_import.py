@@ -14,6 +14,7 @@ from PIL import Image, ImageOps
 
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from dab.datasets import invoice
 from dab.paths import runtime_dir
 
 ROOT = runtime_dir() / 'invoices-v2'
@@ -37,6 +38,14 @@ def prepare(archive):
             if name in files or entry.file_size > 10_000_000:
                 raise ValueError('重复文件或文件过大')
             files[name] = entry
+        expected = {i: f'发票{i}' + ('.jpg' if i in (7, 8) else '.pdf') for i in range(1, 11)}
+        missing = {'正确答案.txt', *expected.values()} - files.keys()
+        if missing:
+            raise ValueError(
+                '缺少固定票据文件 '
+                + '、'.join(sorted(missing))
+                + '。自己的票据请通过工作台「导入票据」添加。'
+            )
         text = z.read(files['正确答案.txt']).decode('utf-8-sig')
         answers = {}
         for index, body in re.findall(r'#发票(\d+)[：:]([^#]+)', text):
@@ -49,7 +58,7 @@ def prepare(archive):
         rows = []
         for i in sorted(answers):
             key = f'bill-{i:02}'
-            name = f'发票{i}' + ('.jpg' if i in (7, 8) else '.pdf')
+            name = expected[i]
             data = z.read(files[name])
             pages = []
 
@@ -64,9 +73,18 @@ def prepare(archive):
 
             if name.endswith('.pdf'):
                 with pdf.PdfDocument(data) as doc:
+                    if len(doc) != (4 if i == 10 else 1):
+                        raise ValueError('与固定票据包页数不一致。请在数据集页面使用「导入票据」。')
                     for n in range(len(doc)):
                         page = doc[n]
-                        save(page.render(scale=2300 / max(page.get_size())).to_pil(), n + 1)
+                        try:
+                            bitmap = page.render(scale=2300 / max(page.get_size()))
+                            try:
+                                save(bitmap.to_pil(), n + 1)
+                            finally:
+                                bitmap.close()
+                        finally:
+                            page.close()
             else:
                 with Image.open(io.BytesIO(data)) as src:
                     save(ImageOps.exif_transpose(src), 1)
@@ -76,6 +94,8 @@ def prepare(archive):
         label = Path(tmp) / 'labels.json'
         label.write_bytes(json.dumps(rows, ensure_ascii=False, indent=2).encode())
         print('Manifest SHA256', digest(label.read_bytes()))
+        if digest(label.read_bytes()) != invoice.LOCK:
+            raise ValueError('与固定票据包不一致。请在数据集页面使用「导入票据」。')
         if ROOT.exists():
             if any(
                 not (ROOT / f.name).exists() or (ROOT / f.name).read_bytes() != f.read_bytes()
@@ -87,4 +107,9 @@ def prepare(archive):
 
 
 if __name__ == '__main__':
-    prepare(sys.argv[1])
+    if len(sys.argv) != 2:
+        sys.exit('用法  python provision/invoice_import.py "发票测试.zip"')
+    try:
+        prepare(sys.argv[1])
+    except (ValueError, OSError, zipfile.BadZipFile, pdf.PdfiumError) as exc:
+        sys.exit(f'固定票据包导入失败 · {exc}')

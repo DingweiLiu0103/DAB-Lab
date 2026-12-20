@@ -1,0 +1,66 @@
+# DAB Lab 仓库协作指南
+
+本文件面向修改本仓库的开发者和编码智能体。需要从别的智能体调用工作台时，先看[平台工具和授权示例](docs/agents.md)。
+
+## 先确定改动范围
+
+DAB Lab 是本机评测工作台。用户在同一份题目快照上比较模型，逐题检查结果、耗时与费用。每个工作区有独立账号、连接、草稿和实验记录。
+
+- 先检查 `git status --short --branch`，保留已有改动。运行库、凭据、导出报告、原始业务文件和本地设计素材都不属于源代码。
+- 测试使用临时账号、合成数据和本机模拟模型。真实模型请求可能计费。运行公开基准所需的数据下载和外部数据库另见[使用指南](docs/usage.md)。
+- 评测依赖磁盘上的代码指纹。若本目录正在运行正式实验，先用独立工作树开发。仅更改端口或数据目录不会隔离源码。
+
+## 启动隔离工作台
+
+Windows 使用 Python 3.12。内嵌助手使用 Node.js 24，依赖锁定在 `agent-runtime/package-lock.json`。在仓库根目录打开独立 PowerShell 窗口。
+
+```powershell
+python -m venv .venv
+$python = (Resolve-Path '.\.venv\Scripts\python.exe').Path
+& $python -m pip install -r requirements.txt
+npm.cmd ci --prefix agent-runtime --omit=dev --ignore-scripts --no-audit --no-fund
+$env:PYTHONUTF8 = '1'
+$env:DAB_DATA_DIR = Join-Path (Get-Location) '.runtime/dev'
+& $python start.py --port 8771
+```
+
+浏览器打开 [本地开发工作台](http://127.0.0.1:8771/)。在页面选择当前工作区生成的 `setup-code.txt`。`/healthz` 检查服务，`/demo` 提供免登录的模拟报告。不要把一次性码或凭据写入测试输出。
+
+Docker 默认项目 `dab-lab`、服务 `web`、容器 `dab-lab-web-1`。保留 Compose 自动命名。测试或并行部署时同时换项目名和端口，例如设置 `$env:DAB_PORT = '8772'` 后运行 `docker compose -p dab-lab-dev up -d --build --wait`。后续管理命令沿用同一项目名。工作区和模型密钥分别存放在两个命名卷。切勿删除正在使用的卷。[部署和备份](docs/docker.md)
+
+## 改动入口
+
+| 任务 | 入口 | 核对重点 |
+| --- | --- | --- |
+| 服务、登录和配置 | `start.py`、`dab/web/`、`dab/paths.py`、`dab/storage.py` | 路径在模块导入前选定。保留 Host、Origin、会话和写请求校验 |
+| 模型连接 | `dab/models/` | API Key 留在服务端。思考内容仅在供应商要求的短期会话中回传 |
+| 题集、OCR 与官方任务 | `dab/datasets/`、`dab/scenarios/`、`official/lock.json` | 草稿按版本校验，发布生成不可变快照。真实表格的参考答案由本地只读 SQL 计算 |
+| 实验和报告 | `dab/evaluation/experiments.py`、`engine.py`、`grading.py`、`dab/reports/` | 复用批次队列、并发预算、断点和判分逻辑。保留官方与自测结果的区别 |
+| 助手和外部工具 | `dab/agents/`、`agent-runtime/worker.mjs`、`static/js/agents/` | 同一工具供 DSH、MCP、HTTP 调用。人审操作通过独立的浏览器会话完成 |
+| 浏览器页面 | `static/index.html`、`static/bundles.json`、`static/js/`、`static/css/` | 原生脚本共享作用域，清单每个文件只登记一次，`js/main.js` 保持最后。界面沿用中文、现有 CSS 变量、移动端和深色模式 |
+
+## 添加一个智能体工具
+
+1. 在 `dab/agents/author.py` 或 `evaluation.py` 定义继承 `Args` 的请求和带 `@tool` 的函数。使用明确的参数、权限和中文说明。工具说明及参数来自同一注册表，新增模块需在服务启动时导入。
+2. 用 `registry.visible` 和 `Hub.dispatch` 统一执行权限与参数校验。响应按字段选择，避免把原始模型记录、文件路径、隐藏答案、数据库配置或调用轨迹直接返回给模型。
+3. 涉及发布、计费评测或取消时，通过 `Grant.request` 创建待确认操作。在 `Hub.decide` 消费一次性请求，并核对草稿版本或模型与数据集快照。智能体令牌不能批准自己的请求。
+4. 保持 DSH 的内存会话、原生工具白名单、限额和独立子进程。该进程无需平台密钥、终端或任意文件工具。更新依赖时核对锁文件、运行时版本、许可声明和 Docker 构建。
+5. 同步工具文档和测试，覆盖允许、拒绝、失效及重放。影响评测协议的文件要登记到 `engine.PROTOCOL_FILES`，同时核对 `.dockerignore`、`Dockerfile` 与 `.gitattributes`。
+
+## 验证和交付
+
+在另一个 PowerShell 窗口从仓库根目录执行。测试会创建一次性工作区。
+
+```powershell
+$env:PYTHON = (Resolve-Path '.\.venv\Scripts\python.exe').Path
+$env:PYTHONUTF8 = '1'
+$env:DAB_REQUIRE_DSH = '1'
+& $env:PYTHON -m pip check
+& $env:PYTHON -m unittest discover -s tests -v
+docker compose config --quiet
+git diff --check
+```
+
+- 按[开发指南](docs/development.md)安装测试专用依赖。常用命令为 `node tests/browser_smoke.cjs`、`node tests/agents_smoke.cjs`、`node tests/mcp_smoke.cjs` 和 `node tests/docker_smoke.cjs`。Docker 检查创建并清理自己的临时项目。
+- 检查实际页面与终端结果。报告测试数量、跳过项和未验证的外部服务。模拟模型分数只用于流程验证。
+- 提交前核对 `git diff --cached --stat` 和 `git diff --cached --check`。只暂存本次改动。推送时核对目标分支和远端最新提交，保留其他人的工作。

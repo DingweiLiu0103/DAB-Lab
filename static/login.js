@@ -36,6 +36,10 @@ async function initialize(){
   if(status.username){location.reload();return;}
   if(status.retry_after!=null)({waitToRetry}=await import('/retry.js'));
   setup=status.setup;
+  if(setup&&status.container){
+    $('#initial small').textContent='在项目目录运行 docker compose exec web cat /var/lib/dab/setup-code.txt，粘贴输出的初始化码。';
+    $('#choose-code').hidden=true;
+  }
   $('h1').textContent=setup?'设置管理员':'登录';
   document.title=$('h1').textContent+' · '+name;
   submit.textContent=setup?'创建账号并登录':'登录';

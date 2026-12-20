@@ -1,0 +1,28 @@
+# Keep the project identity stable when the source folder is renamed.
+# Compose derives <project>-web-1 and separate volumes for every -p override.
+name: dab-lab
+
+services:
+  web:
+    build:
+      context: .
+    init: true
+    environment:
+      DAB_PORT: "${DAB_PORT:-8770}"
+    ports:
+      - "127.0.0.1:${DAB_PORT:-8770}:${DAB_PORT:-8770}"
+    volumes:
+      - workspace:/var/lib/dab
+      - model-keys:/var/lib/dab-keys
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=512m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 25s
+
+volumes:
+  workspace:
+  model-keys:

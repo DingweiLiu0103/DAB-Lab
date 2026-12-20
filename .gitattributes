@@ -4,3 +4,5 @@
 # The evaluation manifest fingerprints source bytes across checkouts.
 /dab/**/*.py text eol=lf
 /requirements.txt text eol=lf
+/agent-runtime/*.mjs text eol=lf
+/agent-runtime/*.json text eol=lf

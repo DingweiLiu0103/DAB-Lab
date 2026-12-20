@@ -138,7 +138,7 @@ function rowsForGroup(g) {
     (modes.size>1?' · 思考对比':thinkingSuffix(e.config));
   const mark=batch?expand(open?'收起成绩':'展开成绩','fold-score'):result(e);
   return `<tr class="group-line ${open?'expanded':''}">
-    <td class="experiment-name">${title}<div class="subline">${tag}${esc(modelNames)}</div></td>
+    <td class="experiment-name">${title}<div class="subline">${e.diagnostic?'<span class="source-tag">诊断</span>':tag}${esc(modelNames)}</div></td>
     <td class="arch-cell" title="${archCount===1?esc(archHelp[e.config.architecture]):''}"${batch?'':` data-arch="${esc(e.config.architecture)}"`}>${icon(batch?'stack':e.grading_kind==='benchmark'?'report':e.config.architecture)}${label}</td>
     <td class="status-cell">${badge(g.status)}</td>
     <td class="progress-cell">${fmt(g.done)} <em>/</em> ${fmt(g.total)}${liveStatus(g.status)?`<progress max="${g.total}" value="${g.done}" aria-label="实验进度"></progress>`:''}</td>
@@ -160,7 +160,9 @@ function experimentsPage() {
   const filtered=keyword || home.architecture!=='all' || ui.filter!=='all';
   const controls=(groups.some(g=>g.first.grading_kind!=='benchmark')?action(icon('compare')+'对比实验','compare-runs'):'')+action(icon('plus')+'新建实验','new','','btn primary');
   const headingHtml=heading('实验记录','',controls);
-  if(!groups.length) return headingHtml+`<section class="panel starter"><h2>开始第一次评测</h2>
+  if(!groups.length) return headingHtml+`<section class="panel starter"><h2>开始第一次评测</h2><a class="demo-link" href="/demo">先看示例报告 · 无需密钥 →</a>
+    ${state.datasets.some(d=>d.id==='demo-retail')?action('试跑 Retail 单题','quick-retail','','text-btn retail-link'):''}
+    ${action('用 AI 构建自己的题集','build-scenario','','text-btn retail-link')}
     <p>${state.models.some(m=>m.has_key)?'模型已配置。新建实验时，可以先选几道自测题，检查运行结果。':'先配置模型连接，再选择数据集。建议用少量自测题试跑，模型调用可能产生费用。'}</p><div>${[
     ['models','model','模型连接',state.models.some(m=>m.has_key)?'已配置':'添加模型'],
     ['datasets','book','数据集',state.datasets.some(d=>d.source==='dab-official')?'管理题目':'接入官方题库'],

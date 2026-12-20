@@ -1,0 +1,79 @@
+.demo-page main#main{width:min(calc(100% - 28px),1320px);margin-inline:auto;padding-inline:0}
+.demo-page #main .report-path{padding-left:0}
+.demo-link{display:inline-block;color:var(--accent);font-size:13px;margin-top:12px}
+.demo-link:hover{text-decoration:underline}
+.starter .retail-link{margin-left:18px;font-size:13px}
+/* Use the same toolbar, table and trial log components as the standard report. */
+.q-controls{padding:16px 18px;display:grid;gap:13px}
+.q-toolbar,.q-sides,.q-run,.failure-replay{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+.q-toolbar{justify-content:space-between}
+.q-toolbar .helper{flex:1 1 260px;margin:0;line-height:1.65;font-size:13px}
+.q-toolbar :is(select,input[type=search]){max-width:100%;width:auto;min-height:35px;font-size:14px;padding-block:5px}
+#q-panel{max-width:min(440px,100%)}
+#q-query{width:min(235px,100%)}
+.q-sides{min-width:0;color:var(--muted);font-size:14px;overflow-wrap:anywhere}
+.q-sides b{color:var(--ink);font-size:15px}
+.q-sides button{display:inline-flex;align-items:center;gap:4px}
+.q-sides svg{width:16px;height:16px;transform:rotate(90deg);fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.q-brief{max-width:430px;margin:3px 0;font-size:13px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.q-reference{padding:12px 16px;border:1px solid var(--line);border-radius:8px;margin:0 0 12px;font-size:13px;overflow-wrap:anywhere}
+.q-reference .sample-code{margin:6px 0 0;max-height:135px}
+.q-reference summary{margin-top:8px;cursor:pointer}
+.q-run,.failure-replay{font-size:14px}
+.failure-replay{padding-block:10px;color:var(--secondary)}
+.failure-replay small{color:var(--muted);font-size:13px}
+.q-table{width:100%;font-size:14px}
+.q-table td:not(.numeric){overflow-wrap:anywhere;white-space:normal}
+.q-table .q-mark{width:38px;padding-right:0}
+.q-table input[type=checkbox]{width:16px;height:16px;vertical-align:middle}
+.q-status{font-size:13px;color:var(--secondary);max-width:290px}
+.q-table .q-win,.q-table .q-win .subline{color:var(--green)}
+.q-table .q-loss,.q-table .q-loss .subline{color:var(--red)}
+.q-table .row-title{overflow-wrap:anywhere;white-space:normal;text-align:left}
+.q-jump{font-size:inherit}
+dialog:has(.trial-compare){width:min(1140px,calc(100vw - 28px))}
+.q-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.q-columns>section{min-width:0;border:1px solid var(--line);border-radius:10px;padding:15px;overflow-wrap:anywhere}
+.q-columns>section:only-child{grid-column:1/-1}
+.q-invoice{margin:12px 0;color:var(--secondary);font-size:14px;overflow-wrap:anywhere}
+.q-invoice summary{cursor:pointer}
+.prompt-turns{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;font-size:14px;padding:12px 0 0}
+.prompt-turns small{color:var(--muted);font-size:13px}
+.q-columns .invoice-fields{width:100%;table-layout:fixed}
+.q-columns .invoice-fields :is(th,td){white-space:normal;overflow-wrap:anywhere;padding:9px 5px;font-size:13px;vertical-align:top}
+.q-columns h3{font-size:16px;line-height:1.6;margin:0 0 10px}
+.q-columns h3 small{font-weight:500;color:var(--muted);margin-right:6px}
+.q-columns .trace-meta{font-size:13px;gap:7px 14px;margin:0 0 12px}
+.q-columns .sample-code{max-height:260px;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0}
+.q-columns .log-label{margin-top:12px}
+.q-tool{font-size:13px;margin-top:9px;padding:10px 12px;border:1px solid var(--line);border-radius:6px}
+.q-tool small{font-size:12px;color:var(--muted)}
+.q-tool.q-first{border-color:var(--accent)}
+.q-tool.q-first small{color:var(--accent)}
+.q-log{margin-top:16px;font-size:14px}
+.q-log>summary{color:var(--primary)}
+.trial-compare .trace-intro{margin:14px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:740px){
+  .q-controls{padding:12px}
+  .q-toolbar .filter-group{flex-wrap:wrap}
+  .q-toolbar :is(#q-query,#q-panel){width:100%}
+  .q-columns{grid-template-columns:minmax(0,1fr);gap:10px}
+  .q-columns>section{padding:12px}
+  main#main .q-table, .q-table :is(thead,tbody,tr){display:block;min-width:0;width:100%}
+  main#main .q-table thead th:not(.q-mark){position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+  main#main .q-table th.q-mark{display:block;padding:8px 12px;width:100%;text-align:left}
+  main#main .q-table th.q-mark:after{content:"全选筛选结果";margin-left:8px}
+  main#main .q-table tbody tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;padding:14px 12px;border-top:1px solid var(--line);gap:10px 12px;position:relative}
+  main#main .q-table tbody td{display:block;min-width:0;padding:0;border:0;white-space:normal;text-align:left;background:none}
+  main#main .q-table tbody .q-mark{position:absolute;left:12px;top:16px;width:auto}
+  main#main .q-table .q-title{grid-column:1/3;grid-row:1}
+  main#main .q-table .q-mark+.q-title{padding-left:28px}
+  main#main .q-table .q-details{grid-row:1;grid-column:3;text-align:right}
+  main#main .q-table td[data-title]:before{display:block;content:attr(data-title);color:var(--muted);font-size:12px;font-weight:400;margin-bottom:3px}
+  main#main .q-table .q-change .subline{display:inline;margin-left:4px}
+  main#main .q-table .q-status{grid-column:1/-1;max-width:100%}
+  main#main .q-table .q-status[data-empty="true"]{display:none}
+  main#main .q-table[data-pair="false"] .q-a{grid-column:1/3}
+  .q-sides{gap:10px;font-size:13px}
+  .failure-replay{gap:6px 10px}
+}

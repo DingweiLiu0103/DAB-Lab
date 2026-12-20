@@ -1,7 +1,9 @@
 {
   "reports.js": [
     "js/reports/view.js",
+    "js/reports/questions.js",
     "js/reports/history.js",
+    "js/reports/prompt-comparison.js",
     "js/reports/ocr.js",
     "js/reports/tables.js",
     "js/reports/benchmark.js",
@@ -11,12 +13,20 @@
     "js/shared.js",
     "js/workspace.js",
     "js/models.js",
+    "js/agents/workspace.js",
+    "js/agents/actions.js",
+    "js/agents/connections.js",
     "js/datasets/catalog.js",
     "js/datasets/questions.js",
     "js/datasets/ocr.js",
+    "js/datasets/invoice-import.js",
+    "js/datasets/scenarios.js",
+    "js/datasets/scenario-editor.js",
     "js/experiments/list.js",
     "js/experiments/detail.js",
     "js/experiments/benchmark.js",
+    "js/experiments/latency.js",
+    "js/experiments/presets.js",
     "js/experiments/picker.js",
     "js/experiments/thinking.js",
     "js/experiments/ocr-prompt.js",
@@ -29,6 +39,7 @@
     "css/experiments.css",
     "css/datasets.css",
     "css/reports.css",
+    "css/questions.css",
     "css/typography.css",
     "css/figures.css",
     "css/account.css",
@@ -38,8 +49,11 @@
     "css/navigation.css",
     "css/progress.css",
     "css/ocr.css",
+    "css/invoice-import.css",
+    "css/scenarios.css",
     "css/branding.css",
     "css/benchmark.css",
-    "css/workspace.css"
+    "css/workspace.css",
+    "css/assistant.css"
   ]
 }

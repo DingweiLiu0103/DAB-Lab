@@ -120,7 +120,7 @@ function settingsForm() {
 }
 
 function protocolPage() {
-  return heading('评测说明',state.protocol||'') + `<div class="protocol">
+  return heading('评测说明',state.protocol||'','<a class="btn" href="/demo">查看示例报告</a>') + `<div class="protocol">
     <details open data-preserve="protocol-scoring"><summary>评分与选型</summary><div class="protocol-content"><ul>
       <li>Pass@1 先计算每题多次运行的成功率，再对数据集内题目平均，最后对数据集等权平均。Pass@k 是无放回抽取 k 次后至少通过一次的估计概率。</li>
       <li>运行失败计错。取消、缺少答案和判分异常不计入分母。未完成实验的结果为临时值。</li>
@@ -133,17 +133,17 @@ function protocolPage() {
       <li><b>Single-Pass SQL</b> 预先提供表结构，一次生成、一次执行，不修复。不支持 MongoDB。</li>
       <li><b>ReAct</b> 使用工具查询数据，默认按单题时间限制运行。提交答案后提前结束。还可指定轮数上限，时间或轮数先到即停止。</li>
       <li><b>Plan-and-Execute</b> 先规划一次，再执行 ReAct 循环。规划耗时和 token 计入预算，规划步骤不占执行轮数。</li>
-      <li><b>Direct LLM</b> 每份发票一次请求，按顺序发送全部页面，不调用工具。类型、号码、金额和日期全部匹配才算通过。请求失败时停止并排除该次评分。</li>
+      <li><b>Direct LLM</b> 每份发票一次请求，按顺序发送全部页面，不调用工具。所有评分字段均匹配才算通过。可导入自己的 PDF 或图片，使用 Excel、JSON 或手填答案，按文本、金额、日期判分。请求失败时停止并排除该次评分。</li>
       <li><b>Python 沙箱</b> ${state.capabilities?.python?'可在运行参数中启用，仅用于 ReAct 和 Plan-and-Execute。':'当前不可用。'} ${esc(state.capabilities?.python_runtime)}</li>
     </ul></div></details>
     <details data-preserve="protocol-runtime"><summary>复现与运行限制</summary><div class="protocol-content"><p>实验保留模型配置、提示、工具、参数、题目、评分答案及数据指纹。外部数据库需自行固定快照。温度为 0 也无法保证完全确定。</p><p>查询只读，最多返回 200 行。token 以接口返回值为准，未配置单价时不估算费用。服务重启后，可在中断实验的详情页继续运行。</p></div></details>
-    <details data-preserve="protocol-dab"><summary>官方 DAB 对齐范围</summary><div class="protocol-content"><p>官方题库锁定 GitHub 提交 <code>${esc(state.official_dab?.commit || '未知')}</code>。可用范围请查看<a href="#datasets">数据集</a>。</p><p>官方题目由固定版本的官方验证器评分，答案和验证器不进入模型提示。部分题目另做严格复核，结果仅供参考。严格复核只接受单值，附加说明、单位或输出对象可能导致分歧。自定义数据按数字容差、文本或集合匹配评分，与官方数据分开运行。</p><p>本工作台使用自定义 Agent 架构。部分题目和单次运行只说明对应样本的表现，不能直接与完整 DAB 榜单比较。Retail 仅用于自测。</p></div></details>
+    <details data-preserve="protocol-dab"><summary>官方 DAB 对齐范围</summary><div class="protocol-content"><p>官方题库锁定 GitHub 提交 <code>${esc(state.official_dab?.commit || '未知')}</code>。榜单题集为 12 组 54 题，仓库全题集为 17 组 104 题。可从双库 6 题或文件型 17 题试跑。含 Single-Pass SQL 时，榜单和仓库可选范围分别为 43 和 53 题。可用范围请查看<a href="#datasets">数据集</a>。</p><p>官方题目由固定版本的官方验证器评分，答案和验证器不进入模型提示。部分题目另做严格复核，结果仅供参考。严格复核只接受单值，附加说明、单位或输出对象可能导致分歧。自定义数据按数字容差、文本或集合匹配评分，与官方数据分开运行。</p><p>本工作台使用自定义 Agent 架构。部分题目和单次运行只说明对应样本的表现，不能直接与完整 DAB 榜单比较。Retail 仅用于自测。</p></div></details>
   </div>`;
 }
 
 // Preserve the user's focus, expanded rows and scroll positions during a data refresh.
 function paint(html, force = false) {
-  if (['8767','8768'].includes(location.port) && state?.datasets && !state.datasets.some(d=>d.source==='invoice')) {
+  if (!route.demo && ['8767','8768'].includes(location.port) && state?.datasets && !state.datasets.some(d=>d.source==='invoice')) {
     const page=route.page==='datasets'?'datasets':'experiments';
     html='<div class="note">当前为旧版，保留早期实验记录。<a href="http://127.0.0.1:8770/#'+page+'">打开新版，使用发票识别和官方题库 →</a></div>'+html;
   }
@@ -188,11 +188,17 @@ function paint(html, force = false) {
   window.scrollTo({top:y,behavior:'instant'});
 }
 function render(force = false) {
+  if(route.demo)return paint(reportsPage(),force);
   updateTitle();
   renderRail();
   const navPage=route.page==='report'?'experiments':route.page;
   $('#main').classList.toggle('index-page',!route.id && route.page!=='report');
   $$('[data-nav]').forEach(a => {const selected=a.dataset.nav === navPage;a.classList.toggle('active',selected);if(selected)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
+  if(route.page==='assistant'){
+    paint(assistantPage(),force);
+    updateAssistant();
+    return;
+  }
   if (route.id) {if(detail?.id === route.id) paint(detailPage(detail,comparison),force);return;}
   paint(route.page === 'report' ? reportsPage() : route.page === 'models' ? modelsPage() : route.page === 'datasets' ? datasetsPage() : route.page === 'protocol' ? protocolPage() : experimentsPage(),force);
 }
@@ -209,6 +215,7 @@ async function refresh() {
       result=await Promise.all([api(path),run?.grading_kind==='benchmark'?null:api(path+'/compare')]);
     }
     if (requested.reportKey) await loadReport(next, requested);
+    if (requested.page==='assistant') await fetchAssistant();
     if (requested.page==='experiments'&&!requested.id)loadOcrList(next).then(updated=>{
       if(updated&&route.page==='experiments'&&!route.id&&!$('#dialog').open)render();
     }).catch(()=>{});
@@ -253,6 +260,7 @@ function routeChanged() {
 
 let railMarkup='';
 function renderRail(){
+  updateAssistantBadge(state.agent_pending||0);
   const query=$('#rail-query').value.trim().toLowerCase();
   const groups=groupRuns(state.experiments).filter(g=>!query||g.title.toLowerCase().includes(query));
   const now=new Date();

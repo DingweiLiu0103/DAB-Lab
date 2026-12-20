@@ -7,7 +7,7 @@ function invoicePreview(d) {
     <div class="invoice-controls"><select id="invoice-choice" aria-label="选择发票">${d.tasks.map((t,i)=>`<option value="${i}">${esc(t.filename)} · ${t.image_ids.length} 页</option>`).join('')}</select>
     <span>${d.tasks.length} 份票据 · ${d.tasks.reduce((n,t)=>n+t.image_ids.length,0)} 页</span></div>
     <div id="invoice-sample"></div>
-    <p class="helper">票号保留前导零，金额和日期按规范化后的值判分。四项全部正确才算整票通过。</p></div>`);
+    <p class="helper">票号保留前导零，金额和日期按规范化后的值判分。所选字段全部正确才算整票通过。</p></div>`);
   const select=$('#invoice-choice');
   function display() {
     const task=d.tasks[Number(select.value)];
@@ -35,7 +35,7 @@ async function loadOcrList(next){
 function ocrModels(e){
   return e.models.map(model=>{
     const rows=e.results.filter(r=>r.model_id===model.id && typeof r.passed==='boolean');
-    const fields={};
+    const fields=Object.create(null);
     for(const r of rows)for(const [k,f] of Object.entries(r.grading.fields)){
       const s=fields[k]??={scored:0,passed:0};
       s.scored++;
@@ -77,19 +77,38 @@ function ocrReason(r,f){
   const norm=v=>String(v).normalize('NFKC').trim();
   return norm(f.expected).includes(norm(f.actual))?'识别不完整':norm(f.actual).includes(norm(f.expected))?'多余内容':'内容不符';
 }
+function visibleOcrRows(list){
+  const order=r=>r.passed===false?0:r.passed==null?1:2;
+  return list.filter(r=>{
+    if(ocrState.filter==='failed'&&r.passed!==false||ocrState.filter==='unscored'&&r.passed!=null)return false;
+    if(ocrState.field&&!ocrMistakes(r).some(([k])=>k===ocrState.field))return false;
+    const terms=[r.task_id,r.grading.filename,r.ocrLabel,r.model_name,...Object.values(r.grading.fields).flatMap(f=>[f.expected,f.actual])];
+    return terms.join(' ').toLowerCase().includes(ocrState.query.trim().toLowerCase());
+  }).sort((a,b)=>order(a)-order(b));
+}
+function ocrCsv(rows){
+  const table=[['模型','票据','题目','重复序号','字段','模型识别','标准答案','结果']];
+  for(const r of visibleOcrRows(rows.filter(r=>r.grading?.fields))){
+    for(const [key,f] of Object.entries(r.grading.fields)){
+      if(ocrState.field&&ocrState.field!==key)continue;
+      table.push([r.ocrLabel||r.model_name,r.grading.filename,r.task_id,r.repeat+1,key,
+        f.actual,f.expected,r.passed==null?'未评分':f.passed?'正确':ocrReason(r,f)]);
+    }
+  }
+  const cell=value=>{
+    const raw=String(value??'');
+    const safe=/^\s*[=+@-]|^[\t\r\n]/.test(raw)?"'"+raw:raw;
+    return '"'+safe.replace(/"/g,'""')+'"';
+  };
+  return '\ufeff'+table.map(row=>row.map(cell).join(',')).join('\r\n');
+}
 function ocrReview(rows){
   const list=rows.filter(r=>r.grading?.fields);
   const errors=list.filter(r=>r.passed===false), missing=list.filter(r=>r.passed==null);
   const fields=[...new Set(list.flatMap(r=>Object.keys(r.grading.fields)))];
   const labels=new Set(list.map(r=>r.ocrLabel||r.model_name)).size>1;
   const repeated=list.some(r=>r.repeat>0);
-  const order=r=>r.passed===false?0:r.passed==null?1:2;
-  const visible=list.filter(r=>{
-    if(ocrState.filter==='failed'&&r.passed!==false||ocrState.filter==='unscored'&&r.passed!=null)return false;
-    if(ocrState.field&&!ocrMistakes(r).some(([k])=>k===ocrState.field))return false;
-    const terms=[r.task_id,r.grading.filename,r.ocrLabel,r.model_name,...Object.values(r.grading.fields).flatMap(f=>[f.expected,f.actual])];
-    return terms.join(' ').toLowerCase().includes(ocrState.query.trim().toLowerCase());
-  }).sort((a,b)=>order(a)-order(b));
+  const visible=visibleOcrRows(list);
   const body=visible.map(r=>{
     const g=r.grading, wrong=ocrMistakes(r);
     const label=[labels?r.ocrLabel||r.model_name:'',repeated?'第 '+(r.repeat+1)+' 次':''].filter(Boolean).join(' · ');
@@ -102,8 +121,9 @@ function ocrReview(rows){
   }).join('');
   return `<section class="ocr-review"><div class="ocr-tools"><h2>样本核对</h2>
     ${filterButtons([['all','全部 '+list.length],['failed','错票 '+errors.length],...(missing.length?[['unscored','未评分 '+missing.length]]:[])],ocrState.filter,'ocr-filter')}
-    <select id="ocr-field" aria-label="筛选错误字段"><option value="">按错误字段筛选</option>${fields.map(k=>`<option ${ocrState.field===k?'selected':''} value="${esc(k)}">${esc(k)} · ${errors.filter(r=>!r.grading.fields[k]?.passed).length}</option>`).join('')}</select>
-    <input type="search" id="ocr-search" class="search" aria-label="搜索票据、模型或字段值" placeholder="搜索票据、模型或字段值" value="${esc(ocrState.query)}"></div>
+    <select id="ocr-field" aria-label="筛选错误字段"><option value="">按错误字段筛选</option>${fields.map(k=>`<option ${ocrState.field===k?'selected':''} value="${esc(k)}">${esc(k)} · ${errors.filter(r=>r.grading.fields[k]?.passed===false).length}</option>`).join('')}</select>
+    <input type="search" id="ocr-search" class="search" aria-label="搜索票据、模型或字段值" placeholder="搜索票据、模型或字段值" value="${esc(ocrState.query)}">
+    ${visible.length?action('导出字段 CSV','ocr-csv','','btn small'):''}</div>
     ${body?`<div class="table-wrap"><table class="ocr-list"><thead><tr><th>样本</th><th>正确字段</th><th><div class="ocr-diff"><span>错误字段</span><span>模型识别</span><span>标准答案</span></div></th><th>核对</th></tr></thead><tbody>${body}</tbody></table></div>`:
       `<p class="helper">${list.length?'没有符合条件的样本':'暂无识别结果'}</p>`}</section>`;
 }

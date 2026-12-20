@@ -24,6 +24,28 @@ class BenchmarkTests(unittest.TestCase):
         benchmark.s.put('models', dict(self.model, id='local'))
         self.enterContext(patch.object(benchmark.s, 'model_key', return_value='fake-key'))
 
+    def test_distribution_nearest_rank_and_incomplete_samples(self):
+        samples = [dict(seconds=i, ttft=i / 1000) for i in range(100, 0, -1)]
+        self.assertEqual(
+            benchmark.distribution(samples, 100, 25),
+            {
+                'success_rate': 0.8,
+                'p50_ms': 50000,
+                'p95_ms': 95000,
+                'p99_ms': 99000,
+                'p50_ttft_ms': 50,
+                'p95_ttft_ms': 95,
+                'p99_ttft_ms': 99,
+            },
+        )
+        self.assertIsNone(benchmark.distribution([], 0, 0)['success_rate'])
+        self.assertEqual(benchmark.distribution([], 0, 1)['success_rate'], 0)
+        self.assertIsNone(benchmark.distribution(samples, 101, 0)['p95_ms'])
+        samples[-1].pop('ttft')
+        self.assertIsNone(benchmark.distribution(samples, 100, 0)['p95_ttft_ms'])
+        samples[-1]['seconds'] = float('nan')
+        self.assertIsNone(benchmark.distribution(samples, 100, 0)['p95_ms'])
+
     def request(self, **options):
         self.job = experiments.create_benchmark(dict(id='local', **options))
         return self.job
@@ -99,7 +121,10 @@ class BenchmarkTests(unittest.TestCase):
             release.wait(3)
             return '连接失败或超时'
 
-        with patch.object(benchmark.Stage, 'calibrate', return_value=8), patch.object(benchmark, '_request', wait):
+        with (
+            patch.object(benchmark.Stage, 'calibrate', return_value=8),
+            patch.object(benchmark, '_request', wait),
+        ):
             job = self.request(concurrency=1, total=10, mode='both')
             thread = threading.Thread(target=self.drain)
             thread.start()
@@ -123,7 +148,10 @@ class BenchmarkTests(unittest.TestCase):
             barrier.wait()
             return sample()
 
-        with patch.object(benchmark.Stage, 'calibrate', return_value=8), patch.object(benchmark, '_request', respond):
+        with (
+            patch.object(benchmark.Stage, 'calibrate', return_value=8),
+            patch.object(benchmark, '_request', respond),
+        ):
             self.request(concurrency=128, total=128)
             result = self.finish()
         self.assertEqual(result['success'], 128)
@@ -163,7 +191,10 @@ class BenchmarkTests(unittest.TestCase):
                 release.wait(5)
             return sample()
 
-        with patch.object(benchmark.Stage, 'calibrate', return_value=8), patch.object(benchmark, '_request', reply):
+        with (
+            patch.object(benchmark.Stage, 'calibrate', return_value=8),
+            patch.object(benchmark, '_request', reply),
+        ):
             job = self.request(levels=[1, 2, 4], total=None, max_tokens=4000)
             self.assertEqual(job['total'], 7)
             thread = threading.Thread(target=self.drain)
@@ -181,15 +212,28 @@ class BenchmarkTests(unittest.TestCase):
         self.assertEqual([r['success'] for r in self.read()['results']], [1, 2, 4])
 
     def test_fixed_workload_preserves_per_row_totals(self):
-        with patch.object(benchmark.Stage, 'calibrate', return_value=8), patch.object(benchmark, '_request', return_value=sample()):
+        with (
+            patch.object(benchmark.Stage, 'calibrate', return_value=8),
+            patch.object(benchmark, '_request', return_value=sample()),
+        ):
             job = self.request(levels=[1, 2, 4], total=128)
             self.assertEqual(job['total'], 384)
             self.finish()
         self.assertEqual([r['success'] for r in self.read()['results']], [128, 128, 128])
 
     def test_import_once(self):
-        old = dict(job='older', started_at=benchmark.s.now(), model='local', concurrency=2,
-                   target=128, total=2, status='completed', success=1, failed=1, seconds=5)
+        old = dict(
+            job='older',
+            started_at=benchmark.s.now(),
+            model='local',
+            concurrency=2,
+            target=128,
+            total=2,
+            status='completed',
+            success=1,
+            failed=1,
+            seconds=5,
+        )
         benchmark.s.put('benchmarks', dict(id='local', rows=[dict(old, target=8192, previous=old)]))
         benchmark.import_history()
         benchmark.import_history()
@@ -204,8 +248,17 @@ class BenchmarkTests(unittest.TestCase):
     def test_resume_skips_saved_levels(self):
         job = self.request(levels=[2, 4, 8], total=8)
         ident = job['id']
-        row = dict(dataset_id='benchmark', task_id='1', repeat=0, model_id='local', concurrency=2,
-                   success=8, failed=0, status='completed', seconds=2)
+        row = dict(
+            dataset_id='benchmark',
+            task_id='1',
+            repeat=0,
+            model_id='local',
+            concurrency=2,
+            success=8,
+            failed=0,
+            status='completed',
+            seconds=2,
+        )
         benchmark.s.save_trial(ident, row, benchmark.progress([row]))
         benchmark.s.patch('experiments', ident, {'status': 'interrupted'})
         experiments.resume(ident)
@@ -228,7 +281,9 @@ class BenchmarkTests(unittest.TestCase):
             return sample(tokens)
 
         with patch.object(benchmark, '_request', reply):
-            self.request(concurrency=2, total=3, mode='both', short_tokens=128, long_tokens=4096, max_tokens=512)
+            self.request(
+                concurrency=2, total=3, mode='both', short_tokens=128, long_tokens=4096, max_tokens=512
+            )
             result = self.finish()
         self.assertEqual(calls, [(128, 512)] * 3 + [(4096, 512)] * 3)
         self.assertEqual(self.read()['results'][0]['input_tokens'], 384)
@@ -280,7 +335,13 @@ class BenchmarkTests(unittest.TestCase):
         for levels in [[], [True], [2, 3, 4], [8, 8], [128, 2], [256]]:
             with self.assertRaises(ValueError):
                 self.request(levels=levels)
-        for options in [dict(mode='bad'), dict(long_tokens=131073), dict(short_tokens=0), dict(mode='both', short_tokens=8192), dict(max_tokens=0)]:
+        for options in [
+            dict(mode='bad'),
+            dict(long_tokens=131073),
+            dict(short_tokens=0),
+            dict(mode='both', short_tokens=8192),
+            dict(max_tokens=0),
+        ]:
             with self.assertRaises(ValueError):
                 self.request(concurrency=1, total=1, **options)
         for width, total in [(0, 1), (129, 130), (2, 1), (1, 1025), (True, 1), (1, 1.2)]:

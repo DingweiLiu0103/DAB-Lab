@@ -3,13 +3,19 @@
 import itertools
 
 from dab import storage as s
-from dab.datasets import invoice, official_dab
+from dab.datasets import invoice, official_dab, scopes
 from dab.models import benchmark, client, providers, thinking_levels
 
 from . import engine, python_runtime
 from .grading import performance, stats
 
-ARCHES = {'single': 'Single-Pass SQL', 'react': 'ReAct', 'plan': 'Plan-and-Execute', 'vision': 'Direct LLM'}
+ARCHES = {
+    'single': 'Single-Pass SQL',
+    'react': 'ReAct',
+    'plan': 'Plan-and-Execute',
+    'vision': 'Direct LLM',
+    'text': '文本直答',
+}
 
 
 def public_experiment(e, detail=False):
@@ -22,7 +28,9 @@ def public_experiment(e, detail=False):
         if e.get('name') == old or e.get('name', '').startswith(old + ' · '):
             e['name'] = e['batch_name'] + ' · ' + ARCHES[key] + e['name'][len(old) :]
     if key == 'benchmark':
-        if not detail:
+        if detail:
+            e['results'] = [benchmark.with_distribution(r) for r in e.get('results', [])]
+        else:
             e.pop('results', None)
             e.pop('manifest', None)
         return e
@@ -37,6 +45,10 @@ def public_experiment(e, detail=False):
         else:
             e['active_count'] = engine.live_trials(e['id'])
     if detail:
+        if e.get('config', {}).get('max_batch_calls'):
+            e['batch_calls'] = s.batch_calls(e)
+        if e.get('grading_kind') == 'official-dab':
+            e['question_scope'] = scopes.describe(e['manifest']['datasets'], e.get('benchmark_commit'))
         e['performance'] = performance(e.get('results', []))
     else:
         e = {k: v for k, v in e.items() if k not in ('manifest', 'results', 'live_trace')}
@@ -71,6 +83,33 @@ def create_benchmark(body):
     s.save_trials_batch([record])
     engine.WAKE.set()
     return public_experiment(record)
+
+
+def _diagnostic(source, datasets):
+    """Reference prior immutable questions without copying any result into a new run."""
+    if source is None:
+        return None
+    if not isinstance(source, dict) or source.get('kind') not in (
+        'wrong',
+        'errors',
+        'regressions',
+        'selection',
+    ):
+        raise ValueError('诊断复跑来源无效')
+    ids = unique_ids(source.get('experiment_ids'), '来源实验')
+    if len(ids) > 2:
+        raise ValueError('诊断复跑只接受一个实验或一对实验')
+
+    def frozen_keys(items):
+        return {(d['id'], d.get('revision'), t['id'], s.digest(t)) for d in items for t in d['tasks']}
+
+    chosen = frozen_keys(datasets)
+    for ident in ids:
+        previous = s.get('experiments', ident, detail=False)
+        original = frozen_keys(previous['manifest'].get('datasets', []))
+        if not chosen or not chosen <= original:
+            raise ValueError('诊断复跑只能选择来源实验中的题目。扩大范围请另建实验。')
+    return {'experiment_ids': ids, 'kind': source['kind']}
 
 
 def create_batch(body, standalone=False, *, provision_all=False):
@@ -109,6 +148,12 @@ def create_batch(body, standalone=False, *, provision_all=False):
     else:
         datasets = [s.get('datasets', i) for i in dataset_ids]
     official_flags = [d.get('source') == 'dab-official' for d in datasets]
+    text_flags = [d.get('source') == 'scenario-text' for d in datasets]
+    direct_text = any(text_flags)
+    if direct_text and (not all(text_flags) or architectures != ['text'] or body.get('python_tool')):
+        raise ValueError('文本题集只能使用文本直答，请与表格或票据分开评测')
+    if not direct_text and 'text' in architectures:
+        raise ValueError('文本直答仅支持文本场景题集')
     vision = any(d.get('source') == 'invoice' for d in datasets)
     if vision and (len(datasets) != 1 or architectures != ['vision'] or body.get('python_tool')):
         raise ValueError('发票需使用 Direct LLM 单独评测，不使用数据库或 Python 工具')
@@ -116,7 +161,11 @@ def create_batch(body, standalone=False, *, provision_all=False):
         raise ValueError('Direct LLM 当前仅支持发票识别')
     if not vision and 'ocr_prompt' in body:
         raise ValueError('只有 Direct LLM 支持自定义识别提示词')
-    prompt = invoice.validate_prompt(body.get('ocr_prompt', invoice.default_prompt())) if vision else None
+    prompt = (
+        invoice.validate_prompt(body.get('ocr_prompt', invoice.default_prompt(datasets[0])))
+        if vision
+        else None
+    )
     if any(official_flags) and not all(official_flags):
         raise ValueError('官方 DAB 子集请单独运行，不与自测或自定义数据混合计分')
     if any(not s.model_key(m) for m in models):
@@ -138,6 +187,12 @@ def create_batch(body, standalone=False, *, provision_all=False):
         'max_tokens': int(body.get('max_tokens', 4096)),
         'trial_timeout': int(body.get('trial_timeout', 600)),
     }
+    for key, label in [('max_trial_tokens', '单题累计 Token'), ('max_batch_calls', '批次调用次数')]:
+        value = body.get(key)
+        if value is not None:
+            if type(value) is not int or not 1 <= value <= 2_147_483_647:
+                raise ValueError(label + '上限请留空或填写正整数（最多 2,147,483,647）')
+            cfg[key] = value
     if not 1 <= cfg['repeats'] <= 20:
         raise ValueError('重复次数应为 1–20')
     if (
@@ -147,7 +202,7 @@ def create_batch(body, standalone=False, *, provision_all=False):
     ):
         raise ValueError('采样参数或超时超出范围')
     selected = body.get('task_ids', {})
-    if vision:
+    if vision or direct_text:
         cfg['max_steps'] = 1
     if not isinstance(selected, dict) or set(selected) - set(dataset_ids):
         raise ValueError('题目与数据集不匹配')
@@ -168,6 +223,7 @@ def create_batch(body, standalone=False, *, provision_all=False):
     total = sum(len(d['tasks']) for d in datasets) * len(models) * cfg['repeats']
     if total > 10000:
         raise ValueError('单个实验最多 10000 次运行')
+    diagnostic = _diagnostic(body.get('diagnostic'), datasets)
     batch_id = s.uid()
     name = str(body.get('name') or '未命名实验').strip()[:120]
     if not provision_all:
@@ -205,6 +261,8 @@ def create_batch(body, standalone=False, *, provision_all=False):
             'grading_kind': 'invoice' if vision else 'official-dab' if all(official_flags) else 'custom',
             'benchmark_commit': official_dab.PINNED_COMMIT if all(official_flags) else None,
         }
+        if diagnostic:
+            exp['diagnostic'] = diagnostic
         if provision_all:
             exp['provision_all'] = True
         if not standalone:
@@ -241,6 +299,13 @@ def delete_experiments(ids):
             raise ValueError('一次只能删除同一批次的记录')
         db.executemany('DELETE FROM trials WHERE experiment=?', [(i,) for i in ids])
         db.executemany("DELETE FROM objects WHERE kind='experiments' AND id=?", [(i,) for i in ids])
+        key = next(iter(groups))
+        db.execute(
+            """DELETE FROM call_budgets WHERE batch=? AND NOT EXISTS (
+                SELECT 1 FROM objects WHERE kind='experiments'
+                AND coalesce(json_extract(payload,'$.batch_id'),id)=?)""",
+            (key, key),
+        )
     return {'count': len(ids)}
 
 
