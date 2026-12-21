@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from dab import storage as s
-from dab.datasets import databases
+from dab.datasets import catalog, databases
 from dab.evaluation import engine, experiments, grading
 from dab.models import client
 from dab.web import server as app
@@ -241,6 +241,27 @@ class SystemTests(unittest.TestCase):
         changed['datasets'][0]['tasks'][0]['expected'] = 999
         self.assertNotEqual(s.digest(before), s.digest(changed))
         self.assertIn('single_system_prompt', before)
+
+    def test_custom_grading_inputs_validated_before_writes(self):
+        task = dict(id='q', question='Count?', validator='numeric')
+        ds = dict(name='score', databases=self.ds['databases'], tasks=[task])
+        for invalid in (
+            dict(expected=1, atol=-1),
+            dict(expected=1, rtol='inf'),
+            dict(expected=True),
+            dict(expected='NaN'),
+            dict(validator='set', expected='a'),
+        ):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, 'q'):
+                catalog.import_json({'dataset': dict(ds, tasks=[dict(task, **invalid)])})
+        ds['tasks'].append(dict(id='s', question='Which?', validator='set'))
+        saved = catalog.import_json({'dataset': ds})
+        self.assertEqual(saved['scored_count'], 0)
+        with self.assertRaisesRegex(ValueError, 's'):
+            catalog.save_answers(dict(id=saved['id'], answers={'q': 1, 's': 'a'}))
+        self.assertNotIn('expected', s.get('datasets', saved['id'])['tasks'][0])
+        valid = catalog.save_answers(dict(id=saved['id'], answers={'q': '1', 's': ['a']}))
+        self.assertEqual(valid['scored_count'], 2)
 
     def test_database_credentials_rejected_in_import(self):
         self.ds['databases']['retail']['password'] = 'sensitive'

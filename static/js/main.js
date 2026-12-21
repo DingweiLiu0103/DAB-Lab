@@ -30,6 +30,12 @@ document.addEventListener('click',async event=>{
       lockView();
     }
     else if(name==='change-password')changePassword();
+    else if(name==='dismiss-run'){forgetSubmission(id);render();}
+    else if(name==='lookup-run'){
+      const receipt=await lookupSubmission(id);
+      forgetSubmission(id);
+      location.hash=receipt.experiment_ids.length===1?'experiments/'+receipt.experiment_ids[0]:'report/'+receipt.id;
+    }
     else if(name==='new') {
       event.preventDefault();
       newExperiment(null,[],null,null,{quick:true});

@@ -180,7 +180,27 @@ async function run(){
     await has('#run-estimate','2 次模型调用');
     assert.equal(await page.locator('.run-shortfall').count(),0);
     await shot('retail');
-    const batch=await submit();
+    // The server commits the batch, but its response and the first receipt lookup are lost.
+    let batch,submission,attempts=0;
+    await page.route('**/api/batches',async route=>{
+      attempts++;
+      const payload=route.request().postDataJSON();
+      submission=payload.submission_id;
+      const response=await route.fetch();
+      batch=await response.json();
+      await route.abort();
+    });
+    await page.route('**/api/submissions/*',route=>route.abort(),{times:1});
+    await click('#modal-form [type=submit]');
+    await has('#form-error','提交结果未知');
+    await page.reload();
+    await has('#main',submission.slice(-8));
+    await click('[data-action=lookup-run]');
+    await page.waitForURL('**/#experiments/'+batch.experiments[0].id);
+    await complete();
+    assert.equal(attempts,1);
+    await page.unroute('**/api/batches');
+    console.log('PASS read-only recovery after lost batch response and page reload');
     assert.equal(batch.experiments[0].config.max_batch_calls,2);
     await has('.failure-replay','2 / 2');
     // Another browser signs into the same workspace after it already has experiments.

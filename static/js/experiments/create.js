@@ -1,11 +1,12 @@
 function trialEstimate(architectures,modelCount,questionCount,repeats,maxSteps,maxTokens) {
   const base=modelCount*questionCount*repeats;
   const attempts=base*architectures.length;
+  const minimum=attempts+(architectures.includes('plan')?base:0);
   if(!maxSteps && architectures.some(k=>k==='react'||k==='plan')){
-    return {attempts,calls:null,outputTokens:null};
+    return {attempts,minimum,calls:null,outputTokens:null};
   }
   const calls=base*architectures.reduce((n,key)=>n+(['single','vision','text'].includes(key)?1:maxSteps+Number(key==='plan')),0);
-  return {attempts,calls,outputTokens:calls*maxTokens};
+  return {attempts,minimum,calls,outputTokens:calls*maxTokens};
 }
 
 function batchReplayNote(clone,python) {
@@ -21,6 +22,47 @@ function batchReplayNote(clone,python) {
   })) notices.push('原题目或版本有变化，请核对数据范围。');
   if (python && !state.capabilities?.python) notices.push('原批次启用了 Python，但当前沙箱不可用。');
   return `<div class="note ${notices.length>1?'warn':''}">${notices.join(' ')}</div>`;
+}
+
+// Store only random IDs in the current tab. Never retry a paid POST after losing its response.
+const uncertainRuns=new WeakMap();
+function pendingRunIds(){
+  const ids=recallWork('submissions');
+  return Array.isArray(ids)?ids.filter(id=>typeof id==='string'&&/^[a-f0-9]{32}$/.test(id)):[];
+}
+function forgetSubmission(id){
+  const rest=pendingRunIds().filter(key=>key!==id);
+  rememberWork('submissions',rest.length?rest:null);
+}
+async function lookupSubmission(id){
+  const receipt=await api('/api/submissions/'+encodeURIComponent(id));
+  if(!receipt.experiment_ids.length)throw Error(receipt.id?'实验记录已删除。':'暂未查到实验，后台可能仍在校验。');
+  return receipt;
+}
+async function submitRun(form,url,payload){
+  let id=uncertainRuns.get(form);
+  if(!id){
+    id=crypto.randomUUID().replaceAll('-','');
+    rememberWork('submissions',[...pendingRunIds(),id]);
+    try{
+      const result=await api(url,{...payload,submission_id:id});
+      forgetSubmission(id);
+      return result;
+    }catch(error){
+      if(!error.unknown&&!(error instanceof SyntaxError||error instanceof TypeError)){
+        forgetSubmission(id);
+        throw error;
+      }
+      uncertainRuns.set(form,id);
+    }
+  }
+  try{
+    const receipt=await lookupSubmission(id);
+    forgetSubmission(id);
+    return {id:receipt.id,experiments:receipt.experiment_ids.map(id=>({id})),recovered:true};
+  }catch{
+    throw Error('提交结果未知。请关闭窗口，到「实验记录」查询原提交。此窗口不会再次提交。');
+  }
 }
 
 async function submitExperiment(form,payload,questionCount){
@@ -47,11 +89,7 @@ async function submitExperiment(form,payload,questionCount){
   showWait();
   const timer=setInterval(showWait,1000);
   try{
-    return await api('/api/batches',payload);
-  }catch(error){
-    if(error instanceof TypeError || error instanceof SyntaxError)
-      throw Error('连接中断，暂时无法确认提交结果。后台可能仍在校验，请先查看实验记录，避免重复提交。');
-    throw error;
+    return await submitRun(form,'/api/batches',payload);
   }finally{
     clearInterval(timer);
     window.removeEventListener('beforeunload',preventExit);
@@ -86,6 +124,7 @@ function switchExperimentMode(mode){
 function newExperiment(clone,batch=[],datasetId=null,benchmark=null,options={}) {
   if(clone?.grading_kind==='benchmark')return benchmarkForm(clone.models[0].id,null,clone);
   const models=[...state.models].sort((a,b)=>(b.id==='default')-(a.id==='default'));
+  const datasetSnapshots=new Map(state.datasets.map(d=>[d.id,d.snapshot_id]));
   const bank=experimentBank(clone,datasetId);
   // Generic forms start empty. Only explicit shortcuts, a dataset link or a
   // restored snapshot can select questions on behalf of the user.
@@ -298,14 +337,17 @@ function newExperiment(clone,batch=[],datasetId=null,benchmark=null,options={}) 
     if(form.elements.max_trial_tokens)form.elements.max_trial_tokens.disabled=!iterative;
     const calls=callLimit?Math.min(callLimit,budget.calls??Infinity):budget.calls;
     const limit=calls==null?(timeout>0?`每题限时 ${fmt(timeout)} 秒，调用次数不限`:'请填写单题超时'):`最多 ${fmt(calls)} 次模型调用`;
-    const shortfall=callLimit&&callLimit<budget.attempts;
-    budgetWarning=shortfall?{attempts:budget.attempts,limit:callLimit,shortfall:budget.attempts-callLimit,cover:budget.calls||budget.attempts}:null;
-    const adjust=shortfall?`<span class="run-shortfall">上限不足，至少 ${fmt(budget.attempts-callLimit)} 次试验无法调用模型。</span> <button type="button" class="text-btn" data-budget-cover>${budget.calls?'调至':'至少设为'} ${fmt(budgetWarning.cover)} 次</button> <button type="button" class="text-btn" data-run-limit="max_batch_calls">手动调整</button>`:
+    const shortfall=callLimit&&callLimit<budget.minimum;
+    const reason=budget.minimum>budget.attempts?
+      `规划和执行各需一次调用，完整覆盖至少需要 ${fmt(budget.minimum)} 次调用。`:
+      `至少 ${fmt(budget.attempts-callLimit)} 次试验无法调用模型。`;
+    budgetWarning=shortfall?{attempts:budget.attempts,limit:callLimit,shortfall:reason,cover:budget.calls||budget.minimum}:null;
+    const adjust=shortfall?`<span class="run-shortfall">上限不足，${reason}</span> <button type="button" class="text-btn" data-budget-cover>${budget.calls?'调至':'至少设为'} ${fmt(budgetWarning.cover)} 次</button> <button type="button" class="text-btn" data-run-limit="max_batch_calls">手动调整</button>`:
       calls==null?'<button type="button" class="text-btn" data-run-limit="max_steps">限制轮数</button>':'';
     let estimateMarkup=!count?'请先选择数据集或题目':!budget.attempts?'请选择模型和架构':
       `<strong>${fmt(budget.attempts)} 次试验</strong> · ${limit}${parallel>1?' · 最多 '+parallel+' 路并发':''}<br>${architectures.length} 架构 × ${compare?'2 种模式 × ':''}${selected.length} 模型 × ${count} 题 × ${repeats} 次${adjust?(shortfall?'<br>':' · ')+adjust:' · 同步统计并发性能'}`;
     $('#token-budget').textContent=callLimit?
-      (shortfall?'额度少于试验次数，部分题目将无法运行。':'')+'本批次最多输出 '+fmt(calls*Number(form.elements.max_tokens.value))+' Token，输入量取决于题目和工具返回。':
+      (shortfall?'额度不足，部分试验将无法完成。':'')+'本批次最多输出 '+fmt(calls*Number(form.elements.max_tokens.value))+' Token，输入量取决于题目和工具返回。':
       budget.calls==null?'不限轮数，模型提交答案或达到单题时限时停止。调用次数和总 Token 用量不设固定上限。':`${iterative?'轮数或时间先达到上限时停止。':''}按每次响应上限计算，最多输出 ${fmt(budget.outputTokens)} token。`;
     if(preview&&count)$('#run-warning').textContent='正在预览题集。请点击「选用」替换已选题，或切回「题集预设」保留原选择。';
     const submit=form.querySelector('[type=submit]');
@@ -381,12 +423,18 @@ function newExperiment(clone,batch=[],datasetId=null,benchmark=null,options={}) 
       temperature:Number(f.get('temperature')), trial_timeout:Number(f.get('trial_timeout'))
     };
     for(const key of ['max_batch_calls','max_trial_tokens'])if(f.get(key))payload[key]=Number(f.get(key));
+    payload.snapshots={
+      models:Object.fromEntries(payload.model_ids.map(id=>[id,models.find(m=>m.id===id)?.snapshot_id])),
+      // A preset can install a new official bank while this form is open.
+      datasets:Object.fromEntries(payload.dataset_ids.map(id=>[id,datasetSnapshots.has(id)?
+        datasetSnapshots.get(id):state.datasets.find(d=>d.id===id)?.snapshot_id]))
+    };
     if(clone?.diagnostic)payload.diagnostic=clone.diagnostic;
     const prompt=syncOcrPrompt(vision,vision?picker.selectedInvoice():null);
     if(prompt)payload.ocr_prompt=prompt;
     const batch=await submitExperiment(form,payload,selection.reduce((n,d)=>n+d.count,0));
     recipe?.complete();
-    if(batch.id&&batch.experiments.length&&!watchedRuns.has(batch.id))watchedRuns.set(batch.id,{id:batch.id,done:0,total:batch.experiments.reduce((sum,e)=>sum+e.total,0)});
+    if(!batch.recovered&&batch.id&&batch.experiments.length&&!watchedRuns.has(batch.id))watchedRuns.set(batch.id,{id:batch.id,done:0,total:batch.experiments.reduce((sum,e)=>sum+e.total,0)});
     location.hash=batch.experiments.length===1?'experiments/'+batch.experiments[0].id:'report/'+batch.id;
   },()=>{
     if(!options.compare)return runBudgetGuard(budgetWarning);

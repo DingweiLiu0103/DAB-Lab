@@ -64,7 +64,7 @@ function runReview(form,plan){
       <details class="helper"><summary>评测方式与用量</summary><p>${esc(settings)}</p>
         ${plan.output==null?'未设置总输出上限。':'按单次上限计算，最多输出 '+fmt(plan.output)+' Token。'}输入量和实际费用取决于题目、工具和模型计价。</details>
       <p class="helper">${details}${author?' 部分模型参与了出题，请留意独立性。':''}</p>
-      ${shortfall?`<p class="error">调用额度不足，至少 ${shortfall} 次试验无法调用模型。请返回调整或确认接受不完整结果。</p>`:''}
+      ${shortfall?`<p class="error">调用额度不足，${esc(shortfall)}请返回调整或确认接受不完整结果。</p>`:''}
     </div><div class="form-actions"><button class="btn ghost" type="button" autofocus>返回修改</button><button class="btn primary" type="button">${shortfall?'仍按原上限运行':'确认运行'}</button></div>`;
   form.after(box);
   box.addEventListener('close',()=>box.remove(),{once:true});

@@ -162,6 +162,29 @@ def schema(databases):
     return result
 
 
+def validate_grading(task):
+    expected = task.get('expected')
+    default = 'numeric' if type(expected) in (int, float) else 'exact'
+    validator = task.get('validator', default)
+    label = f"题目 {task['id']} 的"
+    if validator not in ('exact', 'numeric', 'set'):
+        raise ValueError(label + 'validator 仅支持 exact / numeric / set')
+    if validator == 'set' and 'expected' in task and not isinstance(expected, list):
+        raise ValueError(label + '集合答案 expected 必须为数组')
+    if validator == 'numeric':
+        for key in ('expected', 'atol', 'rtol'):
+            if key not in task:
+                continue
+            value = task[key]
+            try:
+                number = float(value)
+            except (TypeError, ValueError, OverflowError):
+                number = math.nan
+            if isinstance(value, bool) or not math.isfinite(number) or (key != 'expected' and number < 0):
+                requirement = '有限数值' if key == 'expected' else '非负有限数值'
+                raise ValueError(f'{label}{key} 必须是{requirement}')
+
+
 def validate_dataset(data):
     if not isinstance(data, dict) or not isinstance(data.get('tasks'), list) or not data['tasks']:
         raise ValueError('数据集需要非空 tasks 数组')
@@ -187,8 +210,7 @@ def validate_dataset(data):
         ids.add(task['id'])
         if not isinstance(task.get('question'), str) or not task['question'].strip():
             raise ValueError('题目不能为空')
-        if task.get('validator', 'exact') not in ('exact', 'numeric', 'set'):
-            raise ValueError('validator 仅支持 exact / numeric / set')
+        validate_grading(task)
     return data
 
 

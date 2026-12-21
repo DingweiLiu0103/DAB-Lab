@@ -41,6 +41,40 @@ class BudgetTests(unittest.TestCase):
     def get(self, item):
         return s.get('experiments', item['id'])
 
+    def test_cancelled_queue_head_does_not_block_the_next_experiment(self):
+        for delete in (False, True):
+            with self.subTest(delete=delete):
+                first, second = experiments.create_batch(
+                    {**self.spec, 'architectures': ['react', 'single'], 'max_batch_calls': 1}
+                )['experiments']
+                # Freeze the worker between listing the queue and claiming its head.
+                listed = engine.runnable_queue()
+                self.assertEqual(listed[0]['id'], first['id'])
+                experiments.cancel(first['id'])
+                if delete:
+                    experiments.delete_experiments([first['id']])
+                with patch.object(
+                    engine, 'runnable_queue', side_effect=[listed, engine.runnable_queue(), []]
+                ):
+                    self.assertEqual(self.run_queue(), 1)
+                self.assertEqual(self.get(second)['status'], 'completed')
+                self.assertEqual(s.batch_calls(second), 1)
+
+    def test_failed_final_request_supersedes_previous_length_signal(self):
+        item = experiments.create_batch(self.spec)['experiments'][0]
+        partial = (
+            {'role': 'assistant', 'content': 'partial'},
+            {'prompt_tokens': 1, 'completion_tokens': 2, 'finish_reason': 'length'},
+        )
+        self.assertEqual(self.run_queue([partial, ValueError('模型接口 HTTP 503')]), 2)
+        run = self.get(item)
+        model = analysis_report.build_report([run])['groups'][0]['models'][0]
+        self.assertEqual(model['failures'], {'模型接口': 1})
+        self.assertEqual(model['model_calls'], 2)
+        self.assertIsNone(model['cost'])
+        question = analysis_report.question_scores(run, 'default')['demo-retail', 'revenue']
+        self.assertEqual(question['errors'], {0: '模型接口'})
+
     def test_concurrent_reservations_and_remaining_architectures(self):
         with patch.object(s, 'now', return_value='2026-01-01T00:00:00+00:00'):
             batch = experiments.create_batch(

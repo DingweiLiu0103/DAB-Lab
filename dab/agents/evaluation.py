@@ -127,8 +127,10 @@ def prepare(args):
     calls = {'single': 1, 'text': 1, 'vision': 1, 'react': args.max_steps, 'plan': args.max_steps + 1}
     upper = runs * modes * sum(calls[a] for a in arches)
     budget = min(upper, args.max_batch_calls or 10000)
-    if budget < total:
-        raise ValueError(f'完整覆盖至少需要 {total} 次请求，请提高调用上限或缩小范围')
+    # Planning always consumes one call before the first execution step.
+    minimum = total + (runs * modes if 'plan' in arches else 0)
+    if budget < minimum:
+        raise ValueError(f'完整覆盖至少需要 {minimum} 次请求，请提高调用上限或缩小范围')
     config = dict(
         name=args.name,
         model_ids=ids,

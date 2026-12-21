@@ -37,7 +37,7 @@ def state():
     warning = s.fixed_invoice_warning(any(d['id'] == invoice.DATASET for d in datasets))
     experiments = s.history()
     return {
-        'models': [s.public_model(m) for m in s.all_of('models')],
+        'models': [dict(s.public_model(m), snapshot_id=s.digest(m)) for m in s.all_of('models')],
         'invoice_warning': warning,
         'datasets': [
             public_dataset(d)
@@ -193,6 +193,16 @@ class Handler(BaseHTTPRequestHandler):
                     },
                 )
             parts = path.strip('/').split('/')
+            if len(parts) == 3 and parts[:2] == ['api', 'submissions']:
+                receipt = s.get('submissions', parts[2], missing_ok=True)
+                if not receipt:
+                    return self.send(200, {'experiment_ids': []})
+                ids = [
+                    ident
+                    for ident in receipt['experiment_ids']
+                    if s.get('experiments', ident, detail=False, missing_ok=True)
+                ]
+                return self.send(200, {'id': receipt['id'], 'experiment_ids': ids})
             if path == '/api/scenarios':
                 return self.send(200, workshop.summaries())
             if len(parts) == 3 and parts[:2] == ['api', 'scenarios']:

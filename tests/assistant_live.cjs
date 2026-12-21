@@ -138,6 +138,7 @@ module.exports=async function checkLive({page,shot,click,has,mobile}){
     return el.scrollHeight-el.clientHeight-el.scrollTop<45;
   });
   await click('[data-nav=models]');
+  await page.locator('.model-records').waitFor({state:'visible'});
   assert.ok(await page.evaluate(()=>!assistantStream&&!assistantView));
   await click('[data-nav=assistant]');
   await has('.assistant-text','第 56 组');

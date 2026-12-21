@@ -57,9 +57,27 @@ def init():
             payload TEXT NOT NULL, PRIMARY KEY(experiment,dataset,task,model,iteration))''')
 
 
-def save_trials_batch(experiments):
-    """Commit all architecture snapshots or none of them."""
+def save_trials_batch(experiments, *, submission=None):
+    """Commit the optional browser receipt, budget and all snapshots together."""
     with LOCK, connect() as db:
+        if submission:
+            token, fingerprint = submission
+            db.execute('BEGIN IMMEDIATE')
+            row = db.execute(
+                "SELECT payload FROM objects WHERE kind='submissions' AND id=?", (token,)
+            ).fetchone()
+            if row:
+                saved = json.loads(row[0])
+                if saved['fingerprint'] != fingerprint:
+                    raise ValueError('提交编号已用于其他配置，请重新核对')
+                # Keep the receipt after deletion so a late duplicate can never recreate a run.
+                return [get('experiments', ident, detail=False) for ident in saved['experiment_ids']]
+            receipt = {
+                'fingerprint': fingerprint,
+                'id': experiments[0].get('batch_id') or experiments[0]['id'],
+                'experiment_ids': [e['id'] for e in experiments],
+            }
+            db.execute("INSERT INTO objects VALUES ('submissions',?,?)", (token, json.dumps(receipt)))
         budgets = {
             (e.get('batch_id') or e['id'], e['config']['max_batch_calls'])
             for e in experiments
@@ -73,6 +91,7 @@ def save_trials_batch(experiments):
                 for exp in experiments
             ],
         )
+    return experiments
 
 
 def reserve_call(exp):
@@ -127,12 +146,14 @@ def put(kind, obj):
     return obj
 
 
-def get(kind, ident, *, detail=True):
+def get(kind, ident, *, detail=True, missing_ok=False):
     with connect() as db:
         if kind == 'experiments' and detail:
             db.execute('BEGIN')
         row = db.execute('SELECT payload FROM objects WHERE kind=? AND id=?', (kind, ident)).fetchone()
         if not row:
+            if missing_ok:
+                return None
             raise ValueError('记录不存在')
         obj = json.loads(row[0])
         if kind == 'experiments' and detail:

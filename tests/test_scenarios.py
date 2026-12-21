@@ -57,6 +57,23 @@ class ScenarioTests(unittest.TestCase):
     def publish(self, doc):
         return workshop.publish({**key(doc), 'reviewed': True})
 
+    def test_just_published_dataset_can_be_run_without_reloading(self):
+        dataset = self.publish(self.seed())['dataset']
+        model = s.get('models', 'default')
+        run = experiments.create_experiment(
+            {
+                'model_ids': ['default'],
+                'architecture': 'text',
+                'dataset_ids': [dataset['id']],
+                'snapshots': {
+                    'models': {'default': s.digest(model)},
+                    'datasets': {dataset['id']: dataset.get('snapshot_id')},
+                },
+            }
+        )
+        self.assertEqual(run['status'], 'queued')
+        self.assertEqual(run['total'], 1)
+
     def test_blind_check_has_no_answer_key_or_side_effects(self):
         doc = self.seed()
         model = s.get('models', 'candidate')

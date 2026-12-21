@@ -6,7 +6,7 @@ const fixtures=JSON.parse(fs.readFileSync(0,'utf8'));
 const lock=JSON.parse(fs.readFileSync('official/lock.json','utf8'));
 fixtures.catalogNames=[...new Set(lock.catalog.map(q=>q.path.split('/')[0].slice('query_'.length)))];
 const views={};
-const context=vm.createContext({fixtures,views,assert,URLSearchParams,localStorage:{},location:{hash:'#report/batch1'}});
+const context=vm.createContext({fixtures,views,assert,URLSearchParams,crypto:require('node:crypto'),localStorage:{},location:{hash:'#report/batch1'}});
 // Evaluate the same sections as the server, excluding only the DOM startup hooks.
 const bundles = JSON.parse(source('bundles.json'));
 for (const name of ['reports.js', 'app.js']) {
@@ -153,6 +153,8 @@ vm.runInContext(`
   assert.equal(trialEstimate(['plan'],1,1,1,50,4096).calls,51);
   assert.equal(trialEstimate(['single','react','plan'],2,3,5,20,4096).calls,1260);
   assert.equal(trialEstimate(['single','react','plan'],2,3,5,20,4096).attempts,90);
+  assert.equal(trialEstimate(['single','react','plan'],4,1,2,null,4096).minimum,32);
+  assert.equal(trialEstimate(['plan'],1,1,1,5,4096).minimum,2);
   views.datasetsPage=datasetsPage();
   assert.match(views.datasetsPage,/下载文件/);
   assert.equal((views.datasetsPage.match(/<th>主要考查能力/g)||[]).length,1);
@@ -449,7 +451,11 @@ vm.runInContext(`
   modal=()=>{};
   bindForm=fn=>post=fn;
   toast=()=>{};
+  state.datasets.find(d=>d.id===ds.id).snapshot_id='before';
+  state.models[0].snapshot_id='model-before';
   newExperiment();
+  state.datasets=state.datasets.map(d=>({...d,snapshot_id:'changed'}));
+  state.models=state.models.map(m=>({...m,snapshot_id:'changed'}));
   assert.ok(submit.disabled);
   nodes['#bank-quick'].click();
   assert.match(controls['#run-estimate'].innerHTML,/3 次试验/);
@@ -485,6 +491,9 @@ vm.runInContext(`
     assert.ok(pending.cancel.hidden);
     assert.match(pending.note.textContent,/请勿刷新/);
     assert.equal(payload.model_ids[0],models[1].value);
+    assert.equal(payload.snapshots.datasets[ds.id],'before');
+    assert.equal(payload.snapshots.models[models[0].value],'model-before');
+    assert.ok(payload.submission_id);
     assert.equal(payload.task_ids[ds.id].join(','),[ids[0],ids[2]].join(','));
     assert.equal(Object.keys(payload.task_ids).length,1);
     assert.equal(payload.architectures.join(','),'single,react,plan');
@@ -500,6 +509,21 @@ vm.runInContext(`
   assert.equal(location.hash,'report/new-batch');
   assert.equal(pending.note,null);
   assert.equal(pending.cancel.hidden,false);
+  const lostForm={};
+  let posts=0, reads=0;
+  api=async(url,body)=>{
+    if(body){
+      posts++;
+      throw Object.assign(Error('offline'),{unknown:true});
+    }
+    assert.ok(url.startsWith('/api/submissions/'));
+    if(++reads===1)throw Error('still offline');
+    return {id:'saved',experiment_ids:['run']};
+  };
+  await assert.rejects(submitRun(lostForm,'/api/batches',{}),/实验记录/);
+  assert.equal((await submitRun(lostForm,'/api/batches',{})).experiments[0].id,'run');
+  assert.equal(posts,1);
+  assert.equal(reads,2);
   assert.match(views.overview,/复跑批次/);
   assert.match(views.overview,/只接受单值，附加说明、单位或输出对象可能导致分歧/);
   assert.doesNotMatch(reportsPage(),/复跑批次/);

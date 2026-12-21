@@ -14,6 +14,7 @@ def public_dataset(ds, detail=False):
     result = {k: v for k, v in ds.items() if k not in ('databases', 'tasks')}
     result['task_ids'] = [t['id'] for t in ds['tasks']]
     result.update(
+        snapshot_id=s.digest(ds),
         task_count=len(ds['tasks']),
         scored_count=sum(
             'expected' in t or (ds.get('source') == 'dab-official' and 'official_ref' in t)
@@ -114,5 +115,6 @@ def save_answers(body):
     for t in ds['tasks']:
         if t['id'] in mapping:
             t['expected'] = mapping[t['id']]
+            databases.validate_grading(t)
     s.put('datasets', ds)
     return public_dataset(ds)

@@ -142,7 +142,11 @@ def _failure(row, score, validator=None):
     # A finish reason belongs to the final model step, not an earlier tool turn.
     if score == 0 and row.get('status') in ('failed', 'completed') and not row.get('budget_stop'):
         last = next((e for e in reversed(row.get('trace') or []) if e.get('event') == 'model'), {})
-        if (last.get('usage') or {}).get('finish_reason') in ('length', 'max_tokens'):
+        intervals = row.get('request_intervals') or []
+        if (not intervals or intervals[-1][2]) and (last.get('usage') or {}).get('finish_reason') in (
+            'length',
+            'max_tokens',
+        ):
             return '输出截断'
         if validator and row['status'] == 'completed':
             if invalid_format(row.get('answer'), validator):
@@ -302,6 +306,8 @@ def _measure(model, exp, rows, tasks, repeats, datasets, tag_tasks):
         usage_known = _number(row.get('tokens')) and row.get('usage_known', True)
         if row.get('status') == 'failed' and row.get('tokens') == 0:
             usage_known = False
+        # Failed requests have a timing interval but no model response in the trace.
+        model_calls += sum(not ok for _, _, ok in row.get('request_intervals') or ())
         for event in row.get('trace') or ():
             if event.get('event') == 'model':
                 model_calls += 1

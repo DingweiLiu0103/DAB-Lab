@@ -24,7 +24,10 @@ function bindRunConnections(form,models,update){
     if(performance?.childElementCount){
       const choices=performance.querySelector('[name=connection]');
       if(choices){
-        if(![...choices.options].some(o=>o.value===saved.id))choices.add(new Option(modelLabel(saved),saved.id));
+        let option=[...choices.options].find(o=>o.value===saved.id);
+        if(!option){option=new Option(modelLabel(saved),saved.id);choices.add(option);}
+        option.textContent=modelLabel(saved);
+        option.dataset.snapshot=saved.snapshot_id;
       }else benchmarkForm(saved.id,performance);
     }
     connect.textContent='添加模型';
@@ -41,7 +44,7 @@ function bindRunConnections(form,models,update){
 
 function runBudgetGuard(estimate){
   if(!estimate||!estimate.shortfall)return true;
-  return confirm(`计划 ${estimate.attempts} 次试验，调用上限为 ${estimate.limit} 次。至少 ${estimate.shortfall} 次试验无法调用模型，结果可能不完整。仍按原上限运行吗？`);
+  return confirm(`计划 ${estimate.attempts} 次试验，调用上限为 ${estimate.limit} 次。${estimate.shortfall}结果可能不完整。仍按原上限运行吗？`);
 }
 const recipeFields=['repeats','concurrency','thinking_mode','thinking_api','trial_timeout','max_steps','temperature','max_tokens','max_batch_calls','max_trial_tokens'];
 function runParameters(form){

@@ -6,6 +6,7 @@ import threading
 import unittest
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
 
@@ -268,6 +269,65 @@ class BatchTests(unittest.TestCase):
             self.assertEqual(final['status'], 'completed')
             self.assertEqual([r['dataset_id'] for r in final['results']], ['a', 'b'])
             self.assertEqual(item['protocol_hash'], final['protocol_hash'])
+
+    def test_form_must_match_the_reviewed_records(self):
+        def snapshots():
+            state = app.state()
+            return {
+                kind: {r['id']: r.get('snapshot_id') for r in state[kind]} for kind in ('models', 'datasets')
+            }
+
+        before = snapshots()
+        s.patch('models', 'default', {'version': 'v2'})
+        with self.assertRaisesRegex(ValueError, '模型'):
+            experiments.create_batch(dict(self.spec, snapshots=before))
+        with self.assertRaisesRegex(ValueError, '模型'):
+            experiments.create_benchmark(
+                dict(
+                    id='default',
+                    snapshots={'models': {'default': before['models']['default']}, 'datasets': {}},
+                )
+            )
+        before = snapshots()
+        ds = s.get('datasets', 'demo-retail')
+        ds['tasks'][0]['expected'] = 471
+        s.put('datasets', ds)
+        with self.assertRaisesRegex(ValueError, '题集'):
+            experiments.create_batch(dict(self.spec, snapshots=before))
+        self.assertFalse(s.history())
+        current = snapshots()
+        batch = experiments.create_batch(dict(self.spec, snapshots=current))
+        self.assertEqual(len(batch['experiments']), 3)
+        self.assertNotIn('snapshots', batch['experiments'][0]['config'])
+
+    def test_same_submission_is_atomic_and_recoverable(self):
+        self.open_server()
+        for path, spec in (
+            ('/api/batches', self.spec),
+            ('/api/models/benchmark', {'action': 'start', 'id': 'default'}),
+        ):
+            with self.subTest(path=path):
+                token = s.uid()
+                request = dict(spec, submission_id=token)
+                with ThreadPoolExecutor(2) as pool:
+                    a, b = list(pool.map(lambda _: self.http(path, request), range(2)))
+                self.assertEqual(a['id'], b['id'])
+                ids = [e['id'] for e in a.get('experiments', [a])]
+                s.init()
+                self.assertEqual(self.http('/api/submissions/' + token)['experiment_ids'], ids)
+                with self.assertRaises(urllib.error.HTTPError) as conflict:
+                    self.http(path, dict(request, name='different'))
+                self.assertEqual(conflict.exception.code, 400)
+                for ident in ids:
+                    experiments.cancel(ident)
+                experiments.delete_experiments(ids)
+                with self.assertRaises(urllib.error.HTTPError):
+                    self.http(path, request)
+                self.assertFalse(s.history())
+                self.assertNotEqual(self.http(path, dict(request, submission_id=s.uid()))['id'], a['id'])
+                for row in s.history():
+                    experiments.cancel(row['id'])
+                experiments.delete_experiments([row['id'] for row in s.history()])
 
     def test_round_trip_three_architectures_two_models(self):
         self.open_server()

@@ -26,7 +26,7 @@ function benchmarkForm(id,host=null,replay=null){
       <label class="field">实验名称<input name="title" maxlength="120" value="${esc(replay?replay.name.slice(0,112)+' · 复跑':'并发测试 · '+date(new Date().toISOString()))}" required></label>
       <label class="field">测试模型<select name="connection" required>
         ${!ready.some(m=>m.id===id)?'<option value="">请选择模型</option>':''}
-        ${ready.map(m=>`<option value="${esc(m.id)}" ${m.id===id?'selected':''}>${esc(modelLabel(m))}${m.name!==m.model?' · '+esc(m.model):''}</option>`).join('')}
+        ${ready.map(m=>`<option value="${esc(m.id)}" data-snapshot="${esc(m.snapshot_id)}" ${m.id===id?'selected':''}>${esc(modelLabel(m))}${m.name!==m.model?' · '+esc(m.model):''}</option>`).join('')}
       </select></label>
     </div>
     <fieldset class="sweep-settings">
@@ -108,13 +108,14 @@ function benchmarkForm(id,host=null,replay=null){
     event.preventDefault();
     if(submit.disabled||modalBusy)return;
     const payload={action:'start',id:fields.connection.value,name:fields.title.value,
+      snapshots:{models:{[fields.connection.value]:fields.connection.selectedOptions[0].dataset.snapshot},datasets:{}},
       levels:chosen(),total:fields.total.disabled?null:fields.total.valueAsNumber,mode:fields.context.value,max_tokens:fields.max_tokens.valueAsNumber};
     for(const key of ['short_tokens','long_tokens'])if(!fields[key].disabled)payload[key]=fields[key].valueAsNumber;
     modalBusy=true;
     form.inert=true;
     submit.textContent='正在创建…';
     try{
-      const run=await api('/api/models/benchmark',payload);
+      const run=await submitRun(form,'/api/models/benchmark',payload);
       $('#dialog').close();
       ui.filter='all';ui.search='';home.architecture='all';
       location.hash='experiments/'+run.id;

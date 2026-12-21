@@ -55,7 +55,7 @@ def configure(body, *, list_only=False):
     if not all(math.isfinite(model[k]) and model[k] >= 0 for k in ('input_price', 'output_price')):
         raise ValueError('请输入非负价格')
     s.put('models', model)
-    return s.public_model(model)
+    return dict(s.public_model(model), snapshot_id=s.digest(model))
 
 
 def probe(model_id):

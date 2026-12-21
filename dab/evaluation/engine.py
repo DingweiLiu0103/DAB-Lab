@@ -704,8 +704,9 @@ def work_loop():
             continue
         exp = queued[0]
         with s.LOCK:
-            exp = s.get('experiments', exp['id'])
-            if exp['status'] != 'queued':
+            # Cancellation and deletion can both complete after the queue was listed.
+            exp = s.get('experiments', exp['id'], missing_ok=True)
+            if exp is None or exp['status'] != 'queued':
                 continue
             s.patch(
                 'experiments',

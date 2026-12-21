@@ -32,13 +32,13 @@ async function api(url, body) {
   try{response = await fetch(url, body === undefined ? {} : {
     method:'POST', headers:{'Content-Type':'application/json','X-DAB-Client':'web'}, body:JSON.stringify(body)
   });}
-  catch{throw new Error(body===undefined?'无法连接工作台，请检查网络或服务后重试。':'与工作台的连接中断，提交结果未知。请先检查记录，再决定是否重试。');}
+  catch{throw Object.assign(Error(body===undefined?'无法连接工作台，请检查网络或服务后重试。':'与工作台的连接中断，提交结果未知。请先检查记录，再决定是否重试。'),{unknown:true});}
   if(response.status===401){
     lockView();
     throw Error('会话已结束，请重新登录。');
   }
   const data = await response.json();
-  if (!response.ok) throw Object.assign(Error(data.error || '请求失败'),{retryAfter:data.retry_after});
+  if (!response.ok) throw Object.assign(Error(data.error || '请求失败'),{retryAfter:data.retry_after,unknown:response.status>=500});
   return data;
 }
 // Keep file handles in this dialog. Only the authenticated local import endpoint receives bytes.

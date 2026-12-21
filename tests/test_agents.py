@@ -223,6 +223,14 @@ class AgentTests(unittest.TestCase):
         body = dict(name='单轮对比', dataset_id='demo-retail', model_ids=['default', 'second'])
         for change in [
             dict(max_batch_calls=0),
+            dict(architectures=['plan'], task_ids=['revenue'], max_batch_calls=2),
+            dict(
+                architectures=['single', 'react', 'plan'],
+                task_ids=['revenue'],
+                repeats=2,
+                thinking_mode='compare',
+                max_batch_calls=31,
+            ),
             dict(python_tool=True),
             dict(task_ids=['other']),
             dict(concurrency=50),

@@ -70,17 +70,46 @@ def create_experiment(body):
     return create_batch(body, standalone=True)['experiments'][0]
 
 
+def _check_snapshots(body, models, datasets):
+    # Compare the exact records that will be frozen, before filtering tasks.
+    # CLI and older API clients can still submit IDs without a browser preview.
+    if 'snapshots' not in body:
+        return
+    reviewed = body['snapshots']
+    changed = []
+    for key, label, records in (('models', '模型连接', models), ('datasets', '题集', datasets)):
+        expected = {r['id']: s.digest(r) for r in records}
+        if not isinstance(reviewed, dict) or reviewed.get(key) != expected:
+            changed.append(label)
+    if changed:
+        raise ValueError('、'.join(changed) + '已变更，请关闭窗口并刷新后重新核对。未创建实验。')
+
+
+def _submission(body, kind):
+    if 'submission_id' not in body:
+        return None
+    token = body['submission_id']
+    if (
+        not isinstance(token, str)
+        or len(token) not in (16, 32)
+        or any(c not in '0123456789abcdef' for c in token)
+    ):
+        raise ValueError('提交编号无效')
+    return token, s.digest([kind, body])
+
+
 def create_benchmark(body):
     if engine.source_fingerprints() != engine.LOADED_SOURCE_FINGERPRINTS:
         raise ValueError('服务端代码已更新，请重启服务后创建实验')
     config = benchmark.configuration(body)
     model = s.get('models', body['id'])
+    _check_snapshots(body, [model], [])
     if not s.model_key(model):
         raise ValueError('请先配置 API Key')
     record = benchmark.experiment(model, config, str(body.get('name') or ''))
     record['manifest']['source_fingerprints'] = engine.LOADED_SOURCE_FINGERPRINTS
     record['protocol_hash'] = s.digest(record['manifest'])
-    s.save_trials_batch([record])
+    (record,) = s.save_trials_batch([record], submission=_submission(body, 'benchmark'))
     engine.WAKE.set()
     return public_experiment(record)
 
@@ -147,6 +176,7 @@ def create_batch(body, standalone=False, *, provision_all=False):
             raise ValueError('分批准备需要完整官方题库')
     else:
         datasets = [s.get('datasets', i) for i in dataset_ids]
+    _check_snapshots(body, models, datasets)
     official_flags = [d.get('source') == 'dab-official' for d in datasets]
     text_flags = [d.get('source') == 'scenario-text' for d in datasets]
     direct_text = any(text_flags)
@@ -274,9 +304,15 @@ def create_batch(body, standalone=False, *, provision_all=False):
                 + (' ' + config['thinking_level'] if mode == 'level' else '')
             )
         experiments.append(exp)
-    s.save_trials_batch(experiments)
+    experiments = s.save_trials_batch(
+        experiments, submission=_submission(body, 'experiment' if standalone else 'batch')
+    )
     engine.WAKE.set()
-    return {'id': batch_id, 'name': name, 'experiments': [public_experiment(e) for e in experiments]}
+    return {
+        'id': experiments[0].get('batch_id', batch_id),
+        'name': name,
+        'experiments': [public_experiment(e) for e in experiments],
+    }
 
 
 def delete_experiments(ids):
