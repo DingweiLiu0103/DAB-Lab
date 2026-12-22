@@ -1,21 +1,150 @@
-MIT License
+DAB Lab 非商业许可证 1.0
+DAB Lab Noncommercial License 1.0
 
 Copyright (c) 2026 DingweiLiu0103
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+中文正文
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+一、适用范围
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+本许可证适用于随附本文件的 DAB Lab 版本中，DingweiLiu0103（下称
+“许可人”）有权许可的原创代码、文档和其他原创材料（合称“本软件”）。
+第三方代码、数据集、验证器、图标及其他另有许可声明的材料，分别适用
+其自身的许可条款。本许可证不改变已按 MIT 等其他许可取得的权利。
+
+二、免费许可
+
+在遵守本许可证的前提下，许可人授予使用者全球范围、非独占、免许可费
+的许可，在本软件著作权保护期内，仅为以下目的下载、复制、安装、运行、
+研究、修改本软件，以及按第四条分享本软件或其修改版：
+
+（1）个人非商业学习，包括自学、练习和验证算法。
+（2）非商业科学研究，包括学术实验、复现实验和研究协作。
+
+用途是否属于上述范围，取决于实际目的。以企业内部业务、客户交付、
+产品开发或其他商业利益为目的的活动，不属于上述免费许可范围。
+
+三、商业使用须事先获得书面许可
+
+任何商业使用，包括使用本软件的部分代码或修改版，均须事先取得
+DingweiLiu0103 的明确书面许可。以下情况均属商业使用：
+
+（1）企业内部业务使用，包括内部部署用于业务分析、模型选型、研发测试、
+     员工培训、生产运营或业务决策。即使仅在内网使用、未对外提供服务
+     或未单独收费，也须获得许可。
+（2）使用本软件为商业产品或服务训练、评测或选择模型，或将本软件集成
+     到商业产品、托管平台、API 或其他面向客户的服务中。
+（3）出售、出租、商业分发本软件，或使用本软件开展收费部署、咨询、
+     培训、技术支持或客户项目。
+
+如需商业使用或其他超出第二条范围的授权，请通过许可人 GitHub 主页
+公布的联系方式申请：
+
+https://github.com/DingweiLiu0103
+
+申请时请说明使用主体、用途、部署方式和使用范围。提出申请、未收到
+回复或能够访问源代码，均不代表已获许可。另行书面授权的范围及条件
+以该授权文件为准。
+
+四、分享与修改
+
+仅为第二条所列目的分享本软件或其修改版时，须随副本附上本许可证全文，
+保留适用的版权、署名和第三方许可声明，并在修改过的文件中明确标注改动。
+通过网络、源代码、二进制文件或容器镜像分享均适用本条。对本软件中由
+许可人授权的部分，接收者直接按本许可证取得权利。分享者无权代许可人
+授予商业使用许可。
+
+五、权利保留与责任
+
+许可人保留未明确授予的权利。本许可证不限制使用者依法无需取得许可
+即可行使的权利，也不因使用本软件而赋予许可人对使用者独立拥有的数据、
+模型权重或报告的权利。将本软件用于商业目的仍须遵守第三条。
+
+在适用法律允许的最大范围内，本软件按现状提供，许可人不作明示或默示
+担保，包括对适销性、特定用途适用性、非侵权或结果准确性的担保。许可人
+对因使用或无法使用本软件造成的损失不承担责任，但依法不得排除或限制
+的责任除外。
+
+以下英文译文供参考。如有歧义，以中文正文为准。
+
+
+English translation
+
+1. Scope
+
+This license covers the original code, documentation and other original
+materials that DingweiLiu0103 (the "Licensor") has the right to license in
+the version of DAB Lab accompanied by this file (the "Software"). Third-party
+code, datasets, evaluators, icons and other separately licensed materials
+remain subject to their own terms. This license does not change rights
+already obtained under the MIT License or other licenses.
+
+2. Free permission
+
+Subject to these terms, the Licensor grants you a worldwide, non-exclusive,
+royalty-free license for the duration of copyright in the Software to
+download, copy, install, run, study and modify it, and to share original or
+modified copies under Section 4, solely for the following purposes:
+
+(a) Personal, noncommercial learning, including self-study, practice and
+    testing algorithms.
+(b) Noncommercial scientific research, including academic experiments,
+    replication studies and research collaboration.
+
+The actual purpose determines eligibility. Activities serving internal
+business needs, client deliverables, product development or other commercial
+interests fall outside this free permission.
+
+3. Prior written permission for commercial use
+
+Any commercial use, including use of parts or modified versions of the
+Software, requires prior express written permission from DingweiLiu0103.
+Commercial use includes all of the following:
+
+(a) Internal business use by an enterprise, including deployment for
+    business analysis, model selection, R&D testing, employee training,
+    production operations or business decisions. This applies even on a
+    private network, without an external service or a separate charge.
+(b) Training, evaluating or selecting models for commercial products or
+    services, or integrating the Software into a commercial product, hosted
+    platform, API or other customer-facing service.
+(c) Selling, renting or commercially distributing the Software, or using
+    it for paid deployment, consulting, training, support or client work.
+
+For commercial use or any other use outside Section 2, apply through the
+contact information published on the Licensor's GitHub profile:
+
+https://github.com/DingweiLiu0103
+
+Please identify the applicant and describe the purpose, deployment method
+and scope of use. A request, silence or access to the source code does not
+constitute permission. Any separate written grant governs the scope and
+conditions of the rights it grants.
+
+4. Sharing and modifications
+
+When sharing original or modified copies solely for the purposes in
+Section 2, include this license in full, preserve applicable copyright,
+attribution and third-party license notices, and clearly identify changes
+in modified files. This applies to distribution over a network and to source
+code, binaries and container images. Recipients receive rights in the
+Licensor's portions directly under this license. You cannot grant commercial
+permission on behalf of the Licensor.
+
+5. Reserved rights and liability
+
+The Licensor reserves all rights not expressly granted. This license does
+not restrict rights you may exercise without permission under applicable
+law. Using the Software does not give the Licensor rights in data, model
+weights or reports that you independently own. Commercial use of the
+Software remains subject to Section 3.
+
+To the fullest extent permitted by applicable law, the Software is provided
+as is, without express or implied warranties, including merchantability,
+fitness for a particular purpose, non-infringement or accuracy of results.
+The Licensor is not liable for losses arising from use of or inability to
+use the Software, except where applicable law prohibits such exclusion or
+limitation.
+
+This English translation is provided for reference. In case of ambiguity,
+the Chinese text controls.

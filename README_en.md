@@ -27,6 +27,8 @@
   <a href="TODO.md">Roadmap and test results</a>
 </p>
 
+> **License** — Personal noncommercial learning and noncommercial scientific research are free. Commercial use, including internal business use, requires prior written permission from DingweiLiu0103. [Terms and permission requests](#license)
+
 Sign in once to start a training job or an evaluation, review recent activity and check compute capacity. The default deployment supports evaluation. With the training worker enabled, jobs run on the server and continue after you close the browser.
 
 | Section | What you can do |
@@ -219,4 +221,14 @@ Unit tests use temporary directories and mock models. Full coverage requires **N
 
 ## License
 
-DAB Lab’s original code is available under the [MIT License](LICENSE). See the [runtime notices](agent-runtime/THIRD_PARTY_NOTICES.txt) and [browser component notices](static/dsh-LICENSES.txt) for DeepSeek Harness and other dependencies. [Data Agent Benchmark datasets, questions and verifiers](official/README.md) and other third-party materials remain subject to their respective owners’ terms.
+The original code and documentation in this version are covered by the [DAB Lab Noncommercial License 1.0](LICENSE). The file includes an English translation. The Chinese text controls.
+
+| Use case | Permission |
+| --- | --- |
+| Personal study, testing algorithms for learning, noncommercial research or replication studies | Free use, modification and sharing under the license. Include the license and attribution notices and identify changes when sharing |
+| Internal business use such as model selection, R&D testing, employee training or business analysis | Prior written permission is required even on a private network with no external service or separate charge |
+| Training or evaluating models for commercial products, providing hosted services or APIs, delivering client projects or commercial distribution | Prior written permission is required |
+
+**Request permission** through the contact information published on [DingweiLiu0103’s GitHub profile](https://github.com/DingweiLiu0103). Identify the applicant and describe the purpose, deployment method and scope of use. Wait for explicit written permission before starting commercial use.
+
+**Earlier versions and third-party materials** — Rights already obtained under the [previous MIT License](https://github.com/DingweiLiu0103/DAB-Lab/blob/9cd0a4b8152e5f40fe58f9ff16dcb8dcecf21f6e/LICENSE) remain unchanged. See the [runtime notices](agent-runtime/THIRD_PARTY_NOTICES.txt) and [browser component notices](static/dsh-LICENSES.txt) for DeepSeek Harness and other dependencies. [Data Agent Benchmark datasets, questions and verifiers](official/README.md), the [GitHub icon](static/css/branding.css) and other third-party materials remain subject to their own terms.

@@ -11,5 +11,6 @@ RUN groupadd --gid 10001 trainer \
     && useradd --uid 10001 --gid trainer --no-create-home --home-dir /tmp --shell /usr/sbin/nologin trainer
 COPY dab/__init__.py dab/
 COPY dab/training/ dab/training/
+COPY LICENSE ./
 USER 10001:10001
 ENTRYPOINT ["python", "-m", "dab.training.worker"]

@@ -27,6 +27,8 @@
   <a href="TODO.md">待办与验证进度</a>
 </p>
 
+> **使用许可**　个人非商业学习和非商业科研可免费使用。商业使用（含企业内部业务使用）须事先取得 DingweiLiu0103 的书面许可。[查看条款与申请方式](#许可证)
+
 登录一次就能从首页新建训练或评测实验，查看最近任务和服务器算力。默认部署可直接评测。启用训练服务后，浏览器负责配置和查看结果，服务器负责训练，关闭页面后任务继续运行。
 
 | 工作区 | 可以做什么 |
@@ -223,4 +225,14 @@ npm.cmd ci --prefix agent-runtime --omit=dev --ignore-scripts --no-fund --no-aud
 
 ## 许可证
 
-DAB Lab 的原创代码采用 [MIT 许可证](LICENSE)。DeepSeek Harness 和相关依赖的声明见[运行时许可](agent-runtime/THIRD_PARTY_NOTICES.txt)和[浏览器组件许可](static/dsh-LICENSES.txt)。[Data Agent Benchmark 的数据集、题目和验证器](official/README.md)以及其他第三方材料仍受各自权利人的条款约束。
+本版本的原创代码和文档采用 [DAB Lab 非商业许可证 1.0](LICENSE)。中文正文为准，文件内附英文译文。
+
+| 使用场景 | 授权要求 |
+| --- | --- |
+| 个人自学、验证算法，或开展非商业科研、复现实验 | 可按许可证免费使用、修改和分享。分享时须保留许可和署名，标注修改 |
+| 企业在内网做模型选型、内部研发测试、员工培训或业务分析 | 须事先取得书面许可，即使没有对外服务或单独收费 |
+| 为商业产品训练或评测模型、提供托管平台或 API、交付客户项目、商业分发 | 须事先取得书面许可 |
+
+**申请授权**　请通过 [DingweiLiu0103 的 GitHub 主页](https://github.com/DingweiLiu0103)公布的联系方式，说明使用主体、用途、部署方式和使用范围。商业使用须等到明确的书面许可后方可开始。
+
+**历史版本与第三方材料**　此前已按 [MIT 许可](https://github.com/DingweiLiu0103/DAB-Lab/blob/9cd0a4b8152e5f40fe58f9ff16dcb8dcecf21f6e/LICENSE)取得的权利不受影响。DeepSeek Harness 和相关依赖的声明见[运行时许可](agent-runtime/THIRD_PARTY_NOTICES.txt)和[浏览器组件许可](static/dsh-LICENSES.txt)。[Data Agent Benchmark 的数据集、题目和验证器](official/README.md)、[GitHub 图标](static/css/branding.css)及其他第三方材料仍适用各自的条款。
