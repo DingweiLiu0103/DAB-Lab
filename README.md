@@ -14,6 +14,8 @@
 </p>
 <p align="center">
   <a href="#本机启动">快速开始</a> ·
+  <a href="#第一次训练">第一次训练</a> ·
+  <a href="#第一次评测">第一次评测</a> ·
   <a href="docs/docker.md">Docker</a> ·
   <a href="docs/training.md">Linux 与 GPU 训练</a> ·
   <a href="docs/agents.md">评测助手与工具 API</a> ·
@@ -21,33 +23,55 @@
   <a href="#评测任务">评测任务</a> ·
   <a href="#读懂对比报告">对比报告</a> ·
   <a href="docs/usage.md">使用与部署</a> ·
-  <a href="docs/development.md">开发指南</a>
+  <a href="docs/development.md">开发指南</a> ·
+  <a href="TODO.md">待办与验证进度</a>
 </p>
 
-**一个工作台，一次登录**　首页汇总训练任务、评测实验和算力状态。「模型开发」管理训练数据、算法和模型，「模型评测」保留原有的题集、助手、实验和报告。管理员还可以在「算力中心」管理队列，在「系统管理」添加训练成员。默认部署可直接评测，按[Linux 与 GPU 训练指南](docs/training.md)启用 CPU 或 NVIDIA GPU 训练。
+登录一次就能从首页新建训练或评测实验，查看最近任务和服务器算力。默认部署可直接评测。启用训练服务后，浏览器负责配置和查看结果，服务器负责训练，关闭页面后任务继续运行。
 
-**两个模型总分都是 50%，该怎么选？** [本机启动](#本机启动)后，花一分钟[跟着示例读报告](http://127.0.0.1:8770/demo#guide)。从得分图找到退步的 3 道题，再对照同一道题的 SQL 和答案，看看哪个模型把未付款订单算了进去。全程无需账号或密钥。
+| 工作区 | 可以做什么 |
+| --- | --- |
+| 模型开发 | 导入 CSV 或图片 ZIP，选择算法，查看训练曲线、验证报告和模型权重 |
+| 模型评测 | 连接大模型，使用助手构建题集，对比不同模型在同一组题上的答案、耗时与费用 |
+| 算力中心 | 查看 CPU 和内存配额、GPU 利用率与显存，暂停调度或调整排队顺序 |
+| 系统管理 | 添加或停用训练成员，修改密码和当前浏览器的工作台外观 |
 
-**一次实际试跑**使用同一模型在两个数据库各选一题，每题跑两次。Single-Pass SQL 两次尝试跨库 JOIN 均失败，合计通过 2/4 次，平均 12.0 秒，共用 7,981 Token。可分步查库、使用受限 Python 的 ReAct 通过 3/4 次，平均 20.9 秒，共用 118,620 Token。样本很小，工具权限也有差异。[查看原始条件和三种架构的记录](docs/baseline.md#早期双库子集验证)
+管理员可以管理全部训练资源和评测。训练成员共享算力，只能查看自己的训练数据、任务、模型和验证报告。
 
 ![DAB Lab 统一工作台，展示模型开发、模型评测、最近任务和算力概览](docs/screenshots/platform.png)
 
-<p align="center"><sub>本文截图使用模拟的模型名称、成绩和性能数据，仅用于演示工作台。</sub></p>
+<p align="center"><sub>首页展示的是临时工作区中的样例任务。评测示例使用模拟模型和成绩。</sub></p>
 
 ## 本机启动
 
 ### Docker Compose
 
-在含 `compose.yaml` 的项目根目录运行下面两行。第一行启动工作台，第二行只在首次设置管理员时使用。
+在仓库根目录选择一种方式启动。下面两种配置都使用同一个 Web 入口，默认项目名为 `dab-lab`。
+
+**模型训练和评测**　使用 Docker Compose v2 启动 Web 服务和 CPU 训练进程。
+
+```sh
+docker compose -f compose.yaml -f compose.training.yaml up -d --build --wait
+```
+
+**仅使用评测功能**　基础镜像已包含 DeepSeek Harness。
 
 ```sh
 docker compose up -d --build --wait
+```
+
+首次启动后，在本机终端读取一次性初始化码，打开[工作台首页](http://127.0.0.1:8770/)，粘贴初始化码并设置管理员账号。已有工作区直接登录。
+
+```sh
 docker compose exec web cat /var/lib/dab/setup-code.txt
 ```
 
-项目名为 `dab-lab`，服务名为 `web`，默认容器名为 `dab-lab-web-1`。镜像已包含 DeepSeek Harness。打开[工作台](http://127.0.0.1:8770/)，粘贴一次性初始化码。每位同事可在自己电脑上启动独立工作区。工作区和连接密钥分别保存在两个命名卷，更新时请保留两个卷。[多工作区、模型地址、备份与恢复](docs/docker.md)
+- **升级已有工作区**　沿用原项目名、端口和配置文件组合。维护训练服务时也要带上 `-f compose.yaml -f compose.training.yaml`。备份时保留 `workspace`、`model-keys` 和启用训练后新增的 `training` 卷。[部署和备份](docs/docker.md)
+- **在 Linux 服务器上访问**　默认端口只对本机开放。可用 SSH 转发，或配置 `DAB_PLATFORM_ORIGIN` 和 HTTPS 反向代理。启用 NVIDIA GPU 时，用 `DAB_GPU_ID` 选择设备并叠加 `compose.gpu.yaml`。完整命令和设备自检见[服务器部署指南](docs/training.md)。当前回归已覆盖 CPU 训练，GPU 仍需在目标主机验收。
 
 ### Windows 原生启动
+
+以下命令启动评测服务。需要在 Windows 上训练时，请使用上面的 [Docker Compose 配置](#docker-compose)。
 
 准备好 **Windows、Python 3.12 和 Git**。内嵌评测助手还需 **Node.js 24**，只用传统评测流程可跳过 npm 安装步骤。在 PowerShell 中运行以下命令。首次试跑使用内置 SQLite 数据，无需下载完整题库。
 
@@ -63,6 +87,28 @@ npm.cmd ci --prefix agent-runtime --omit=dev --ignore-scripts --no-fund --no-aud
 打开 [http://127.0.0.1:8770](http://127.0.0.1:8770)。首次访问时，在「设置管理员」中选择 `.runtime/official-v6/setup-code.txt`，创建本机账号和密码。设置成功后，应用会删除这个一次性文件。
 
 以后在仓库根目录执行最后一行即可。端口被占用时，在命令末尾加上 `--port 8771`。如果已激活虚拟环境，也可以运行 `.\start.ps1`。
+
+## 第一次训练
+
+启动带训练服务的工作台后，可以用内置样例跑通流程，无需模型密钥、外部数据或 GPU。
+
+1. 在首页点「新建训练」，填写任务名，选择「机器学习 · 逻辑回归」和「内置样例 · 数值二分类」。
+2. 计算设备选 CPU，训练轮数设为 4，保留默认学习率，点击「提交训练」。
+3. 打开「训练任务」查看损失和验证准确率。内置样例共 600 条，按类别划分为 480 条训练样本和 120 条验证样本。
+4. 在「模型管理」下载最后一轮的 `.pt` 权重。点击「验证报告」查看各类别的精确率、召回率和 F1，点击「导出指标」保存含混淆矩阵的 JSON。[查看报告截图](docs/screenshots/training-validation.png)
+
+| 任务 | 算法 | 自有数据格式 |
+| --- | --- | --- |
+| 表格分类 | 逻辑回归、多层感知机（MLP） | UTF-8 CSV，首行列名，末列为类别，其余列为数值特征 |
+| 图像分类 | 卷积神经网络（CNN） | ZIP 根目录按类别建文件夹，如 `猫/001.jpg`、`狗/002.png` |
+
+文件最大 16 MiB，支持 2–50 个类别，每类至少 5 个样本。「数据集管理」保存可复用的数据，临时上传的任务输入在结束后清除。当前单机一次运行一个任务，最多 5 个未结束任务，单次限时 30 分钟。[数据限制与权重加载示例](docs/training.md#训练与下载)
+
+「评测报告」可筛选「训练验证」和「评测实验」。前者统计留出样本上的分类表现，后者使用评测题集和判分规则。下载的分类权重可在 PyTorch 中加载，不能直接填入大模型 API 连接。
+
+## 第一次评测
+
+**两个模型总分都是 50%，该怎么选？** [本机启动](#本机启动)后，花一分钟[跟着示例读报告](http://127.0.0.1:8770/demo#guide)。从得分图找到退步的 3 道题，再对照同一道题的 SQL 和答案，看看哪个模型把未付款订单算了进去。全程无需账号或密钥。
 
 ### 和评测助手对话
 
@@ -92,13 +138,15 @@ npm.cmd ci --prefix agent-runtime --omit=dev --ignore-scripts --no-fund --no-aud
 
 在「实验记录 → 快捷操作」选择「发起模型对比」，选定题集、基线和候选模型，核对调用上限后运行。只接入一个模型也能先试跑。「对比已有实验」用于查看历史成绩。未完成的实验可从「模板与草稿」逐份恢复。[快速评测和实验模板](docs/usage.md#快速评测和实验模板)
 
-打开「数据集 → AI 构建题集」写下场景。可以直接做文本分类、信息提取和规则计算，也能上传 CSV / Excel，或者让 AI 生成一张虚构数据表。点击「试用完整样例」可以无需密钥先体验编题、核对和发布。
+打开「评测题集 → AI 构建题集」写下场景。可以直接做文本分类、信息提取和规则计算，也能上传 CSV / Excel，或者让 AI 生成一张虚构数据表。点击「试用完整样例」可以无需密钥先体验编题、核对和发布。
 
 出题可使用已配置的外部模型，也可选用 [DeepSeek Harness 接入](docs/scenarios.md#选用-deepseek-harness)。文本题由人核对标准答案，表格题由工作台执行只读参考 SQL 算出答案。核对后点「发布并选模型」，用同一题集对比多个模型的正确率、耗时和费用。[从工单分流到双模型对比的完整示例](docs/scenarios.md)
 
 ![AI 辅助构建售后工单题集，逐题核对标签与评分方式](docs/screenshots/scenario-review.png)
 
 ## 评测任务
+
+**一次实际试跑**使用同一模型在两个数据库各选一题，每题跑两次。Single-Pass SQL 两次尝试跨库 JOIN 均失败，合计通过 2/4 次，平均 12.0 秒，共用 7,981 Token。可分步查库、使用受限 Python 的 ReAct 通过 3/4 次，平均 20.9 秒，共用 118,620 Token。样本很小，工具权限也有差异。[查看原始条件和三种架构的记录](docs/baseline.md#早期双库子集验证)
 
 | 任务 | 可以比较什么 | 数据或接口要求 |
 | --- | --- | --- |
@@ -148,7 +196,7 @@ npm.cmd ci --prefix agent-runtime --omit=dev --ignore-scripts --no-fund --no-aud
 
 ## 开发与反馈
 
-完整测试需要 **Node.js**，使用临时目录和模拟模型。在已安装依赖的仓库根目录运行以下命令。
+单元测试使用临时目录和模拟模型。完整检查需要 **Node.js**，训练测试还需要 PyTorch。已安装 Docker 和 Playwright 时，可用 `node tests/training_smoke.cjs` 在隔离工作区验证三种算法的 CPU 训练、成员权限与模型下载。详见[集成测试](docs/development.md#docker-与-deepseek-harness-集成测试)。
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
@@ -161,6 +209,7 @@ npm.cmd ci --prefix agent-runtime --omit=dev --ignore-scripts --no-fund --no-aud
 | --- | --- |
 | [static/](static/) | 前端页面、样式和交互 |
 | [dab/web/](dab/web/) | HTTP 接口、登录和静态资源 |
+| [dab/training/](dab/training/) | 训练数据校验、任务队列、PyTorch 训练和设备监控 |
 | [dab/evaluation/](dab/evaluation/) | 实验配置、并发调度和判分 |
 | [dab/models/](dab/models/) | 模型供应商、连接和思考参数 |
 | [dab/datasets/](dab/datasets/) | 题库、数据库查询和 OCR |

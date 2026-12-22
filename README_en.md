@@ -14,6 +14,8 @@
 </p>
 <p align="center">
   <a href="#run-locally">Quick start</a> ·
+  <a href="#train-your-first-classifier">First training run</a> ·
+  <a href="#run-your-first-evaluation">First evaluation</a> ·
   <a href="docs/docker.md">Docker</a> ·
   <a href="docs/training.md">Linux and GPU training</a> ·
   <a href="docs/agents.md">Assistant and tool API</a> ·
@@ -21,33 +23,55 @@
   <a href="#evaluation-tasks">Evaluation tasks</a> ·
   <a href="#reading-a-comparison-report">Reports</a> ·
   <a href="docs/usage.md">Usage guide</a> ·
-  <a href="docs/development.md">Development guide</a>
+  <a href="docs/development.md">Development guide</a> ·
+  <a href="TODO.md">Roadmap and test results</a>
 </p>
 
-**One dashboard and sign-in.** The default deployment supports model evaluation. [Enable the training worker](docs/training.md) to train logistic regression, MLP and CNN classifiers with a CPU or NVIDIA GPU. Administrators manage the queue, training members and evaluations. Members share compute and see their own training data, jobs and models.
+Sign in once to start a training job or an evaluation, review recent activity and check compute capacity. The default deployment supports evaluation. With the training worker enabled, jobs run on the server and continue after you close the browser.
 
-**Which questions did the new model start getting wrong?** [Start the app](#run-locally), open the [sample report](http://127.0.0.1:8770/demo) and click **3 负** (3 losses). Compare SQL, answers and latency side by side. Both sample models score 50% overall, yet they pass completely different questions. No account or API key is needed.
+| Section | What you can do |
+| --- | --- |
+| 模型开发 · Model development | Import CSV or ZIP data, choose an algorithm, inspect training curves and download weights |
+| 模型评测 · Model evaluation | Connect LLMs, build question sets with the assistant and compare answers, latency and cost |
+| 算力中心 · Compute | Check CPU and memory limits, GPU utilization and memory use, pause scheduling or reorder queued jobs |
+| 系统管理 · Administration | Add or deactivate training members, change your password and customize the interface in this browser |
 
-**A run from the project log** used one model on two questions, twice each. Single-Pass SQL failed both attempts at a cross-database join and passed 2/4 trials, averaging 12.0 seconds and using 7,981 tokens in total. ReAct could query in stages and use restricted Python. It passed 3/4 trials, averaging 20.9 seconds and using 118,620 tokens. This tiny sample also involves different tool permissions. [See the setup and all three architectures](docs/baseline.md#早期双库子集验证)
+The administrator manages all training resources and evaluations. Training members share compute and can only access their own training data, jobs, models and validation reports.
 
 ![Shared dashboard with training and evaluation actions, recent tasks and compute status](docs/screenshots/platform.png)
 
-<p align="center"><sub>All screenshots use simulated model names, scores and performance data.</sub></p>
+<p align="center"><sub>The dashboard shows sample jobs in a temporary workspace. Evaluation examples use simulated models and scores.</sub></p>
 
 ## Run locally
 
 ### Docker Compose
 
-Run these commands from the folder containing `compose.yaml`. The second command displays a one-time code for the first sign-in.
+Choose one startup command from the repository root. Both configurations use the same web interface and the default Compose project `dab-lab`.
+
+**Training and evaluation** — Start the web service and CPU worker with Docker Compose v2.
+
+```sh
+docker compose -f compose.yaml -f compose.training.yaml up -d --build --wait
+```
+
+**Evaluation only** — The base image includes DeepSeek Harness.
 
 ```sh
 docker compose up -d --build --wait
+```
+
+For a new workspace, read the one-time setup code in your terminal, open [DAB Lab](http://127.0.0.1:8770/) and create the administrator account. Existing users can sign in directly.
+
+```sh
 docker compose exec web cat /var/lib/dab/setup-code.txt
 ```
 
-Compose uses project `dab-lab`, service `web` and container `dab-lab-web-1` by default. The image includes DeepSeek Harness. Open [DAB Lab](http://127.0.0.1:8770/) and paste the code to set up your account. Use an independent workspace per colleague. Keep both named volumes when updating. The [deployment guide](docs/docker.md) covers multiple instances, host model endpoints and backups.
+- **Upgrades** — Keep the project name, port and Compose files. Include `-f compose.yaml -f compose.training.yaml` when managing the training worker. Back up `workspace`, `model-keys` and, when training is enabled, `training`. [Deployment and backups](docs/docker.md)
+- **Linux servers** — The default port binds to loopback. Use SSH forwarding or configure `DAB_PLATFORM_ORIGIN` with an HTTPS reverse proxy. For an NVIDIA GPU, select a device with `DAB_GPU_ID` and add `compose.gpu.yaml`. Follow the [server deployment guide](docs/training.md) to check the device. CPU training has passed end-to-end tests. GPU execution still needs verification on a target host.
 
 ### Windows and Python
+
+The commands below start the evaluation service. For training on Windows, use the [Docker Compose setup](#docker-compose) above.
 
 Start with **Windows, Python 3.12 and Git**. The embedded assistant also requires **Node.js 24**. You can skip the npm step for the regular evaluation UI. Run these commands in PowerShell. The first example uses a built-in SQLite database, so you can skip the full benchmark download.
 
@@ -63,6 +87,28 @@ npm.cmd ci --prefix agent-runtime --omit=dev --ignore-scripts --no-fund --no-aud
 Open [http://127.0.0.1:8770](http://127.0.0.1:8770). On the first visit, select `.runtime/official-v6/setup-code.txt` under **设置管理员** (Set up administrator) and create a local account and password. The app deletes the one-time code file after setup.
 
 To start the app again, run the last command from the repository root. Append `--port 8771` if the default port is busy. With the virtual environment activated, you can also run `.\start.ps1`.
+
+## Train your first classifier
+
+With the worker enabled you can use the built-in sample without a model API key, an external dataset or a GPU.
+
+1. Click **新建训练** on the dashboard, name the job and select **机器学习 · 逻辑回归** (logistic regression) and **内置样例 · 数值二分类** (binary classification).
+2. Choose CPU, set the epoch count to 4, keep the default learning rate and click **提交训练**.
+3. Open **训练任务** to check loss and validation accuracy. The built-in sample has 480 training rows and 120 validation rows, split by class.
+4. Download the final epoch’s `.pt` weights under **模型管理**. The [validation report](docs/screenshots/training-validation.png) shows precision, recall and F1 by class. Click **导出指标** to export JSON with the confusion matrix.
+
+| Task | Algorithm | Your own data |
+| --- | --- | --- |
+| Tabular classification | Logistic regression or multilayer perceptron (MLP) | UTF-8 CSV with a header, numeric features and the class label in the last column |
+| Image classification | Convolutional neural network (CNN) | ZIP with one top-level folder per class, such as `cat/001.jpg` and `dog/002.png` |
+
+Files can be up to 16 MiB with 2–50 classes and at least 5 samples per class. **数据集管理** stores reusable datasets. Temporary job inputs are cleared when a job ends. A single worker runs one job at a time with up to 5 unfinished jobs per workspace and a 30-minute limit per job. [Data limits and loading weights](docs/training.md#训练与下载)
+
+Under **评测报告**, filter by **训练验证** for classification metrics on held-out samples or **评测实验** for graded LLM experiments. Downloaded classifier weights load in PyTorch. LLM connections require a model API endpoint.
+
+## Run your first evaluation
+
+**Which questions did the new model start getting wrong?** [Start the app](#run-locally), open the [sample report](http://127.0.0.1:8770/demo) and click **3 负** (3 losses). Compare SQL, answers and latency side by side. Both sample models score 50% overall, yet they pass completely different questions. No account or API key is needed.
 
 ### Work with the evaluation assistant
 
@@ -90,11 +136,13 @@ The interface and detailed guides are in Chinese. The steps below include the la
 
 Use **快捷操作** on the experiments page to resume a setup, compare models, import data, or reuse a template. **快速评测** picks a protocol for the selected task and runs each question once. **专业评测** lets you adjust repetitions, concurrency, architecture, and limits. Review the call estimate before starting. You can compare published scenario versions or copy one into a new draft without changing existing results. Before publishing, you can ask a model to solve each text question without seeing the answer key. Review disagreements manually. Retests reuse the original settings and show changes before submission. You can also rerun just the truncated questions with a higher output limit.
 
-Open **数据集 → AI 构建题集** (Datasets → Build with AI). Describe a text task, upload a CSV or Excel sheet, or have AI generate a small synthetic table. **试用完整样例** opens a ready-to-edit example without an API key. [Scenario walkthrough](docs/scenarios.md)
+Open **评测题集 → AI 构建题集** (Evaluation sets → Build with AI). Describe a text task, upload a CSV or Excel sheet, or have AI generate a small synthetic table. **试用完整样例** opens a ready-to-edit example without an API key. [Scenario walkthrough](docs/scenarios.md)
 
 Use a configured model as the author, or connect [DeepSeek Harness via MCP](docs/scenarios.md#选用-deepseek-harness). Preview the outbound context before generation. Review text labels and locally calculated SQL answers, then publish a frozen version and choose the models to compare. Share a scenario package without including the original business table, credentials or chat history.
 
 ## Evaluation tasks
+
+**A run from the project log** used one model on two questions, twice each. Single-Pass SQL failed both attempts at a cross-database join and passed 2/4 trials, averaging 12.0 seconds and using 7,981 tokens in total. ReAct could query in stages and use restricted Python. It passed 3/4 trials, averaging 20.9 seconds and using 118,620 tokens. This tiny sample also involves different tool permissions. [See the setup and all three architectures](docs/baseline.md#早期双库子集验证)
 
 | Task | What you can compare | Requirements |
 | --- | --- | --- |
@@ -144,7 +192,7 @@ The current browser tab can restore an unfinished scenario, experiment settings 
 
 ## Development and feedback
 
-The full test suite requires **Node.js** and uses temporary directories and mock models. After installing the Python dependencies, run the following command from the repository root.
+Unit tests use temporary directories and mock models. Full coverage requires **Node.js** and PyTorch for numerical training tests. With Docker and Playwright installed, run `node tests/training_smoke.cjs` to check CPU training for all three algorithms, account permissions and downloads in an isolated workspace. See [integration tests](docs/development.md#docker-与-deepseek-harness-集成测试).
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
@@ -157,6 +205,7 @@ The full test suite requires **Node.js** and uses temporary directories and mock
 | --- | --- |
 | [static/](static/) | Browser UI, styles and interactions |
 | [dab/web/](dab/web/) | HTTP API, authentication and static assets |
+| [dab/training/](dab/training/) | Data validation, job queue, PyTorch training and hardware monitoring |
 | [dab/evaluation/](dab/evaluation/) | Experiment configuration, scheduling and grading |
 | [dab/models/](dab/models/) | Providers, connections and reasoning parameters |
 | [dab/datasets/](dab/datasets/) | Question banks, database queries and OCR |
