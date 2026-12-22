@@ -1,0 +1,15 @@
+FROM python:3.12-slim
+ENV PYTHONUTF8=1 PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
+    HOME=/tmp DAB_TRAINING_DIR=/var/lib/dab-training OMP_NUM_THREADS=2
+WORKDIR /opt/dab
+RUN python -m pip install --no-cache-dir --only-binary=:all: numpy==2.4.4 Pillow==13.0.0 \
+    && install -d -m 0700 -o 10001 -g 10001 /var/lib/dab-training
+ARG TORCH_BUILD=cpu
+RUN python -m pip install --no-cache-dir --only-binary=:all: torch==2.12.0 \
+    --index-url https://download.pytorch.org/whl/${TORCH_BUILD} && python -m pip check
+RUN groupadd --gid 10001 trainer \
+    && useradd --uid 10001 --gid trainer --no-create-home --home-dir /tmp --shell /usr/sbin/nologin trainer
+COPY dab/__init__.py dab/
+COPY dab/training/ dab/training/
+USER 10001:10001
+ENTRYPOINT ["python", "-m", "dab.training.worker"]

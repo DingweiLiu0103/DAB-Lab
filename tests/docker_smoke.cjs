@@ -58,7 +58,7 @@ async function test(){
     });
     const password=randomUUID();
     const login=async setup=>{
-      await page.goto(base);
+      await page.goto(base+'/#experiments');
       await page.locator('#login-submit').waitFor();
       if(setup){
         assert.match(await page.locator('#initial small').innerText(),/docker compose exec web/);

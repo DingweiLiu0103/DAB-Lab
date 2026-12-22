@@ -4,6 +4,8 @@
 
 一个工作区包含一个管理员、自己的模型连接、草稿、数据和历史实验。建议给每位同事一份源码，在各自的机器上启动。机器上只需支持 Linux 容器的 Docker 和 Compose，镜像已包含 Python、Node.js 和 DeepSeek Harness 的运行依赖。
 
+下文介绍基础评测部署。要在同一工作台增加模型开发、训练成员和算力调度，请看[统一工作台部署指南](training.md)。沿用项目名和端口，叠加训练配置即可。已有账号、模型连接与评测记录仍在原卷，训练数据使用第三个命名卷。
+
 ## 项目和容器命名
 
 默认项目名为 `dab-lab`，服务名为 `web`。Compose 生成容器 `dab-lab-web-1`、镜像 `dab-lab-web`、网络 `dab-lab_default` 和命名卷 `dab-lab_workspace`、`dab-lab_model-keys`。移动源码目录不会改变默认项目名。没有设置全局固定的 `container_name`，同一台机器可以运行多个实例。

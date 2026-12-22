@@ -1,4 +1,4 @@
-"""Local single-account authentication. Passwords and session tokens never enter experiment snapshots."""
+"""One workspace administrator and optional training members with scoped access."""
 
 import hashlib
 import hmac
@@ -18,6 +18,7 @@ CODE_FILE = 'setup-code.txt'
 MIN_PASSWORD = 8
 BACKOFF = (10, 20, 40, 60)
 FAILURE_LIMIT = 5
+SESSIONS_PER_ACCOUNT = 12
 
 
 class Denied(Exception):
@@ -54,6 +55,9 @@ class Accounts:
             db.execute("""CREATE TABLE IF NOT EXISTS local_admin (
                 id INTEGER PRIMARY KEY CHECK(id=1), username TEXT NOT NULL,
                 salt BLOB NOT NULL, verifier BLOB NOT NULL)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS training_members (
+                username TEXT PRIMARY KEY, salt BLOB NOT NULL, verifier BLOB NOT NULL,
+                active INTEGER NOT NULL DEFAULT 1, revision INTEGER NOT NULL DEFAULT 1)""")
             if not self.account(db) and not self.code.exists():
                 with os.fdopen(
                     os.open(self.code, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'w', encoding='ascii'
@@ -73,10 +77,56 @@ class Accounts:
         with self.open() as db:
             return not self.account(db)
 
+    @staticmethod
+    def member(db, username):
+        return db.execute(
+            'SELECT username,salt,verifier,revision FROM training_members WHERE username=? AND active=1',
+            (username,),
+        ).fetchone()
+
+    def users(self):
+        with self.open() as db:
+            rows = db.execute('SELECT username,active FROM training_members ORDER BY username')
+            return [{'username': self.account(db)[0], 'admin': True, 'active': True}] + [
+                {'username': name, 'admin': False, 'active': bool(active)} for name, active in rows
+            ]
+
+    def manage(self, action, body):
+        name = body.get('username')
+        if not isinstance(name, str):
+            raise Denied(400, '请选择账号。')
+        name = name.strip()
+        with self.lock, self.open() as db:
+            if name == self.account(db)[0]:
+                raise Denied(400, '不能在此修改管理员账号。')
+            if action == 'create':
+                values = credentials(name, body.get('password'))
+                try:
+                    db.execute('INSERT INTO training_members(username,salt,verifier) VALUES(?,?,?)', values)
+                except sqlite3.IntegrityError:
+                    raise Denied(409, '账号已存在。') from None
+            elif action == 'active' and type(body.get('active')) is bool:
+                if not db.execute(
+                    'UPDATE training_members SET active=?,revision=revision+1 WHERE username=?',
+                    (body['active'], name),
+                ).rowcount:
+                    raise Denied(404, '没有这个成员。')
+                self.revoke(name)
+            else:
+                raise Denied(400, '未知账号操作。')
+            return {'ok': True}
+
+    def revoke(self, username):
+        for key, item in list(self.sessions.items()):
+            if item['username'] == username:
+                self.sessions.pop(key)
+
     def reset(self, username, password):
         # Local CLI only. A new salt invalidates sessions in every running process.
         values = credentials(username, password)
         with self.lock, self.open() as db:
+            if db.execute('SELECT 1 FROM training_members WHERE username=?', (username,)).fetchone():
+                raise Denied(400, '该账号已分配给训练成员。')
             db.execute('INSERT OR REPLACE INTO local_admin VALUES(1,?,?,?)', values)
             self.sessions.clear()
             self.failures.clear()
@@ -107,6 +157,13 @@ class Accounts:
     def session(self, header, touch=False):
         return self.session_by_key(self.key(header), touch)
 
+    def principal(self, header):
+        """Read identity and role from the same validated session under the account lock."""
+        with self.lock:
+            key = self.key(header)
+            name = self.session_by_key(key)
+            return name, bool(name and not self.sessions[key]['member'])
+
     def session_by_key(self, key, touch=False):
         """Check a server-held session digest without retaining the login cookie."""
         with self.lock:
@@ -115,10 +172,11 @@ class Accounts:
                 return None
             now = time.monotonic()
             with self.open() as db:
-                account = self.account(db)
+                account = self.member(db, item['username']) if item['member'] else self.account(db)
             if (
                 not account
                 or account[1] != item['salt']
+                or (item['member'] and account[3] != item['revision'])
                 or now >= item['expires']
                 or now - item['last'] >= IDLE
             ):
@@ -164,6 +222,7 @@ class Accounts:
         username = username.strip()
         with self.lock, self.open() as db:
             account = self.account(db)
+            member = False
             delay = self.retry_after(action)
             if delay:
                 raise Denied(429, '连续验证失败，请稍后重试。', delay)
@@ -190,6 +249,11 @@ class Accounts:
                     username = self.session(header)
                     if not username:
                         raise Denied(401, '请重新登录。')
+                if username != account[0]:
+                    candidate = self.member(db, username)
+                    if candidate:
+                        member = True
+                        account = candidate
                 if (
                     not hmac.compare_digest(derive(password, account[1]), account[2])
                     or username != account[0]
@@ -200,28 +264,35 @@ class Accounts:
                     if new == password:
                         raise Denied(400, '新密码不能与当前密码相同。')
                     updated = credentials(username, new)
+                    target = 'training_members' if member else 'local_admin'
                     if (
                         db.execute(
-                            'UPDATE local_admin SET salt=?,verifier=? WHERE id=1 AND salt=?',
-                            (updated[1], updated[2], account[1]),
+                            f'UPDATE {target} SET salt=?,verifier=? WHERE username=? AND salt=?',
+                            (updated[1], updated[2], username, account[1]),
                         ).rowcount
                         != 1
                     ):
                         raise Denied(401, '密码已更改，请重新登录。')
-                    self.sessions.clear()
-                    account = updated
+                    self.revoke(username)
+                    account = (*updated, account[3]) if member else updated
             else:
                 raise Denied(404, '接口不存在')
-            if action == 'login':
+            if action in ('login', 'password'):
                 self.failures.pop(action, None)
             else:
                 self.failures.clear()
             self.logout(header)
-            if len(self.sessions) >= 12:
-                self.sessions.pop(min(self.sessions, key=lambda k: self.sessions[k]['last']))
+            owned = [key for key, item in self.sessions.items() if item['username'] == account[0]]
+            if len(owned) >= SESSIONS_PER_ACCOUNT:
+                self.sessions.pop(min(owned, key=lambda k: self.sessions[k]['last']))
             token = secrets.token_urlsafe(32)
             now = time.monotonic()
             self.sessions[hashlib.sha256(token.encode('ascii')).digest()] = dict(
-                username=account[0], salt=account[1], expires=now + LIFETIME, last=now
+                member=member,
+                revision=account[3] if member else None,
+                username=account[0],
+                salt=account[1],
+                expires=now + LIFETIME,
+                last=now,
             )
             return self.cookie(token)

@@ -1,7 +1,7 @@
 document.addEventListener('click',async event=>{
   if(event.target.closest('.skip-link')){event.preventDefault();$('#main').focus();return;}
   const link=event.target.closest('#rail a[href^="#"]');
-  if(link && link.hash===(location.hash||'#experiments') && !event.ctrlKey && !event.metaKey && !event.shiftKey){
+  if(link && link.hash===(location.hash||'#home') && !event.ctrlKey && !event.metaKey && !event.shiftKey){
     event.preventDefault();
     window.scrollTo({top:0,behavior:'instant'});
     $('#main').focus({preventScroll:true});
@@ -16,6 +16,7 @@ document.addEventListener('click',async event=>{
   const name=b.dataset.action,id=b.dataset.id, prior=b.textContent;
   try {
     if(name==='guide-center')guideCenter();
+    else if(name.startsWith('studio-'))await studioAction(name.slice(7),id,b);
     else if(name.startsWith('bank-'))await bankAction(name,id,b);
     else if(name.startsWith('task-'))await taskAction(name,id,b);
     else if(name.startsWith('flow-'))await homeAction(name,id,b);
@@ -199,6 +200,7 @@ document.addEventListener('click',async event=>{
 });
 document.addEventListener('input',event=>{
   if(event.isComposing)return;
+  if(event.target.id==='studio-search'){platformFilters.text=event.target.value;render();}
   if(event.target.closest('.latency-controls'))updateLatency();
   if(event.target.id==='model-search'){ui.modelSearch=event.target.value;render();}
   if(event.target.id==='experiment-search'){ui.search=event.target.value;home.limit=15;render();}
@@ -321,7 +323,8 @@ function startWorkspace(){
     const paused=$('#dialog').open&&!$('#background-tasks') || document.activeElement?.matches('input:not([type=checkbox]),textarea,select') || $$('.dropdown[open]').length;
     if(route.page==='assistant'&&!$('#dialog').open&&!assistantStream&&(assistantState.data?.busy||(paused&&refreshTick%5===4)))pollAssistant();
     const runningSweep=!paused&&route.id&&detail?.grading_kind==='benchmark'&&liveStatus(detail.status);
-    if(++refreshTick%5&&!runningSweep)return;
+    const activeJob=route.page==='jobs'&&state.training?.jobs.some(j=>liveStatus(j.status));
+    if(++refreshTick%(activeJob?2:5)&&!runningSweep)return;
     if(paused)checkSession();
     else refresh();
   },1000);
@@ -331,15 +334,11 @@ function startWorkspace(){
     try{expanded=localStorage.getItem('dab.rail')!=='closed';}catch{}
     setRail(!smallScreen.matches && expanded);
   }
-  for(const item of $$('#rail nav a, #rail .btn')){
-    item.title=item.textContent.trim();
-    item.setAttribute('aria-label',item.title);
-  }
   restoreRail();
   smallScreen.addEventListener('change',restoreRail);
   $('#rail-open').onclick=()=>{
     setRail(true);
-    ($('#rail nav a.active')||$('#rail nav a')).focus();
+    ($('#rail nav a.active')||$('#rail nav a')||$('#rail-toggle')).focus();
   };
   $('#rail-toggle').onclick=()=>{
     const open=document.body.classList.contains('rail-closed');

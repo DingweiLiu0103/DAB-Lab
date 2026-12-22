@@ -33,6 +33,11 @@
     "js/datasets/verification.js",
     "js/datasets/scenario-editor.js",
     "js/home.js",
+    "js/platform/shell.js",
+    "js/platform/overview.js",
+    "js/platform/training.js",
+    "js/platform/jobs.js",
+    "js/platform/compute.js",
     "js/experiments/list.js",
     "js/experiments/detail.js",
     "js/experiments/benchmark.js",
@@ -73,6 +78,8 @@
     "css/assistant.css",
     "css/transcript.css",
     "css/guide.css",
-    "css/flows.css"
+    "css/flows.css",
+    "css/platform.css",
+    "css/training.css"
   ]
 }

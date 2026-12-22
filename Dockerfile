@@ -20,7 +20,7 @@ RUN python -m pip install --no-cache-dir --only-binary=:all: -r requirements.txt
     && python -m pip check \
     && groupadd --gid 10001 dab \
     && useradd --uid 10001 --gid dab --no-create-home --home-dir /var/lib/dab --shell /usr/sbin/nologin dab \
-    && install -d -m 0700 -o dab -g dab /var/lib/dab /var/lib/dab-keys
+    && install -d -m 0700 -o dab -g dab /var/lib/dab /var/lib/dab-keys /var/lib/dab-training
 
 COPY --from=assistant /usr/local/bin/node /usr/local/bin/node
 COPY --from=assistant /opt/dab/agent-runtime/ agent-runtime/

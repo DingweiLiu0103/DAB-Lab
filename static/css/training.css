@@ -1,0 +1,68 @@
+.training-layout{grid-template-columns:minmax(0,1.45fr) minmax(285px,1fr);align-items:start}
+#training-form>.inline-error:empty,#train-warning:empty{display:none}
+#training-form>small{margin-top:-10px;line-height:1.65}
+#training-form .training-pair{gap:16px}
+#train-resource>small{margin-top:18px}
+#train-description small{margin-top:12px}
+.studio-submit{border-top:1px solid var(--line);padding-top:18px}
+.studio-submit small{margin:0}
+.algorithm-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.algorithm-card{display:flex;flex-direction:column;align-items:start}
+.algorithm-card:nth-child(2) .studio-symbol{background:var(--wash);color:light-dark(#684fb4,#c4abff)}
+.algorithm-card:nth-child(3) .studio-symbol{background:var(--success-bg);color:var(--green)}
+.algorithm-card small{margin-top:20px}
+.algorithm-card h2{margin-top:5px;font-size:1.25rem}
+.algorithm-card p{margin:8px 0 20px}
+.algorithm-card dl{width:100%;padding-top:14px;border-top:1px solid var(--line);margin: auto 0 20px;display:grid;gap:8px;grid-template-columns:auto minmax(0,1fr)}
+.algorithm-card dd,.job-facts dd{margin:0;color:var(--secondary);font-weight:500}
+.algorithm-card dd{text-align:right;font-size:.89rem}
+.algorithm-card .btn{width:100%}
+.studio .job-score{min-width:128px;padding-right:16px}
+.studio .job-score b{font-weight:500;font-size:.91rem}
+.job-row .badge{min-width:69px;justify-content:center}
+.job-progress,.queue-stats{display:flex;gap:15px;align-items:center}
+.job-progress progress{flex:1;margin:0;min-width:0}
+.job-progress .badge{flex:none}
+.job-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 24px;margin:0}
+.job-facts dd{margin-top:4px;overflow-wrap:anywhere}
+.train-chart{padding:15px;background:var(--wash);border-radius:12px;margin-top:18px;color:var(--accent)}
+.train-chart.accuracy{color:var(--green)}
+.train-chart span{font-size:.89rem;color:var(--muted)}
+.train-chart b{display:block;margin-top:3px;font-size:1.36rem;color:currentColor}
+.train-chart svg{width:100%;height:auto;margin-top:10px}
+.train-chart line{stroke:var(--line);stroke-width:1}
+.train-chart polygon{stroke:none;fill:currentColor;opacity:.07}
+.train-chart circle{fill:currentColor;stroke:none}
+.train-chart polyline{stroke-width:2.3}
+.train-chart text{stroke:none;fill:var(--muted);font:13px var(--ui)}
+.epoch-log{margin-top:16px}
+.epoch-log summary{color:var(--accent);font-weight:500}
+.epoch-log .table-wrap{max-height:340px;margin-top:12px}
+.validation-table td:first-child{overflow-wrap:anywhere;white-space:normal}
+.studio .validation-table :is(th,td):not(:first-child){text-align:right}
+.studio .validation-table{min-width:630px}
+.queue-stats{background:var(--wash);padding:14px 18px;font-size:.92rem;color:var(--muted);border-radius:10px;margin-bottom:14px;flex-wrap:wrap;gap:10px 24px}
+.queue-stats b{margin-left:6px}
+@media screen and (max-width:940px){
+  .algorithm-grid{grid-template-columns:minmax(0,1fr)}
+  .algorithm-card{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 16px}
+  .algorithm-card :is(p,dl,.btn){grid-column:1/-1}
+  .algorithm-card .studio-symbol{grid-row:1/3;align-self:center}
+  .algorithm-card :is(small,h2){margin:0}
+  .algorithm-card p,.algorithm-card dl{margin-bottom:12px}
+}
+@media screen and (max-width:740px){
+  .training-layout{grid-template-columns:minmax(0,1fr)}
+  .studio-submit button{width:100%}
+  .studio .job-score{padding:0;min-width:0}
+  .job-facts{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .train-chart text{font-size:16px}
+}
+@media screen and (max-width:660px){
+  .studio .job-score{flex:auto}
+  .studio .job-row{gap:12px 8px}
+  .job-row .btn.small{padding-inline:8px}
+  .train-chart.accuracy{margin-top:0}
+  .studio .training-pair{gap:10px}
+  .job-facts>div:last-child{grid-column:1/-1}
+}

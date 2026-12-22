@@ -143,6 +143,8 @@ async function run(){
     await click('#login-submit');
     await visible('#dialog[open] #guide-welcome');
     await click('#close-dialog');
+    await visible('.overview');
+    await click('[data-nav=experiments]');
     await visible('.starter');
     await shot('starter');
     await unframed('.starter');
@@ -215,7 +217,7 @@ async function run(){
         await find('#login-submit').tap();
         await find('.records').waitFor();
       }
-      await colleague.goto(base+'/');
+      await colleague.goto(base+'/#experiments');
       await login();
       await find('#dialog[open] #guide-welcome').waitFor();
       assert.ok(await find('#guide-skip').evaluate(b=>b.getBoundingClientRect().bottom<=innerHeight));

@@ -9,7 +9,12 @@ const secondsValue = n => Number(n).toFixed(Math.abs(n)>0 && Math.abs(n)<1 ? 3 :
 const secondsText = n => n==null ? '—' : secondsValue(n)+' s';
 const date = v => v ? new Date(v).toLocaleString('zh-CN', {month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit'}) : '—';
 const json = value => JSON.stringify(value, null, 2);
-const names = {experiments:'实验', assistant:'评测助手', report:'实验报告', datasets:'数据集', models:'模型连接', protocol:'评测说明'};
+const names = {
+  home:'工作台首页', 'training-data':'数据集管理', algorithms:'算法中心', training:'模型训练', jobs:'训练任务',
+  registry:'模型管理', validation:'模型验证报告', experiments:'实验记录', assistant:'评测助手',
+  report:'实验报告', datasets:'评测题集', models:'模型连接', reports:'评测报告', protocol:'评测说明',
+  compute:'GPU 监控', scheduler:'资源调度', users:'用户管理', settings:'系统设置'
+};
 const thinkingNames={default:'接口默认',off:'关闭思考',on:'开启思考',compare:'开关对比'};
 const thinkingLabel=c=>c.thinking_mode==='level'?'思考等级 '+(c.thinking_level||'—'):thinkingNames[c.thinking_mode]||thinkingNames.default;
 const environmentTags=new Set(['多库查询','异构数据','异构查询','文档查询','official-dab']);
@@ -22,7 +27,7 @@ const archHelp = {text:'每题一次调用，只发送题目和输出格式，�
 const statusNames = {queued:'排队中', running:'运行中', completed:'已完成', failed:'失败', cancelled:'已取消', interrupted:'已中断'};
 const liveStatus = status => ['queued','running'].includes(status);
 let state = {models:[], datasets:[], experiments:[]};
-let route = {page:'experiments', id:null};
+let route = {page:'home', id:null};
 let detail = null, comparison = null, refreshing = false, toastTimer, lastView = '', refreshPending = false;
 let modalBusy = false, dialogTrigger = null, traceData = null;
 const ui = {modelSearch:'',search:'', filter:'all', resultSearch:'', resultFilter:'all', detailTab:'results', selectedLog:'', connections:{}};
@@ -93,7 +98,10 @@ function readRoute() {
   const [page,id,comparisonIds,baseline]=path.split('/');
   if(page==='datasets' && id==='invoice') Object.assign(datasetView,initialDatasetView,{source:'invoice'});
   const reportKey = page==='report' && id ? [id,comparisonIds,baseline,query].join('/') : '';
-  return {page:Object.hasOwn(names,page) && (page!=='report'||reportKey) ? page : 'experiments', id:page === 'experiments' && id ? id : null,
+  const jobId=['jobs','validation'].includes(page)&&/^[a-f0-9]{32}$/.test(id)?id:'';
+  const target=page==='report'&&!reportKey?'reports':Object.hasOwn(names,page)?page:'home';
+  return {page:target, id:page === 'experiments' && id ? id : null,
+          jobId, trainingOptions:page==='training'?new URLSearchParams(query):null,
           reportKey,history:reportKey?historyOptions(query):null,batchId:page==='report' && id!=='compare' ? id : '', ids:id==='compare' ? (comparisonIds||'').split(',') : [], baseline};
 }
 

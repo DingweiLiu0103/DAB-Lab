@@ -25,6 +25,8 @@ async function initialize(){
   const response=await fetch('/api/auth/status',{cache:'no-store'});
   if(!response.ok)throw Error('无法连接登录服务。');
   const status=await response.json();
+  $('.demo-link').hidden=status.training_only;
+  if(status.container)$('#reset-help code').textContent='docker compose exec -it web python start.py --reset-admin';
   if(location.port==='8769' && !status.min_password && status.setup){
     $('h1').textContent='工作台已更新';
     const link=document.createElement('a');
@@ -38,6 +40,7 @@ async function initialize(){
   setup=status.setup;
   if(setup&&status.container){
     $('#initial small').textContent='在项目目录运行 docker compose exec web cat /var/lib/dab/setup-code.txt，粘贴输出的初始化码。';
+    if(status.training_only)$('#initial small').textContent='请从服务器当前工作区的 web 容器读取 /var/lib/dab/setup-code.txt，粘贴一次性初始化码。';
     $('#choose-code').hidden=true;
   }
   $('h1').textContent=setup?'设置管理员':'登录';
@@ -47,7 +50,7 @@ async function initialize(){
   $('#reset-help').hidden=setup;
   $('#code').required=$('#confirm').required=setup;
   if(setup){
-    $('#username').placeholder='为本机工作台设置账号';
+    $('#username').placeholder='为当前工作区设置管理员账号';
     $('#password').autocomplete='new-password';
     $('#password').minLength=status.min_password||8;
   }

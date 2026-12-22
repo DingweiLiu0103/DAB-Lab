@@ -65,7 +65,7 @@ async function run(firstRun){
       await page.waitForFunction(()=>!assistantState.data.busy&&!assistantState.sending&&document.querySelector('#assistant-sync')?.textContent==='已就绪');
       assert.equal(await at('#assistant-message').inputValue(),'');
     }
-    await page.goto(base);
+    await page.goto(base+'/#experiments');
     const password=randomUUID();
     await at('#code').fill(code);
     await at('#username').fill('lab-test');

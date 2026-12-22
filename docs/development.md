@@ -17,6 +17,7 @@ python start.py --port 8771
 
 - [start.py](../start.py) 选定运行目录，读取 [provision/managed.py](../provision/managed.py) 的准备选项，再加载 Web 应用。路径由 [dab/paths.py](../dab/paths.py) 统一定义。运行库读写及 Windows 密钥保护位于 [storage.py](../dab/storage.py)。
 - [Dockerfile](../Dockerfile) 和 [compose.yaml](../compose.yaml) 使用非特权用户、只读根文件系统和两个命名卷。Linux 凭据保护见 [credentials.py](../dab/credentials.py)，部署方法见 [Docker 指南](docker.md)。
+- [统一工作台](../static/js/platform/)使用原有路由和会话。账号权限由 [auth.py](../dab/web/auth.py) 与 [server.py](../dab/web/server.py) 校验。[训练队列](../dab/training/queue.py)通过第三个命名卷连接 Web 与 [训练进程](../dab/training/worker.py)，PyTorch 只安装在训练镜像中。参见[部署和测试](training.md)。
 - [评测助手](agents.md)使用 [worker.mjs](../agent-runtime/worker.mjs) 加载官方 DSH 对话循环，模型密钥由 Python 服务管理。[registry.py](../dab/agents/registry.py) 统一工具定义，入口见 [transport.py](../dab/agents/transport.py)，会话、令牌与人工确认见 [workspace.py](../dab/agents/workspace.py)。开发时可参阅 [AGENTS.md](../AGENTS.md)。
 - [场景构建](../dab/scenarios/)将出题请求投影、表格校验、草稿发布、场景包和 MCP 授权分开。前端在 [scenarios.js](../static/js/datasets/scenarios.js) 与 [scenario-editor.js](../static/js/datasets/scenario-editor.js)。发布后通过现有评测队列、报告与预算机制运行。
 - [server.py](../dab/web/server.py) 校验来源、会话和请求格式，再调用业务模块。账号初始化、登录与改密在 [auth.py](../dab/web/auth.py)。
@@ -98,6 +99,8 @@ node tests/agents_smoke.cjs
 ### Docker 与 DeepSeek Harness 集成测试
 
 在项目根目录用已安装 Playwright 的测试环境运行 `node tests/docker_smoke.cjs`。需启动 Docker Desktop 或 Docker Engine。脚本随机生成独立 Compose 项目，使用动态本机端口，验证首次登录、示例、密钥保护和工作区持久化。脚本还检查项目和容器命名。重建后通过临时的容器内模拟接口运行 DSH 对话、工具调用、出题与双模型试验。结束时只清理本次测试项目和它创建的卷。
+
+在同一测试环境运行 `node tests/training_smoke.cjs` 检查[统一工作台](training.md)。脚本为临时 Compose 项目创建本机 HTTPS 代理和测试账号，检查共用导航、训练引导、成员隔离、数据集复用、暂停调度、验证报告和模型下载。三种算法均在 CPU 上实际训练。测试结束后移除该项目及测试卷，GPU 需另在目标主机验收。
 
 以下可选检查使用 Node.js 24，真实 MCP 客户端和 DeepSeek Harness 发布的插件。脚本启动临时工作区，用实际的 Cordis 上下文、原生工具注册表与 DSH MCP 插件调用工作台，并用通用客户端完成发布、对比和撤销测试。模型由本机 HTTP 服务模拟。若只验证通用 MCP SDK，省略 `DAB_TEST_DSH` 和插件安装即可。
 

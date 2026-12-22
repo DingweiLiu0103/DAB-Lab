@@ -1,4 +1,4 @@
-"""DAB Lab: loopback-only Web application, Python 3.12+."""
+"""DAB Lab: unified workspace on loopback or behind an explicit HTTPS reverse proxy."""
 
 import argparse
 import csv
@@ -6,6 +6,7 @@ import getpass
 import io
 import json
 import os
+import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
@@ -27,6 +28,7 @@ from dab.evaluation.experiments import (
 from dab.models import benchmark, connections, providers
 from dab.reports import analysis_report, demo, history_report, summary_report, trials
 from dab.scenarios import agent, bridge, exchange, verification, workshop
+from dab.training import queue
 
 from . import assets, auth
 
@@ -67,8 +69,24 @@ def state():
     }
 
 
+def https_origin(key):
+    origin = os.getenv(key, '')
+    if origin and not (
+        re.fullmatch(r'https://[a-z0-9][a-z0-9.-]*(?::[1-9][0-9]{0,4})?', origin)
+        and (urlparse(origin).port or 443) <= 65535
+        and os.getenv('DAB_TRAINING_DIR')
+    ):
+        raise ValueError('请配置训练目录及单个 HTTPS 来源，例如 https://train.example.org')
+    return origin
+
+
 class Server(ThreadingHTTPServer):
     def __init__(self, address, handler):
+        self.training_origin = https_origin('DAB_TRAINING_ORIGIN')
+        self.platform_origin = https_origin('DAB_PLATFORM_ORIGIN')
+        if self.training_origin and self.platform_origin:
+            raise ValueError('只能配置一个 HTTPS 入口，请检查 DAB_PLATFORM_ORIGIN 和 DAB_TRAINING_ORIGIN')
+        self.training = queue.configured()
         super().__init__(address, handler)
         self.accounts = auth.Accounts(s.DATA, self.server_port)
         self.scenario_grants = bridge.Grants()
@@ -125,10 +143,38 @@ class Handler(BaseHTTPRequestHandler):
 
     def allowed(self, write=False):
         host = self.headers.get('Host', '')
-        if host not in (f'127.0.0.1:{self.server.server_port}', f'localhost:{self.server.server_port}'):
+        local = host in (f'127.0.0.1:{self.server.server_port}', f'localhost:{self.server.server_port}')
+        if len(self.headers.get_all('Host', [])) != 1 or len(self.headers.get_all('Origin', [])) > 1:
             return False
         origin = self.headers.get('Origin')
-        if origin and origin != 'http://' + host:
+        public = self.server.training_origin or self.server.platform_origin
+        if public:
+            path = urlparse(self.path).path
+            if local and path == '/healthz' and not write and origin is None:
+                return True
+            if 'https://' + host != public or ((write or origin is not None) and origin != public):
+                return False
+            if path in (transport.MCP, bridge.ROUTE) or path.startswith(transport.REST):
+                return False
+            # Keep existing training-only deployments restricted, even after an upgrade.
+            if self.server.training_origin and not (
+                path
+                in (
+                    '/',
+                    '/training',
+                    '/login.js',
+                    '/retry.js',
+                    '/app.js',
+                    '/reports.js',
+                    '/logo.png',
+                    '/style.css',
+                    '/api/training',
+                    '/api/workspace',
+                )
+                or path.startswith(('/api/auth/', '/api/training/'))
+            ):
+                return False
+        elif not local or (origin is not None and origin != 'http://' + host):
             return False
         if write and self.headers.get('Sec-Fetch-Site', 'same-origin') != 'same-origin':
             return False
@@ -140,7 +186,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if not self.allowed():
-            return self.send(403, {'error': '仅允许本机同源访问'})
+            return self.send(403, {'error': '请通过工作台指定的地址同源访问'})
         path = urlparse(self.path).path
         try:
             if path == transport.MCP or path.startswith(transport.REST):
@@ -150,6 +196,13 @@ class Handler(BaseHTTPRequestHandler):
             if path == '/healthz':
                 return self.send(200, {'status': 'ok'})
             accounts = self.server.accounts
+            if path == '/training':
+                self.send_response(302)
+                self.send_header('Location', '/#training')
+                self.send_header('Content-Length', '0')
+                self.common_headers('text/plain')
+                self.end_headers()
+                return
             if path == "/":
                 logged_in = accounts.session(self.headers.get("Cookie"))
                 return self.send(200, *assets.read_asset("index.html" if logged_in else "login.html"))
@@ -159,7 +212,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, demo.example())
             if path in assets.PUBLIC:
                 return self.send(200, *assets.read_asset(assets.PUBLIC[path]))
-            user = accounts.session(self.headers.get('Cookie'))
+            user, admin = accounts.principal(self.headers.get('Cookie'))
             if path == '/api/auth/status':
                 setup = accounts.needs_setup()
                 action = 'setup' if setup else 'password' if user else 'login'
@@ -167,6 +220,7 @@ class Handler(BaseHTTPRequestHandler):
                     200,
                     {
                         'setup': setup,
+                        'training_only': bool(self.server.training_origin),
                         **({'container': True} if getattr(self.server, 'container', False) else {}),
                         'username': user,
                         'min_password': auth.MIN_PASSWORD,
@@ -175,23 +229,58 @@ class Handler(BaseHTTPRequestHandler):
                 )
             if not user:
                 return self.send(401, {'error': '请先登录。'})
+            scope = '' if admin else user
+            full_access = admin and not self.server.training_origin
+            if path == '/api/workspace' or (path == '/api/state' and full_access):
+                owner = accounts.key(self.headers.get('Cookie'))
+                return self.send(
+                    200,
+                    {
+                        **(state() if full_access else dict(models=[], datasets=[], experiments=[])),
+                        'username': user,
+                        'admin': admin,
+                        'can_evaluate': full_access,
+                        'training_enabled': bool(self.server.training),
+                        'agent_pending': self.server.agents.pending(owner) if full_access else 0,
+                        'agent_busy': self.server.agents.busy(owner) if full_access else False,
+                    },
+                )
+            match = re.fullmatch(r'/api/training(?:/([a-f0-9]{32}))?', path)
+            if match:
+                training = self.server.training
+                result = (
+                    training.state(scope, match[1])
+                    if training
+                    else {'worker': None, 'jobs': [], 'datasets': []}
+                )
+                return self.send(
+                    200,
+                    dict(
+                        result,
+                        enabled=bool(training),
+                        username=user,
+                        training_only=not full_access,
+                    ),
+                )
+            match = re.fullmatch(r'/api/training/([a-f0-9]{32})/model', path)
+            if match and self.server.training:
+                ident = match[1]
+                return self.send(
+                    200,
+                    self.server.training.artifact(ident, scope),
+                    'application/octet-stream',
+                    'dab-' + ident + '.pt',
+                )
+            if not full_access:
+                return self.send(403, {'error': '当前账号或入口仅允许访问训练功能'})
+            if path == '/api/users':
+                return self.send(200, accounts.users())
             if path.startswith('/api/agents/events/'):
                 return transport.events(
                     self, accounts.key(self.headers.get('Cookie')), path.removeprefix('/api/agents/events/')
                 )
             if path == '/api/agents':
                 return self.send(200, self.server.agents.state(accounts.key(self.headers.get('Cookie'))))
-            if path == '/api/state':
-                owner = accounts.key(self.headers.get('Cookie'))
-                return self.send(
-                    200,
-                    {
-                        **state(),
-                        'username': user,
-                        'agent_pending': self.server.agents.pending(owner),
-                        'agent_busy': self.server.agents.busy(owner),
-                    },
-                )
             parts = path.strip('/').split('/')
             if len(parts) == 3 and parts[:2] == ['api', 'submissions']:
                 receipt = s.get('submissions', parts[2], missing_ok=True)
@@ -376,6 +465,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlparse(self.path).path
+        if (self.server.training_origin or self.server.platform_origin) and not self.allowed(True):
+            return self.send(403, {'error': '请通过平台指定的地址同源访问'})
         if path == transport.MCP or path.startswith(transport.REST):
             return transport.handle(self)
         if path == bridge.ROUTE:
@@ -385,14 +476,35 @@ class Handler(BaseHTTPRequestHandler):
         try:
             accounts = self.server.accounts
             header = self.headers.get('Cookie')
-            if path not in (
-                '/api/auth/login',
-                '/api/auth/setup',
-                '/api/auth/logout',
-            ) and not accounts.session(header):
+            user, admin = accounts.principal(header)
+            if (
+                path
+                not in (
+                    '/api/auth/login',
+                    '/api/auth/setup',
+                    '/api/auth/logout',
+                )
+                and not user
+            ):
                 return self.send(401, {'error': '请先登录。'})
+            if (
+                user
+                and not admin
+                and not (
+                    path.startswith('/api/auth/')
+                    or path
+                    in (
+                        '/api/training',
+                        '/api/training/cancel',
+                        '/api/training/delete',
+                        '/api/training/datasets',
+                        '/api/training/remove-dataset',
+                    )
+                )
+            ):
+                return self.send(403, {'error': '需要管理员权限'})
             size = int(self.headers.get('Content-Length', '0'))
-            if path.startswith('/api/auth/') and size > 4096:
+            if path.startswith(('/api/auth/', '/api/users/')) and size > 4096:
                 return self.send(413, {'error': '请求过大。'})
             limit = {
                 '/api/scenarios/create': 6_000_000,
@@ -400,6 +512,8 @@ class Handler(BaseHTTPRequestHandler):
                 '/api/agents/revise': 4_000_000,
                 '/api/scenarios/restore': 10_000_000,
                 '/api/invoices/import': 48_000_000,
+                '/api/training': 23_000_000,
+                '/api/training/datasets': 23_000_000,
                 '/api/invoices/labels': 3_000_000,
             }.get(path, 2_000_000)
             if size < 1 or size > limit:
@@ -407,8 +521,29 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(size))
             if not isinstance(body, dict):
                 raise ValueError('请求需要 JSON 对象')
+            if path in ('/api/users/create', '/api/users/active'):
+                return self.send(200, accounts.manage(path.rsplit('/', 1)[1], body))
+            if path in (
+                '/api/training',
+                '/api/training/cancel',
+                '/api/training/delete',
+                '/api/training/datasets',
+                '/api/training/remove-dataset',
+                '/api/training/schedule',
+            ):
+                training = self.server.training
+                scope = '' if admin else user
+                if not training:
+                    return self.send(503, {'error': '未启用训练服务'})
+                if path == '/api/training':
+                    return self.send(202, training.submit(body, scope))
+                if path == '/api/training/datasets':
+                    return self.send(201, training.save_dataset(body, scope))
+                if path == '/api/training/schedule':
+                    return self.send(200, training.schedule(body))
+                return self.send(200, training.change(body.get('id'), path.rsplit('/', 1)[1], scope))
             if path == '/api/auth/logout':
-                if accounts.session(header):
+                if admin:
                     self.server.scenario_grants.clear()
                     self.server.agents.clear(accounts.key(header))
                 accounts.logout(header)
@@ -419,7 +554,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, {'ok': True})
             if path in ('/api/auth/setup', '/api/auth/login', '/api/auth/password'):
                 cookie = accounts.authenticate(path.split('/')[-1], body, header)
-                if path == '/api/auth/password':
+                if path == '/api/auth/password' and admin:
                     self.server.scenario_grants.clear()
                     self.server.agents.clear()
                 return self.send(200, {'ok': True}, cookie=cookie)
@@ -508,7 +643,14 @@ class Handler(BaseHTTPRequestHandler):
         except auth.Denied as e:
             self.send(e.status, {'error': str(e), 'retry_after': e.retry_after}, retry_after=e.retry_after)
         except (ValueError, KeyError, TypeError) as e:
-            self.send(400, {'error': '登录请求格式错误' if path.startswith('/api/auth/') else str(e)[:500]})
+            self.send(
+                400,
+                {
+                    'error': '账号请求格式错误'
+                    if path.startswith(('/api/auth/', '/api/users/'))
+                    else str(e)[:500]
+                },
+            )
         except Exception:
             self.send(500, {'error': '操作失败，请检查数据库驱动和配置'})
 
@@ -549,7 +691,8 @@ def main(after_bind=None):
         print('First sign-in requires the local code in', server.accounts.code, flush=True)
     if after_bind:
         after_bind()
-    engine.start_worker()
+    if not server.training_origin:
+        engine.start_worker()
     print(f'DAB Lab ready: http://127.0.0.1:{server.server_port}', flush=True)
     try:
         server.serve_forever()

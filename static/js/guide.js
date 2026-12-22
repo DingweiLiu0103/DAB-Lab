@@ -2,6 +2,7 @@
 const guideKey='dab.guide.v1';
 const guideTopics={
   workspace:['guide','认识工作台','熟悉主要功能的位置'],
+  training:['training','训练一个模型','选择算法和数据，查看训练任务与验证报告'],
   report:['report','读懂示例报告','总分相同，怎样找出模型各自答错的题？'],
   model:['model','连接模型','填写接口、密钥和模型 ID'],
   scenario:['book','用 AI 构建题集','用示例定义场景，准备本地草稿'],
@@ -44,9 +45,22 @@ function welcomeNewUser(){
   if(welcomeChecked||!state.username||document.hidden)return;
   welcomeChecked=true;
   if(readGuides().seen||activeGuide||$('#dialog').open)return;
+  if(state.training_enabled){
+    // The unified dashboard offers both starting points inline without covering the workspace.
+    syncGuideEntry();
+    return;
+  }
   guideCenter(true);
 }
 function guideCenter(welcome=false){
+  if(!state.can_evaluate){
+    modal('使用引导',`<section class="guide-menu"><h3>从数据到模型</h3>
+      <p>在「数据集管理」保存表格或图片，也可以直接试用内置样例。</p>
+      <p>到「模型训练」选择算法和设备。提交后在「训练任务」查看进度，完成后到「模型管理」查看验证报告和下载权重。</p>
+      ${action('查看训练步骤','guide-topic','training','btn primary')}</section>`);
+    markGuide();
+    return;
+  }
   modal(welcome?'欢迎使用 '+identity.name:'使用引导',`<section class="guide-menu" ${welcome?'id="guide-welcome"':''}>
     ${welcome?'<p class="guide-intro">先跟着示例体验，或直接选择任务。随时可从侧栏「使用引导」重新打开。</p>':''}
     <section class="guide-demo"><div>${icon('report')}<span>无需密钥 · 约 1 分钟</span>${guideCheck('report')}</div>
@@ -55,7 +69,7 @@ function guideCenter(welcome=false){
       <a class="btn primary" href="/demo#guide" target="_blank" rel="noopener" aria-label="跟着示例体验，在新标签页中打开">跟着示例体验 ${icon('link')}</a>
     </section>
     <div class="guide-heading"><h3>在工作台动手试试</h3>${action('认识工作台'+icon('arrow'),'guide-topic','workspace','text-btn')}</div>
-    ${['model','scenario','assistant','run'].map(topic=>{
+    ${[...(state.training_enabled?['training']:[]),'model','scenario','assistant','run'].map(topic=>{
       const [glyph,title,description]=guideTopics[topic];
       const quickRun=topic==='run'&&state.datasets.some(d=>d.id==='demo-retail');
       return `<button class="guide-option" type="button" data-action="guide-topic" data-id="${topic}">
@@ -87,7 +101,14 @@ function setGuideHelp(){
   button.dataset.id=id;
 }
 async function openGuideTopic(id){
-  if(id==='workspace'){
+  if(id==='training'){
+    closeModal();
+    if(route.page!=='training'){
+      window.addEventListener('hashchange',()=>{if(route.page==='training')startGuide('training');},{once:true});
+      location.hash='training';
+      return;
+    }
+  }else if(id==='workspace'){
     closeModal();
   }else if(id==='model')modelForm();
   else if(id==='scenario'){
@@ -115,6 +136,12 @@ async function openGuideTopic(id){
 function guideSteps(id){
   const ready=state.models.some(m=>m.has_key);
   const steps={
+    training:[
+      ['#train-algorithm','选择训练算法','逻辑回归和多层感知机适用于数值表格，卷积神经网络适用于图像。'],
+      ['#train-source','准备训练数据','首次使用可以直接选择内置样例，无需上传文件或配置模型密钥。'],
+      ['#train-device','选择计算设备','GPU 需要训练服务完成 CUDA 自检。当前不可用时可以选择 CPU。'],
+      ['#train-submit','检查后提交','引导不会提交任务。训练完成后，在模型管理中查看验证报告、下载权重。']
+    ],
     workspace:[
       ['#rail [data-nav=models]','连接被测模型','在模型连接页添加模型、测试接口。点击高亮的入口可直接前往，或用下一步继续参观。'],
       ['#rail [data-nav=datasets]','准备自己的题集','用 AI 构建题集，也可以导入 CSV、Excel、票据或同事分享的场景包。'],

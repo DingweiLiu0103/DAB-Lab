@@ -32,6 +32,7 @@ class LoginTests(unittest.TestCase):
         self.enterContext(patch.object(storage, 'DATA', Path(root)))
         storage.seed()
         server = self.enterContext(app.Server(('127.0.0.1', 0), app.Handler))
+        self.server = server
         self.accounts = server.accounts
         self.port = server.server_port
         thread = threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True)
@@ -89,6 +90,98 @@ class LoginTests(unittest.TestCase):
                 self.assertIn(marker, self.request(path)[0])
         for path in ["/bundles.json", "/js/main.js", "/../dab/storage.py", "/index.html"]:
             self.request(path, status=401)
+
+    def test_training_gateway_and_workspace_separation(self):
+        self.request('/api/training', status=401)
+        self.request('/api/training', {}, status=401)
+        cookie = self.create()
+        self.request('/api/training', {}, cookie, status=503)
+        self.server.training = app.queue.Queue(storage.DATA / 'training')
+        self.server.training.heartbeat('test', {'gpu': None})
+        self.server.training_origin = 'https://train.example.org'
+        fields = {'Host': 'train.example.org', 'Origin': self.server.training_origin}
+        self.request('/healthz')
+        self.request('/api/training', cookie=cookie, status=403)
+        self.request('/api/training', {}, cookie, {'Host': fields['Host']}, 403)
+        self.request('/api/training', {}, cookie, dict(fields, Origin='https://other.example.org'), 403)
+        self.request('/api/state', cookie=cookie, headers=fields, status=403)
+        self.request('/api/models', {}, cookie, fields, 403)
+        self.request(app.transport.MCP, {}, cookie, fields, 403)
+        self.assertIn(b'app.js', self.request('/', cookie=cookie, headers=fields)[0])
+        workspace = json.loads(self.request('/api/workspace', cookie=cookie, headers=fields)[0])
+        self.assertFalse(workspace['can_evaluate'])
+        self.assertEqual(workspace['models'], [])
+        self.request('/api/users', cookie=cookie, headers=fields, status=403)
+        body = dict(algorithm='cnn', device='cpu', name='test', epochs=1, lr=0.001, source='sample')
+        ident = json.loads(self.request('/api/training', body, cookie, fields, 202)[0])['id']
+        path = f'/api/training/{ident}/model'
+        self.request(path, headers=fields, status=401)
+        self.request(path, cookie=cookie, headers=fields, status=400)
+        self.request('/api/training/cancel', {'id': ident}, cookie, fields)
+        self.request('/api/training/delete', {'id': ident}, cookie, fields)
+
+    def test_platform_origin_and_shared_shell(self):
+        cookie = self.create()
+        self.request('/training', cookie=cookie, status=302)
+        self.server.platform_origin = 'https://lab.example.org'
+        fields = {'Host': 'lab.example.org', 'Origin': self.server.platform_origin}
+        self.request('/api/workspace', cookie=cookie, status=403)
+        workspace = json.loads(self.request('/api/workspace', cookie=cookie, headers=fields)[0])
+        self.assertTrue(workspace['can_evaluate'])
+        self.assertTrue(workspace['admin'])
+        self.request('/api/auth/touch', {}, cookie, fields)
+        self.request('/api/auth/touch', {}, cookie, dict(fields, Origin='https://elsewhere.example.org'), 403)
+        self.request(app.transport.MCP, {}, cookie, fields, 403)
+        self.request(app.bridge.ROUTE, {}, cookie, fields, 403)
+        self.request('/api/v1/tools', cookie=cookie, headers=fields, status=403)
+
+    @patch.object(auth, 'SESSIONS_PER_ACCOUNT', 1)
+    def test_session_limit_is_per_account(self):
+        admin = self.create()
+        self.server.training = app.queue.Queue(storage.DATA / 'training')
+        member = dict(username='trainer', password=secrets.token_urlsafe(18))
+        self.request('/api/users/create', member, admin)
+        first = self.request('/api/auth/login', member)[1].split(';')[0]
+        second = self.request('/api/auth/login', member)[1].split(';')[0]
+        self.request('/api/workspace', cookie=first, status=401)
+        self.request('/api/workspace', cookie=second)
+        self.request('/api/users', cookie=admin)
+
+    def test_member_cannot_read_admin_data_or_use_connections(self):
+        cookie = self.create()
+        self.server.training = app.queue.Queue(storage.DATA / 'training')
+        self.server.training.heartbeat('test', {'gpu': None})
+        member = dict(username='member', password=secrets.token_urlsafe(18))
+        self.request('/api/users/create', member, cookie)
+        self.request('/api/users/create', member, cookie, status=409)
+        self.assertNotIn(member['password'].encode(), self.request('/api/users', cookie=cookie)[0])
+        token = self.request('/api/auth/login', member)[1].split(';')[0]
+        for path in ['users', 'agents', 'scenarios', 'datasets/demo-retail', 'state']:
+            self.request('/api/' + path, cookie=token, status=403)
+        for path in ['models', 'batches', 'agents/decide', 'users/create', 'training/schedule']:
+            self.request('/api/' + path, {}, token, status=403)
+        w = json.loads(self.request('/api/workspace', cookie=token)[0])
+        self.assertFalse(w['admin'] or w['can_evaluate'] or w['experiments'] or w['models'])
+        job = dict(algorithm='cnn', device='cpu', name='test', epochs=1, lr=0.001, source='sample')
+        admin_id = json.loads(self.request('/api/training', job, cookie, status=202)[0])['id']
+        own_id = json.loads(self.request('/api/training', job, token, status=202)[0])['id']
+        self.assertNotIn(admin_id.encode(), self.request('/api/training', cookie=token)[0])
+        self.request('/api/training/cancel', {'id': admin_id}, token, status=400)
+        self.request('/api/training/cancel', {'id': own_id}, token)
+        self.assertIn(own_id.encode(), self.request('/api/training', cookie=cookie)[0])
+        updated = secrets.token_urlsafe(18)
+        rotated = self.request(
+            '/api/auth/password', dict(password=member['password'], new_password=updated), token
+        )[1].split(';')[0]
+        self.request('/api/training', cookie=token, status=401)
+        self.request('/api/training', cookie=rotated)
+        self.request('/api/state', cookie=rotated, status=403)
+        self.request('/api/users/active', dict(username='member', active=False), cookie)
+        self.request('/api/training', cookie=rotated, status=401)
+        self.request('/api/auth/login', dict(member, password=updated), status=403)
+        self.request('/api/users/active', dict(username='member', active=True), cookie)
+        self.request('/api/auth/login', dict(member, password=updated))
+        self.request('/api/training', cookie=rotated, status=401)
 
     def test_unauthenticated_read_and_write_gates(self):
         self.assertIn(b'login.js', self.request('/')[0])

@@ -29,6 +29,7 @@ function applyIdentity(next) {
   favicon.type='image/png';
   favicon.href=identity.logo || '/logo.png';
   updateTitle();
+  if(route.page==='settings' && state.username)render();
 }
 async function readLogo(file) {
   if(!['image/png','image/jpeg','image/webp'].includes(file.type)) throw Error('请选择 PNG、JPG 或 WebP 图片。');
@@ -63,7 +64,7 @@ function changePassword() {
 function settingsForm() {
   modal('系统设置',`<form id="modal-form" class="identity-form">
     <div class="preview-title">导航栏预览</div>
-    <div class="brand-preview"><span class="brand-symbol"></span><span class="brand-wordmark"><strong></strong><span class="benchmark-tag">BENCHMARK</span></span></div>
+    <div class="brand-preview"><span class="brand-symbol"></span><span class="brand-wordmark"><strong></strong></span></div>
     <label class="field"><span>系统名称</span><input name="brand_name" required maxlength="32" autocomplete="off" placeholder="输入系统名称" value="${esc(identity.name)}"></label>
     <div class="form-section">系统 Logo</div>
     <div class="logo-drop">
@@ -193,9 +194,19 @@ function render(force = false) {
   if(route.demo)return paint(reportsPage(),force);
   updateTitle();
   renderRail();
-  const navPage=route.page==='report'?'experiments':route.page;
+  const navPage=route.page==='report'?'reports':route.page==='validation'?(state.can_evaluate?'reports':'registry'):route.page;
   $('#main').classList.toggle('index-page',!route.id && route.page!=='report');
   $$('[data-nav]').forEach(a => {const selected=a.dataset.nav === navPage;a.classList.toggle('active',selected);if(selected)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
+  if(!state.username)return;
+  if(!canVisit(route.page,state)){
+    paint(empty('当前账号无权访问此页面','请从侧栏选择可用功能。','<a href="#home">返回工作台</a>'));
+    return;
+  }
+  if(Object.hasOwn(platformPages,route.page)){
+    paint(platformPages[route.page](),force);
+    if(route.page==='training')syncTrainingForm();
+    return;
+  }
   if(route.page==='assistant'){
     paint(assistantPage(),force);
     updateAssistant();
@@ -207,14 +218,16 @@ function render(force = false) {
 async function refresh() {
   if (refreshing) { refreshPending=true; return; }
   refreshing=true;
-  const requested = {...route};
+  const requested = route;
   try {
-    const withDrafts=requested.page==='datasets'||requested.page==='experiments'&&!requested.id;
-    const [next,drafts]=await Promise.all([
-      api('/api/state'),
-      withDrafts?api('/api/scenarios').catch(()=>null):undefined
-    ]);
-    if(withDrafts)next.drafts=drafts;
+    const next=await loadWorkspace(requested);
+    if(requested!==route||locking)return;
+    if(!canVisit(requested.page,next)){
+      history.replaceState(null,'','#home');
+      route=readRoute();
+      refreshPending=true;
+      return;
+    }
     let result = null;
     if (requested.id) {
       const path='/api/experiments/'+requested.id;
@@ -226,11 +239,12 @@ async function refresh() {
     if (requested.page==='experiments'&&!requested.id)loadOcrList(next).then(updated=>{
       if(updated&&route.page==='experiments'&&!route.id&&!$('#dialog').open)render();
     }).catch(()=>{});
+    if(requested!==route)return;
     state=next;
     const account=$('#account-name');
     account.textContent=state.username||'';
     account.parentElement.setAttribute('aria-label',state.username?state.username+' 的账号菜单':'账号菜单');
-    if (requested.page !== route.page || requested.id !== route.id || requested.reportKey !== route.reportKey) return;
+    syncWorkspaceNav();
     if (result) [detail,comparison]=result;
     $('#sync-state').classList.remove('error');
     trackRuns();
@@ -241,7 +255,7 @@ async function refresh() {
     }
     welcomeNewUser();
   } catch (e) {
-    if (requested.page !== route.page || requested.id !== route.id || requested.reportKey !== route.reportKey) return;
+    if (requested!==route) return;
     if(!$('#sync-state').classList.contains('error') && lastView && !lastView.includes('class="loading"')){
       toast('数据更新失败，已保留当前内容。稍后将自动重试。');
     }
@@ -264,8 +278,11 @@ function routeChanged() {
   Object.assign(ocrState,{filter:'all',query:'',field:''});
   if(next.id!==route.id){detail=null;comparison=null;ui.detailTab='results';ui.resultFilter='all';ui.resultSearch='';ui.selectedLog='';}
   if (next.reportKey!==route.reportKey) resetReport();
+  if(route.page!==next.page)clearPlatformFilters();
   route=next;lastView='';
-  if(route.id) paint('<div class="loading">正在加载实验…</div>');else render();
+  if(route.id) paint('<div class="loading">正在加载实验…</div>');
+  else if(route.jobId&&!state.training?.jobs.some(j=>j.id===route.jobId))paint('<div class="loading">正在读取任务…</div>');
+  else render();
   const previous=toList?listPosition:null;
   if(toList)listPosition=null;
   window.scrollTo({top:previous?.top||0,behavior:'instant'});

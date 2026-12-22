@@ -5,7 +5,7 @@
   </picture>
 </h1>
 <p align="center">
-  A local workbench for evaluating LLMs on business tasks, data analysis and Chinese invoice OCR.<br>
+  One workspace for training classifiers and evaluating LLMs on business tasks, data analysis and Chinese invoice OCR.<br>
   Give models the same questions and compare answers, tool calls, latency and cost.<br>
   <a href="https://github.com/ucbepic/DataAgentBench">DAB</a> leaderboard set · 54 questions in 12 datasets · full pinned repository · 104 questions in 17 datasets
 </p>
@@ -15,6 +15,7 @@
 <p align="center">
   <a href="#run-locally">Quick start</a> ·
   <a href="docs/docker.md">Docker</a> ·
+  <a href="docs/training.md">Linux and GPU training</a> ·
   <a href="docs/agents.md">Assistant and tool API</a> ·
   <a href="docs/scenarios.md">AI-assisted datasets</a> ·
   <a href="#evaluation-tasks">Evaluation tasks</a> ·
@@ -23,11 +24,13 @@
   <a href="docs/development.md">Development guide</a>
 </p>
 
+**One dashboard and sign-in.** The default deployment supports model evaluation. [Enable the training worker](docs/training.md) to train logistic regression, MLP and CNN classifiers with a CPU or NVIDIA GPU. Administrators manage the queue, training members and evaluations. Members share compute and see their own training data, jobs and models.
+
 **Which questions did the new model start getting wrong?** [Start the app](#run-locally), open the [sample report](http://127.0.0.1:8770/demo) and click **3 负** (3 losses). Compare SQL, answers and latency side by side. Both sample models score 50% overall, yet they pass completely different questions. No account or API key is needed.
 
 **A run from the project log** used one model on two questions, twice each. Single-Pass SQL failed both attempts at a cross-database join and passed 2/4 trials, averaging 12.0 seconds and using 7,981 tokens in total. ReAct could query in stages and use restricted Python. It passed 3/4 trials, averaging 20.9 seconds and using 118,620 tokens. This tiny sample also involves different tool permissions. [See the setup and all three architectures](docs/baseline.md#早期双库子集验证)
 
-![Experiment dashboard with live progress across three architectures, past runs and links to reports](docs/screenshots/workspace.png)
+![Shared dashboard with training and evaluation actions, recent tasks and compute status](docs/screenshots/platform.png)
 
 <p align="center"><sub>All screenshots use simulated model names, scores and performance data.</sub></p>
 

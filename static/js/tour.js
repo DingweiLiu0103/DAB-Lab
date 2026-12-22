@@ -180,6 +180,11 @@ function startGuide(id){
         endGuide(id==='workspace'||tour.index===tour.steps.length-1,false);
         return;
       }
+      if(id==='training'&&tour.anchor.id==='train-submit'){
+        e.preventDefault();
+        endGuide(true);
+        return;
+      }
       if(id==='report'&&tour.steps[tour.index][3]){
         const index=tour.index;
         // The report renders the next target during its normal click handler.

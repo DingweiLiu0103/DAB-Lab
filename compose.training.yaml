@@ -1,0 +1,34 @@
+services:
+  web:
+    environment:
+      DAB_TRAINING_DIR: /var/lib/dab-training
+      DAB_TRAINING_ORIGIN: "${DAB_TRAINING_ORIGIN:-}"
+      DAB_PLATFORM_ORIGIN: "${DAB_PLATFORM_ORIGIN:-}"
+    volumes:
+      - training:/var/lib/dab-training
+    restart: unless-stopped
+  trainer:
+    build:
+      context: .
+      dockerfile: Dockerfile.trainer
+    volumes:
+      - training:/var/lib/dab-training
+    network_mode: none
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=256m,mode=1777
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 4g
+    cpus: 2
+    pids_limit: 128
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-m", "dab.training.worker", "--health"]
+      interval: 15s
+      timeout: 5s
+      start_period: 45s
+
+volumes:
+  training:

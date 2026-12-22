@@ -18,6 +18,8 @@ function noticeTasks(){
   if(!rail||rail.classList.contains('error'))return;
   const running=[...watchedRuns.values()],loading=state.official_dab?.datasets?.some(d=>d.install?.status==='running');
   const labels=[];
+  const training=activeTrainingJobs();
+  if(training.length)labels.push(training.length+' 个训练任务');
   if(assistantWorking||assistantReady)labels.push(assistantWorking?'助手处理中':'助手已结束本轮');
   if(scenarioJobs.size)labels.push(scenarioJobs.size===1?generatingLabel([...scenarioJobs.values()][0]):scenarioJobs.size+' 个出题任务');
   if(running.length)labels.push(running.length===1?'评测中 '+running[0].done+'/'+running[0].total:running.length+' 组评测中');
@@ -67,7 +69,8 @@ function taskList(){
       <a href="${esc(href)}" data-action="task-visit">${live?'查看进度':'查看结果'}</a></div>`;
   });
   const agent=assistantWorking||assistantReady?'<div class="task-line"><span>评测助手 · '+(assistantWorking?'处理中':'本轮已结束')+'</span><a href="#assistant" data-action="task-visit">打开对话</a></div>':'';
-  const list=taskLinks()+agent+runs.join('');
+  const training=activeTrainingJobs().map(j=>`<div class="task-line"><span>${esc(j.config.name)} · ${j.status==='queued'?'训练排队中':'训练中 '+j.metrics.length+'/'+j.config.epochs}</span><a href="#jobs/${j.id}" data-action="task-visit">查看任务</a></div>`).join('');
+  const list=training+taskLinks()+agent+runs.join('');
   return list?list+(finishedRuns.length?action('清除已结束提醒','task-dismiss','','text-btn'):''):'暂无后台任务';
 }
 async function taskAction(name,id,b){
@@ -76,7 +79,7 @@ async function taskAction(name,id,b){
     modal('后台任务','<div id="background-tasks">'+taskList()+'</div>');
   }else if(name==='task-dismiss'){
     finishedRuns=[];noticeTasks();
-    if(!scenarioJobs.size&&!watchedRuns.size&&!assistantReady&&!assistantWorking)closeModal();
+    if(!scenarioJobs.size&&!watchedRuns.size&&!activeTrainingJobs().length&&!assistantReady&&!assistantWorking)closeModal();
   }else if(name==='task-visit')closeModal();
   else if(name==='task-open'){
     const job=scenarioJobs.get(id);
