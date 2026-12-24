@@ -1,4 +1,4 @@
-"""One fixed training recipe per algorithm. Imported only in the training environment."""
+"""Build and train validated classifiers. Imported only in the training environment."""
 
 import io
 import math
@@ -8,29 +8,63 @@ import traceback
 import torch
 from torch import nn
 
+from .architecture import default_layers, plan
 from .data import split
 from .queue import configured
 
+MODULES = {
+    'linear': nn.Linear,
+    'conv': nn.Conv2d,
+    'max': nn.MaxPool2d,
+    'avg': nn.AvgPool2d,
+    'flatten': nn.Flatten,
+    'relu': nn.ReLU,
+    'gelu': nn.GELU,
+    'tanh': nn.Tanh,
+    'sigmoid': nn.Sigmoid,
+    'dropout': nn.Dropout,
+}
 
-def model(algorithm, inputs, outputs):
-    if algorithm == 'logistic':
-        return nn.Linear(inputs, outputs)
-    if algorithm == 'mlp':
-        return nn.Sequential(
-            nn.Linear(inputs, 64), nn.ReLU(), nn.Linear(64, 32), nn.ReLU(), nn.Linear(32, outputs)
-        )
-    if algorithm == 'cnn':
-        return nn.Sequential(
-            nn.Conv2d(3, 16, 3, padding=1),
-            nn.ReLU(),
-            nn.MaxPool2d(2),
-            nn.Conv2d(16, 32, 3, padding=1),
-            nn.ReLU(),
-            nn.MaxPool2d(2),
-            nn.Flatten(),
-            nn.Linear(32 * 8 * 8, outputs),
-        )
-    raise ValueError('未知模型')
+
+class BranchedModel(nn.Module):
+    """Replay a validated, topologically ordered plan. Slot zero is the input."""
+
+    def __init__(self, operations):
+        super().__init__()
+        self.blocks = nn.ModuleList()
+        self.steps = []
+        for op, args in operations:
+            if op in MODULES:
+                self.steps.append(('apply', len(self.blocks)))
+                self.blocks.append(MODULES[op](*args))
+            else:
+                self.steps.append((op, args[0]))
+
+    def forward(self, x):
+        values = {0: x}
+        for op, index in self.steps:
+            if op == 'save':
+                values[index] = x
+            elif op == 'read':
+                x = values[index]
+            elif op == 'add':
+                x = x + values[index]
+            elif op == 'concat':
+                x = torch.cat((x, values[index]), dim=1)
+            else:
+                x = self.blocks[index](x)
+        return x
+
+
+def model(algorithm, inputs, outputs, layers=None):
+    if layers is None:
+        layers = default_layers(algorithm)
+    operations = plan(algorithm, layers, inputs, outputs)
+    if any(kind == 'save' for kind, _ in operations):
+        return BranchedModel(operations)
+    modules = [MODULES[kind](*args) for kind, args in operations]
+    # Preserve the unprefixed weight and bias keys in existing logistic checkpoints.
+    return modules[0] if algorithm == 'logistic' else nn.Sequential(*modules)
 
 
 def train(config, data, report):
@@ -40,7 +74,7 @@ def train(config, data, report):
     torch.set_num_threads(2)
     torch.manual_seed(42)
     x, y, train_ids, val_ids, meta = split(algorithm, data)
-    net = model(algorithm, len(meta['columns']), len(meta['classes'])).to(device)
+    net = model(algorithm, len(meta['columns']), len(meta['classes']), config.get('layers')).to(device)
     x, y = torch.from_numpy(x).to(device), torch.from_numpy(y).to(device)
     train_ids = torch.tensor(train_ids, device=device)
     val_ids = torch.tensor(val_ids, device=device)
@@ -75,7 +109,9 @@ def train(config, data, report):
     count = len(meta['classes'])
     pairs = y[val_ids] * count + torch.cat(final_predictions)
     matrix = torch.bincount(pairs.cpu(), minlength=count**2).reshape(count, count).tolist()
-    validation = dict(classes=meta['classes'], train=len(train_ids), matrix=matrix)
+    validation = dict(
+        classes=meta['classes'], features=len(meta['columns']), train=len(train_ids), matrix=matrix
+    )
     output = io.BytesIO()
     torch.save(
         dict(

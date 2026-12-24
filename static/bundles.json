@@ -35,6 +35,9 @@
     "js/home.js",
     "js/platform/shell.js",
     "js/platform/overview.js",
+    "js/platform/architecture.js",
+    "js/platform/graph.js",
+    "js/platform/designer.js",
     "js/platform/training.js",
     "js/platform/jobs.js",
     "js/platform/compute.js",
@@ -80,6 +83,8 @@
     "css/guide.css",
     "css/flows.css",
     "css/platform.css",
-    "css/training.css"
+    "css/training.css",
+    "css/architecture.css",
+    "css/designer.css"
   ]
 }

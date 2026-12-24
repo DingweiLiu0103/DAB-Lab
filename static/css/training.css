@@ -1,9 +1,8 @@
-.training-layout{grid-template-columns:minmax(0,1.45fr) minmax(285px,1fr);align-items:start}
-#training-form>.inline-error:empty,#train-warning:empty{display:none}
-#training-form>small{margin-top:-10px;line-height:1.65}
+.training-layout{grid-template-columns:minmax(305px,1fr) minmax(0,1.45fr);align-items:start}
+#training-form .inline-error:empty,#train-warning:empty{display:none}
+#train-hint{margin-top:-10px;line-height:1.65}
 #training-form .training-pair{gap:16px}
 #train-resource>small{margin-top:18px}
-#train-description small{margin-top:12px}
 .studio-submit{border-top:1px solid var(--line);padding-top:18px}
 .studio-submit small{margin:0}
 .algorithm-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -53,6 +52,10 @@
 }
 @media screen and (max-width:740px){
   .training-layout{grid-template-columns:minmax(0,1fr)}
+  .training-settings,.training-side{display:contents}
+  .training-settings>section:first-child{order:-3}
+  #train-network{order:-2}
+  .train-run{order:-1}
   .studio-submit button{width:100%}
   .studio .job-score{padding:0;min-width:0}
   .job-facts{grid-template-columns:repeat(2,minmax(0,1fr))}

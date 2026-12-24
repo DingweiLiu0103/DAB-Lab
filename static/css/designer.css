@@ -1,0 +1,135 @@
+/* Shared training form, full-width editor view. */
+.training-layout.designing{display:block}
+.designing .training-settings,.designing .training-side>:not(#train-network){display:none}
+.designing #train-network{padding:0;overflow:hidden}
+.designer{display:grid;grid-template-columns:clamp(184px,20%,246px) minmax(0,1fr) clamp(244px,26%,316px);min-height:0}
+.designer :is(button,input,select){font:inherit}
+.designer :is(button,input,select):disabled{cursor:not-allowed}
+.designer .design-palette,.designer .design-inspector{min-width:0;padding:20px 16px}
+.designer .design-palette{border-right:1px solid var(--line)}
+.designer .design-inspector{border-left:1px solid var(--line)}
+#train-network .designer h2{font-size:1rem;margin:0 0 14px}
+.design-palette select{padding-inline:8px;font-size:.94rem}
+#train-network .design-palette h2{margin:22px 0 12px;padding-top:18px;border-top:1px solid var(--line)}
+.design-parts{display:grid;gap:10px}
+.design-parts button{display:flex;align-items:center;gap:9px;border:1px solid var(--line);border-radius:10px;
+  padding:12px 9px;background:var(--surface);min-width:0;text-align:left}
+.design-parts button:hover:enabled,.designer .design-node:has(button:hover){border-color:var(--accent);background:var(--soft)}
+.design-parts button>svg,.design-node button>svg{margin-left:auto;stroke-width:3.4;color:var(--muted)}
+.designer .design-parts small{font-size:.8rem;margin:1px 0 0}
+.designer .design-palette p{font-size:.87rem;margin-top:18px}
+.designer .design-palette .text-btn{margin-top:22px}
+.designer :is(#design-rule,#design-source){margin-top:8px;line-height:1.65}
+.design-board{min-width:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:clamp(620px,calc(100dvh - 112px),1050px)}
+.design-bar{display:flex;align-items:center;padding:9px 14px;border-bottom:1px solid var(--line);gap:6px}
+#design-total{font-size:.86rem;color:var(--muted);flex:1}
+.design-bar b{margin-right:7px}
+.design-bar [data-op=redo] svg{transform:scaleX(-1)}
+.design-scroll{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;background-color:var(--wash);
+  background-image:radial-gradient(color-mix(in srgb,var(--muted) 23%,transparent) .8px,transparent 1px);background-size:17px 17px}
+.design-scroll:focus-visible{outline-offset:-3px}
+.design-flow{display:flex;min-height:100%;width:max-content;min-width:100%;align-items:flex-start;justify-content:center}
+.tensor-graph,.network-map .tensor-graph{display:block;flex:none;stroke:none;width:100%;height:auto}
+.network-map:has(.tensor-graph){max-height:410px;overflow:auto}
+.network-map .tensor-graph{min-width:330px;max-width:560px}
+.tensor-graph .graph-edge path,.tensor-graph .wire-preview{stroke:var(--muted);stroke-width:1.6;stroke-opacity:.8;fill:none}
+.tensor-graph .graph-edge.bypass path{stroke:var(--branch);stroke-dasharray:5 3}
+.tensor-graph .graph-edge.linked path,.tensor-graph .wire-preview{stroke:var(--accent);stroke-width:2;stroke-opacity:1}
+.tensor-graph .wire-preview{pointer-events:none;stroke-dasharray:5 4}
+.layer-flow:has([data-kind=merge]) .layer-node::before,.layer-flow:has([data-kind=merge]) .layer-node::after{display:none}
+.tensor-graph,.designer{--branch:light-dark(#b75114,#ffa665)}
+.tensor-graph .design-node{--tone:var(--accent);position:relative;height:calc(100% - 10px);margin:5px 6px;background:var(--surface);
+  border-radius:11px;border:1px solid var(--control-line);box-shadow:0 2px 4px #1226470d;stroke:none}
+.tensor-graph [data-kind=conv]{--tone:light-dark(#7045ce,#c0a3ff)}
+.tensor-graph :is([data-kind=pool],[data-kind=output]){--tone:var(--green)}
+.tensor-graph [data-kind=merge]{--tone:var(--branch);background:color-mix(in srgb,var(--tone) 5%,var(--surface))}
+.tensor-graph [data-kind=flatten]{--tone:var(--muted)}
+.tensor-graph .design-node.chosen,.tensor-graph .design-node.target{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 17%,transparent)}
+.tensor-graph .design-node:is(.invalid,.blocked){outline:2px solid var(--red)}
+.tensor-body{display:flex;align-items:center;position:relative;width:100%;height:100%;gap:10px;border:none;color:var(--ink);text-align:left;padding:5px 15px 5px 9px;background:none}
+.tensor-graph .tensor-glyph{width:56px;height:49px;stroke:var(--tone);stroke-width:1.25;fill:none}
+.tensor-graph .tensor-glyph path{stroke:var(--tone);stroke-opacity:1;stroke-width:1.15}
+.tensor-graph .tensor-glyph :is(rect,circle){fill:color-mix(in srgb,var(--tone) 13%,var(--surface));stroke:var(--tone)}
+.tensor-graph .tensor-glyph .tensor-patch{fill:var(--tone)}
+.tensor-text{flex:1;min-width:0}
+.tensor-text>span:first-child{display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:13px}
+.tensor-text em{color:var(--tone);font-size:12px;font-weight:650;font-style:normal;white-space:nowrap}
+.studio .tensor-text small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px;margin-top:1px}
+.tensor-text .layer-shape{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.design-node .graph-port{position:absolute;right:-6px;top:calc(50% - 10px);width:20px;height:20px;padding:0;border:1px solid var(--tone);
+  border-radius:50%;background:var(--surface);color:var(--tone);font:600 15px/1 var(--ui);cursor:crosshair;touch-action:none}
+.design-node .graph-port:is(:hover,.armed){background:var(--tone);color:var(--surface)}
+.design-gap{cursor:crosshair;fill:transparent;stroke:none}
+.design-gap path,.design-gap circle{opacity:0}
+.design-gap:is(.target,.blocked){--mark:var(--accent)}
+.design-gap.blocked{--mark:var(--red)}
+.design-gap:is(.target,.blocked) path,.design-gap:is(.target,.blocked) circle{opacity:1;stroke:var(--mark);stroke-width:2;fill:var(--surface)}
+.designer [data-op=example]{margin-top:20px;width:100%;color:var(--accent);background:var(--soft);border:none;font-size:.9rem}
+.designer .layer-tools [data-op=fork]{grid-column:1/-1;background:var(--soft);color:var(--accent);border-color:transparent}
+#design-weights:not(:empty){border-top:1px solid var(--line);padding:12px 0;font-size:.85rem}
+#design-weights div{display:grid;grid-template-columns:74px 1fr minmax(44px,auto);text-align:right;gap:8px;margin-top:7px;color:var(--secondary);font-size:.8rem}
+#design-weights span{text-align:left}
+#design-weights progress{margin-top:6px}
+.design-status{padding:10px 14px;border-top:1px solid var(--line);font-size:.87rem;color:var(--green)}
+.design-status.invalid{color:var(--red);background:var(--error-bg)}
+.design-parts button:enabled,.design-node .tensor-body[data-layer]{cursor:grab;user-select:none;touch-action:none;-webkit-touch-callout:none}
+.design-bar{flex-wrap:wrap}
+.design-bar [data-scale]{font-size:.88rem;padding:4px;min-width:26px}
+.design-bar [data-scale=fit]{font-variant-numeric:tabular-nums}
+#tensor-toggle{font-size:.85rem;min-height:30px;padding:4px 8px}
+#tensor-toggle[aria-pressed=true]{color:var(--accent);border-color:var(--accent);background:var(--soft)}
+.design-flow{cursor:grab;user-select:none}
+.design-flow:active{cursor:grabbing}
+.tensor-size{display:none}
+.show-tensors .design-node:not(.chosen,.invalid,.blocked,.target,:hover){border-color:transparent;background:transparent;box-shadow:none}
+.show-tensors .tensor-glyph{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:80px;height:100%}
+.show-tensors .tensor-text>small{display:none}
+.show-tensors .tensor-text b{font-size:13px;margin-left:6px}
+.show-tensors .tensor-text em{margin-top:-15px;font-size:12px}
+.show-tensors .tensor-size{display:block;position:absolute;right:19px;top:52%;font-size:11px;color:var(--muted)}
+.show-tensors .tensor-text{padding-right:4px}
+.designer.dragging,.designer.dragging button{cursor:grabbing;user-select:none}
+.designer .moving{opacity:.4}
+.design-ghost{position:fixed;left:0;top:0;background:var(--primary);color:var(--on-primary);padding:9px 16px;
+  border-radius:10px;font-weight:600;pointer-events:none;box-shadow:0 6px 16px #19243930;z-index:8}
+#design-selection{border-radius:10px;background:var(--wash);padding:12px}
+#design-selection>div{display:flex;gap:8px;align-items:center}
+#design-selection small{margin:12px 0 3px}
+#design-selection strong{color:var(--accent);font-weight:550;font-size:.92rem}
+.designer .layer-edit{padding:18px 0}
+.designer .layer-fields,.designer .layer-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.designer .layer-tools{border-top:1px solid var(--line);padding-top:16px;gap:8px}
+.designer .layer-tools .btn{margin:0;font-size:.87rem;min-height:35px}
+.designer .layer-slide{margin:0 0 16px}
+.designer .layer-fields label:last-child:nth-child(odd){grid-column:1/-1}
+@container (max-width:810px){
+  .designer [data-op=example]{margin:0;width:auto}
+  .designer{grid-template-columns:minmax(0,1fr) 232px}
+  .designer .design-palette{grid-column:1/-1;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px;border:0;border-bottom:1px solid var(--line)}
+  .design-palette :is(h2,p,#design-rule),.designer .design-parts small,.design-parts button>svg{display:none}
+  .design-palette .field{display:flex;align-items:center;gap:6px;white-space:nowrap;font-size:.85rem}
+  .designer #design-source{order:1;margin:0;flex-basis:100%}
+  .designer .design-parts{display:flex;flex-wrap:wrap;gap:6px}
+  .design-parts button{padding:5px 8px;font-size:.86rem;gap:4px}
+  .design-parts .layer-glyph{width:24px;height:24px}
+  .designer .design-palette .text-btn{margin:0 0 0 auto;font-size:.85rem}
+  .design-board{height:clamp(530px,calc(100dvh - 220px),820px)}
+}
+@container (max-width:620px){
+  .designer{grid-template-columns:minmax(0,1fr)}
+  .design-board{height:clamp(360px,52dvh,560px)}
+  .designer .design-inspector{padding:14px;border:0;border-top:1px solid var(--line)}
+  .design-inspector h2{display:none}
+  #design-selection{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;justify-content:space-between;padding:8px}
+  #design-selection small{display:none}
+  .designer .design-parts{order:2;width:100%}
+  .design-parts button{flex:1;justify-content:center;padding-inline:3px}
+  .designer .design-palette{gap:8px;padding:10px}
+  .designer .design-palette .field{font-size:0;gap:0}
+  .designer .design-palette select{font-size:.9rem;min-height:35px;padding-block:6px}
+  .designer .design-palette .text-btn svg{display:none}
+  .design-bar{padding:4px 8px;gap:2px}
+  .design-bar b{font-size:.82rem;white-space:nowrap}
+  .design-status{padding:7px 10px}
+  .designer .layer-fields :is(input,select){font-size:16px}
+}

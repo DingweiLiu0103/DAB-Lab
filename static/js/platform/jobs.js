@@ -109,5 +109,5 @@ function jobDetails(validation){
     `<div class="studio">${trainingAlert()}
       ${studioSection(label,detail,detailLink)}
       <div class="studio-actions">${validation&&done?action(icon('download')+' 导出指标','studio-export',id):''}${jobButtons(job)}</div>
-      ${validation&&done?validationScores(job.validation):''}${info}</div>`;
+      ${validation&&done?validationScores(job.validation):''}${info}${networkReport(config,job.validation)}</div>`;
 }

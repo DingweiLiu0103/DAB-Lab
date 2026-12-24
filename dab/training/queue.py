@@ -10,8 +10,9 @@ import uuid
 from contextlib import closing, contextmanager
 from pathlib import Path
 
+from .architecture import DEFAULTS, default_layers, plan
+
 MAX_BYTES = 16 * 1024**2
-ALGORITHMS = ('logistic', 'mlp', 'cnn')
 LEASE = 20
 
 
@@ -41,11 +42,11 @@ def decode(encoded, kind):
 
 
 def validate(body):
-    if set(body) - {'name', 'algorithm', 'device', 'epochs', 'lr', 'source', 'data', 'dataset_id'}:
+    if set(body) - {'name', 'algorithm', 'device', 'epochs', 'lr', 'source', 'data', 'dataset_id', 'layers'}:
         raise ValueError('未知训练参数')
     name = clean_name(body.get('name'))
     algorithm = body.get('algorithm')
-    if not isinstance(algorithm, str) or algorithm not in ALGORITHMS:
+    if not isinstance(algorithm, str) or algorithm not in DEFAULTS:
         raise ValueError('不支持的训练算法')
     if body.get('device') not in ('cpu', 'cuda'):
         raise ValueError('请选择 CPU 或 GPU')
@@ -54,6 +55,9 @@ def validate(body):
     if type(body.get('lr')) not in (float, int) or not 0.0001 <= body['lr'] <= 0.1:
         raise ValueError('学习率应在 0.0001–0.1 之间')
     config = dict(body, name=name)
+    config.setdefault('layers', default_layers(algorithm))
+    # Only the isolated trainer decodes files. Check the lower bound here, then the exact sizes there.
+    plan(algorithm, config['layers'], 4 if body.get('source') == 'sample' else None, 2)
     encoded = config.pop('data', None)
     data = None
     if body.get('source') == 'dataset':
@@ -181,6 +185,12 @@ class Queue:
             worker = self.online(db)
             if not worker:
                 raise ValueError('训练服务离线，请检查 trainer 容器')
+            if config['layers'] != DEFAULTS[config['algorithm']] and not worker.get('custom_layers'):
+                raise ValueError('请先将训练服务升级到支持自定义网络结构的版本')
+            if not worker.get('branches') and any(
+                'source' in layer or layer['type'] == 'merge' for layer in config['layers']
+            ):
+                raise ValueError('请先将训练服务升级到支持分支连接的版本')
             if config['device'] == 'cuda' and not worker.get('gpu'):
                 raise ValueError('当前训练服务没有可用的 CUDA 设备')
             if config['source'] == 'dataset':

@@ -1,11 +1,11 @@
 // All modules use the same session, router, modal and background-task list.
 const platformPages={
-  home:overviewPage, 'training-data':trainingDataPage, algorithms:algorithmPage, training:trainingPage,
+  home:overviewPage, 'training-data':trainingDataPage, algorithms:algorithmPage, designer:trainingPage, training:trainingPage,
   jobs:jobsPage, registry:registryPage, validation:validationPage, reports:reportIndexPage,
   compute:computePage, scheduler:schedulerPage, users:usersPage, settings:platformSettingsPage
 };
 const workspaceGroups=[
-  ['模型开发',['training-data','algorithms','training','jobs','registry']],
+  ['模型开发',['training-data','algorithms','designer','training','jobs','registry']],
   ['模型评测',['experiments','assistant','datasets','models','reports','protocol']],
   ['算力中心',['compute','scheduler']],
   ['系统管理',['users','settings']]
@@ -14,6 +14,8 @@ Object.assign(paths,{
   home:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
   data:'M4 6c0-4 16-4 16 0s-16 4-16 0v12c0 4 16 4 16 0V6M4 12c0 4 16 4 16 0',
   algorithms:'M4 3h5v5H4zM15 16h5v5h-5zM4 16h5v5H4zM15 3h5v5h-5zM6.5 8v8m3-10.5H15m2.5 3v7M9 18.5h6',
+  designer:'M3 3h7v6H3zM14 15h7v6h-7zM6.5 9v6a3 3 0 0 0 3 3H14M14 5h7m-3.5-3.5v7',
+  grip:'M9 5v.3M15 5v.3M9 12v.3M15 12v.3M9 19v.3M15 19v.3',
   training:'M12 3v3M5 7l3 2M19 7l-3 2M5 17l3-2M19 17l-3-2M12 18v3M10 9l5 3-5 3ZM12 6a6 6 0 1 0 .01 0',
   jobs:'M9 6h12M9 12h12M9 18h12M3 5l1 1 2-2m-3 8h2m-2 6h2',
   experiments:'M9 3h6M10 3v6l-6.4 10a1.5 1.5 0 0 0 1.3 2h14.2a1.5 1.5 0 0 0 1.3-2L14 9V3M7 14h10',

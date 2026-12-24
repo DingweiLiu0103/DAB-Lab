@@ -161,6 +161,7 @@ function paint(html, force = false) {
   const scrolls = samePage?$$(scrollable).map(el => [el.scrollLeft,el.scrollTop]):[];
   const y = samePage?window.scrollY:0;
   if(main.querySelector('.assistant-panel'))disposeAssistant();
+  main.querySelector('#training-form')?.network?.dispose();
   main.innerHTML = html; lastView = html;
   if(route.page==='datasets')draftFilter();
   const search=main.querySelector('#ds-search')||main.querySelector('input[type=search]');
@@ -204,7 +205,7 @@ function render(force = false) {
   }
   if(Object.hasOwn(platformPages,route.page)){
     paint(platformPages[route.page](),force);
-    if(route.page==='training')syncTrainingForm();
+    if(route.trainingOptions)syncTrainingForm();
     return;
   }
   if(route.page==='assistant'){
@@ -279,7 +280,11 @@ function routeChanged() {
   if(next.id!==route.id){detail=null;comparison=null;ui.detailTab='results';ui.resultFilter='all';ui.resultSearch='';ui.selectedLog='';}
   if (next.reportKey!==route.reportKey) resetReport();
   if(route.page!==next.page)clearPlatformFilters();
-  route=next;lastView='';
+  // Both routes use the same live form, including the file input. Never serialize it.
+  const switchEditor=route.trainingOptions&&next.trainingOptions&&route.page!==next.page&&
+    (!next.trainingOptions.size||next.trainingOptions.toString()===$('#training-form')?.dataset.options);
+  if(!switchEditor)lastView='';
+  route=next;
   if(route.id) paint('<div class="loading">正在加载实验…</div>');
   else if(route.jobId&&!state.training?.jobs.some(j=>j.id===route.jobId))paint('<div class="loading">正在读取任务…</div>');
   else render();

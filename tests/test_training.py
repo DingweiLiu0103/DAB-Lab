@@ -9,6 +9,7 @@ import unittest
 import zipfile
 from unittest.mock import patch
 
+from dab.training.architecture import default_layers, plan
 from dab.training.queue import Queue, validate
 
 JOB = dict(name='合成样例', algorithm='logistic', device='cpu', epochs=3, lr=0.01, source='sample')
@@ -18,6 +19,76 @@ class QueueTests(unittest.TestCase):
     def setUp(self):
         self.queue = Queue(self.enterContext(tempfile.TemporaryDirectory()))
         self.cpu = dict(gpu=None, torch='test')
+
+    def test_layer_snapshots(self):
+        q = self.queue
+        layers = default_layers('mlp')
+        layers[0].update(units=48, activation='gelu', dropout=15)
+        job = dict(JOB, algorithm='mlp', layers=layers)
+        q.heartbeat('one', self.cpu)
+        with self.assertRaisesRegex(ValueError, '升级'):
+            q.submit(job)
+        q.heartbeat('one', dict(self.cpu, custom_layers=True))
+        ident = q.submit(job)['id']
+        layers.clear()
+        self.assertEqual(q.claim('one'), ident)
+        config, _ = q.inputs(ident)
+        self.assertEqual(config['layers'][0]['units'], 48)
+        self.assertEqual(q.state()['jobs'][0]['config'], config)
+        self.assertEqual(validate(dict(JOB, algorithm='mlp'))[0]['layers'][0]['units'], 64)
+
+    def test_reject_invalid_structures(self):
+        dense, _ = default_layers('mlp')
+        conv, pool, *_ = default_layers('cnn')
+        for algorithm, layers in [
+            ('mlp', None),
+            ('mlp', []),
+            ('logistic', [dense]),
+            ('mlp', [conv]),
+            ('mlp', [dense] * 13),
+            ('mlp', [dict(dense, units=True)]),
+            ('mlp', [dict(dense, activation='other')]),
+            ('mlp', [dict(dense, dropout=91)]),
+            ('mlp', [dict(dense, inputs=7)]),
+            ('mlp', [dict(dense, units=1024)] * 6),
+            ('cnn', [pool]),
+            ('cnn', [conv, dense, pool]),
+            ('cnn', [conv] + [pool] * 6),
+            ('cnn', [dict(conv, padding=3)]),
+            ('cnn', [dict(conv, stride=0)]),
+            ('cnn', [conv, dict(pool, mode='other')]),
+            ('cnn', [dict(conv, channels=128)] * 5),
+        ]:
+            with self.subTest(algorithm=algorithm, layers=layers), self.assertRaises(ValueError):
+                validate(dict(JOB, algorithm=algorithm, layers=layers))
+        with self.assertRaisesRegex(ValueError, '400 万'):
+            plan('cnn', [dict(conv, channels=128)], 0, 50)
+
+    def test_branch_validation(self):
+        dense, _ = default_layers('mlp')
+        conv, pool, *_ = default_layers('cnn')
+        merge = dict(type='merge', mode='add', skip=1)
+        for layers in [
+            [dense, dict(dense, source=0)],
+            [dense, dict(dense, source=2), merge],
+            [dense, dense, dict(merge, skip=True)],
+            [dense, dense, dict(merge, skip=2)],
+            [dense, dense, dict(merge, mode='other')],
+            [dense, dict(dense, units=1), merge],
+        ]:
+            with self.subTest(layers=layers), self.assertRaises(ValueError):
+                plan('mlp', layers, 4, 2)
+        with self.assertRaisesRegex(ValueError, '高和宽'):
+            plan('cnn', [conv, pool, dict(merge, mode='concat')], 0, 2)
+        with self.assertRaises(ValueError):
+            plan('cnn', [conv, dense, dict(dense, source=0), merge], 0, 2)
+        sample = [dense, dict(merge, skip=0)]
+        plan('mlp', sample, None, 2)
+        with self.assertRaisesRegex(ValueError, '相加'):
+            plan('mlp', sample, 4, 2)
+        self.queue.heartbeat('one', dict(self.cpu, custom_layers=True))
+        with self.assertRaisesRegex(ValueError, '分支'):
+            self.queue.submit(dict(JOB, algorithm='mlp', layers=[dense, dense, merge]))
 
     def test_old_workspace_migration(self):
         with self.queue.open(True) as db:
@@ -121,6 +192,63 @@ class QueueTests(unittest.TestCase):
 
 @unittest.skipUnless(importlib.util.find_spec('torch') and importlib.util.find_spec('numpy'), 'trainer deps')
 class TrainingTests(unittest.TestCase):
+    def test_branch_training_and_reload(self):
+        import torch
+
+        from dab.training.run import model, train
+
+        dense, _ = default_layers('mlp')
+        conv, pool, *_ = default_layers('cnn')
+        merge = dict(type='merge', mode='concat', skip=1)
+        for algorithm, layers, shape, incoming in [
+            ('mlp', [dense, dict(dense, source=0, units=11), merge], (3, 4), 75),
+            ('cnn', [conv, conv, dict(merge, mode='add'), pool], (2, 3, 32, 32), 4096),
+            ('cnn', [conv, pool, dense, dict(dense, source=2), dict(merge, skip=3)], (2, 3, 32, 32), 128),
+        ]:
+            with self.subTest(algorithm=algorithm, incoming=incoming):
+                config = dict(JOB, algorithm=algorithm, layers=layers, epochs=1)
+                data, report = train(config, None, lambda _: None)
+                saved = torch.load(io.BytesIO(data), map_location='cpu', weights_only=True)
+                net = model(algorithm, report['features'], 2, saved['config']['layers'])
+                net.load_state_dict(saved['state_dict'])
+                self.assertEqual(net.blocks[-1].in_features, incoming)
+                x = torch.randn(shape)
+                result = net(x)
+                if algorithm == 'mlp':
+                    a = net.blocks[1](net.blocks[0](x))
+                    b = net.blocks[3](net.blocks[2](x))
+                    torch.testing.assert_close(result, net.blocks[-1](torch.cat((b, a), dim=1)))
+                result.sum().backward()
+                self.assertTrue(all(p.grad is not None for p in net.parameters()))
+
+    def test_custom_networks(self):
+        import torch
+
+        from dab.training.run import model, train
+
+        dense = dict(default_layers('mlp')[0], units=11, activation='gelu', dropout=10)
+        conv, pool, *_ = default_layers('cnn')
+        layers = [
+            dict(conv, channels=7, kernel=5, stride=2, padding=0, activation='tanh'),
+            dict(pool, mode='avg', size=3),
+            dense,
+        ]
+        for algorithm, structure, shape, incoming in [
+            ('mlp', [dense], (3, 4), 4),
+            ('cnn', layers, (3, 3, 32, 32), 7 * 6 * 6),
+        ]:
+            with self.subTest(algorithm=algorithm):
+                config = dict(JOB, algorithm=algorithm, layers=structure, epochs=1)
+                data, report = train(config, None, lambda _: None)
+                saved = torch.load(io.BytesIO(data), map_location='cpu', weights_only=True)
+                net = model(algorithm, report['features'], 2, saved['config']['layers'])
+                net.load_state_dict(saved['state_dict'])
+                self.assertEqual(net[-4].in_features, incoming)
+                self.assertIsInstance(net[-3], torch.nn.GELU)
+                self.assertEqual(net[-2].p, 0.1)
+                self.assertEqual(net[-1].in_features, 11)
+                self.assertEqual(tuple(net(torch.zeros(shape)).shape), (3, 2))
+
     def test_recipes_and_portable_weights(self):
         import torch
 

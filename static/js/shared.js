@@ -10,7 +10,7 @@ const secondsText = n => n==null ? '—' : secondsValue(n)+' s';
 const date = v => v ? new Date(v).toLocaleString('zh-CN', {month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit'}) : '—';
 const json = value => JSON.stringify(value, null, 2);
 const names = {
-  home:'工作台首页', 'training-data':'数据集管理', algorithms:'算法中心', training:'模型训练', jobs:'训练任务',
+  home:'工作台首页', 'training-data':'数据集管理', algorithms:'算法中心', designer:'模型编辑工作台', training:'模型训练', jobs:'训练任务',
   registry:'模型管理', validation:'模型验证报告', experiments:'实验记录', assistant:'评测助手',
   report:'实验报告', datasets:'评测题集', models:'模型连接', reports:'评测报告', protocol:'评测说明',
   compute:'GPU 监控', scheduler:'资源调度', users:'用户管理', settings:'系统设置'
@@ -101,7 +101,7 @@ function readRoute() {
   const jobId=['jobs','validation'].includes(page)&&/^[a-f0-9]{32}$/.test(id)?id:'';
   const target=page==='report'&&!reportKey?'reports':Object.hasOwn(names,page)?page:'home';
   return {page:target, id:page === 'experiments' && id ? id : null,
-          jobId, trainingOptions:page==='training'?new URLSearchParams(query):null,
+          jobId, trainingOptions:['training','designer'].includes(page)?new URLSearchParams(query):null,
           reportKey,history:reportKey?historyOptions(query):null,batchId:page==='report' && id!=='compare' ? id : '', ids:id==='compare' ? (comparisonIds||'').split(',') : [], baseline};
 }
 

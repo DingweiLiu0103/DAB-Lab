@@ -64,7 +64,7 @@ def probe():
     optimizer.step()
     if not weight.item() < 1:
         raise RuntimeError('优化器自检失败')
-    return {'gpu': gpu, 'torch': str(torch.__version__)}
+    return {'gpu': gpu, 'torch': str(torch.__version__), 'custom_layers': True, 'branches': True}
 
 
 def supervise(queue, ident, beat):

@@ -25,7 +25,7 @@ function algorithmPage(){
     <span class="studio-symbol">${icon(spec.glyph)}</span><small>${spec.category}</small>
     <h2>${spec.name}</h2><p>${spec.description}</p>
     <dl><dt>数据类型</dt><dd>${spec.kind==='csv'?'数值表格 · CSV':'分类图片 · ZIP'}</dd>
-    <dt>网络结构</dt><dd>${spec.structure}</dd><dt>默认学习率</dt><dd>${spec.lr}</dd></dl>
+    <dt>默认结构</dt><dd>${spec.structure}</dd><dt>默认学习率</dt><dd>${spec.lr}</dd></dl>
     ${studioLink('training?algorithm='+id,'使用此算法','arrow','btn')}</section>`).join('');
   return heading('算法中心','选择适合数据类型的分类算法，进入训练配置。',studioLink('training-data','管理数据集','right','btn'))+
     `<div class="studio"><div class="algorithm-grid">${cards}</div>
@@ -74,10 +74,15 @@ function uploadTrainingData(){
 }
 
 // Keep the live form in the DOM across polling, including file handles and IME composition.
+function trainingHeading(designing){
+  return designing?heading(names.designer,'',studioLink('training','配置训练','arrow','btn primary')):
+    heading('模型训练','',action(icon('guide')+' 训练向导','guide-topic','training','btn')+studioLink('jobs','训练任务','right','btn'));
+}
 function trainingPage(){
-  return heading('模型训练','',action(icon('guide')+' 训练向导','guide-topic','training','btn')+studioLink('jobs','训练任务','right','btn'))+
-    `<div class="studio training-layout">
-      <form class="studio-section studio-form" id="training-form">
+  return trainingHeading(false)+
+    `<form class="studio training-layout" id="training-form">
+      <div class="studio training-settings">
+      <section class="studio-section studio-form">
         <h2>新建训练</h2>
         <label class="field">任务名称<input id="train-name" required maxlength="60" placeholder="例如：客户流失预测"></label>
         <label class="field">训练算法<select id="train-algorithm">
@@ -86,6 +91,8 @@ function trainingPage(){
         <label class="field">训练数据<select id="train-source" required></select></label>
         <input type="file" id="train-file" hidden aria-label="临时上传训练数据">
         <small id="train-hint"></small>
+      </section>
+      <section class="studio-section studio-form train-run">
         <label class="field">计算设备<select id="train-device">
           <option value="cpu">CPU</option><option value="cuda" disabled>GPU 不可用</option>
         </select></label>
@@ -94,23 +101,26 @@ function trainingPage(){
           <label class="field">学习率<input type="number" id="train-lr" min="0.0001" max="0.1" step="any" value="0.01" required></label>
         </div>
         <div id="train-warning"></div>
+        <div id="layer-error" class="layer-error" role="alert"></div>
         <div id="training-error" class="inline-error" role="alert"></div>
         <div class="studio-submit"><small>最多 100 轮 · 运行上限 30 分钟</small>
           <button class="btn primary" type="submit" id="train-submit" disabled>${icon('run')} 提交训练</button></div>
-      </form>
-      <aside class="studio training-side">
+      </section>
+      ${studioSection('训练资源','<div id="train-resource"></div>',studioLink('scheduler','队列','right'))}
+      </div>
+      <div class="studio training-side">
+        <section class="studio-section" id="train-network" aria-label="网络结构"></section>
         ${studioSection('算法说明','<div id="train-description"></div>',studioLink('algorithms','算法中心','right'))}
-        ${studioSection('训练资源','<div id="train-resource"></div>',studioLink('scheduler','队列','right'))}
         ${studioSection('验证方式','<p>每类留出约 20% 的样本用于验证。每轮记录训练损失和验证准确率，完成后生成分类报告，保存最后一轮权重。</p>')}
-      </aside>
-    </div>`;
+      </div>
+    </form>`;
 }
 let submittingTraining=false;
 function syncTrainingForm(){
   const form=$('#training-form');
   if(!form)return;
   const t=state.training,choice=$('#train-algorithm'),source=$('#train-source'),file=$('#train-file');
-  const device=$('#train-device'),submit=$('#train-submit'),learningRate=$('#train-lr');
+  const device=$('#train-device'),learningRate=$('#train-lr');
   const updateHint=()=>{
     const kind=trainingAlgorithms[choice.value].kind,upload=source.value==='upload';
     file.hidden=!upload;
@@ -131,19 +141,22 @@ function syncTrainingForm(){
         ...datasets.map(d=>new Option(d.name+(d.owner?' · '+d.owner:''),d.id)));
       source.value=preferred;
       updateHint();
-      $('#train-description').innerHTML=`<b>${spec.name}</b><p>${spec.description}</p><small>${spec.structure}</small>`;
+      $('#train-description').innerHTML=`<b>${spec.name}</b><p>${spec.description}</p>`;
     }
   }
   if(!form.dataset.ready){
     form.dataset.ready='1';
     const options=route.trainingOptions;
+    form.dataset.options=options.toString();
     const prior=t.jobs.find(j=>j.id===options.get('from'))?.config;
     const datasetId=prior?.dataset_id||options.get('dataset');
     const dataset=t.datasets.find(d=>d.id===datasetId);
     const algorithm=prior?.algorithm||options.get('algorithm');
-    choice.value=Object.hasOwn(trainingAlgorithms,algorithm)?algorithm:dataset?.kind==='zip'?'cnn':'logistic';
+    const example=route.page==='designer'&&!options.size;
+    choice.value=Object.hasOwn(trainingAlgorithms,algorithm)?algorithm:example||dataset?.kind==='zip'?'cnn':'logistic';
     learningRate.value=prior?.lr||trainingAlgorithms[choice.value].lr;
     updateChoices(datasetId||(prior?.source==='upload'?'upload':'sample'));
+    setupNetwork(form,example?{algorithm:'cnn',layers:branchExample('cnn')}:prior);
     if(prior){
       $('#train-name').value=prior.name.slice(0,55)+' · 复训';
       $('#train-epochs').value=prior.epochs;
@@ -156,25 +169,38 @@ function syncTrainingForm(){
       const compatible=file.accept==='.'+spec.kind;
       if(!compatible)file.value='';
       updateChoices(compatible?value:value==='upload'?'upload':'sample');
+      form.network.resetSelection();
+      syncTrainingForm();
     };
-    source.onchange=()=>{file.value='';updateHint();};
+    source.onchange=()=>{file.value='';updateHint();form.network.update();syncTrainingForm();};
     device.onchange=syncTrainingForm;
     form.onsubmit=submitTraining;
   }else updateChoices(source.value);
+  const designing=route.page==='designer';
+  if(designing!==form.classList.contains('designing')){
+    form.classList.toggle('designing',designing);
+    $('#main .heading').outerHTML=trainingHeading(designing);
+    form.network.changeView(designing);
+  }
   const gpu=t.worker?.gpu;
   device.options[1].disabled=!gpu;
   device.options[1].textContent=gpu?'GPU · '+gpu:'GPU 不可用';
   const unavailable=device.value==='cuda'&&!gpu;
-  submit.disabled=!t.worker||unavailable||submittingTraining;
+  syncTrainingSubmit();
   $('#train-warning').innerHTML=trainingAlert()+(unavailable?'<div class="note warn">GPU 不可用，请重新选择设备。</div>':'');
   $('#train-resource').innerHTML=hardwareSummary()+`<small>排队中 ${fmt(t.waiting)} · 同时运行 1 个任务</small>`;
 }
+function syncTrainingSubmit(){
+  const worker=state.training.worker;
+  $('#train-submit').disabled=!worker||($('#train-device').value==='cuda'&&!worker.gpu)||
+    submittingTraining||!!$('#training-form').network.error;
+}
 async function submitTraining(event){
   event.preventDefault();
-  if(submittingTraining||$('#train-submit').disabled||activeGuide?.id==='training')return;
+  if(route.page!=='training'||submittingTraining||$('#train-submit').disabled||activeGuide?.id==='training')return;
   const form=event.target,source=$('#train-source').value;
   const body={name:$('#train-name').value.trim(),algorithm:$('#train-algorithm').value,device:$('#train-device').value,
-    epochs:$('#train-epochs').valueAsNumber,lr:$('#train-lr').valueAsNumber,source};
+    epochs:$('#train-epochs').valueAsNumber,lr:$('#train-lr').valueAsNumber,source,layers:structuredClone(form.network.current())};
   if(!['sample','upload'].includes(source))Object.assign(body,{source:'dataset',dataset_id:source});
   submittingTraining=true;
   $('#training-error').textContent='';

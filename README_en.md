@@ -99,6 +99,8 @@ With the worker enabled you can use the built-in sample without a model API key,
 3. Open **训练任务** to check loss and validation accuracy. The built-in sample has 480 training rows and 120 validation rows, split by class.
 4. Download the final epoch’s `.pt` weights under **模型管理**. The [validation report](docs/screenshots/training-validation.png) shows precision, recall and F1 by class. Click **导出指标** to export JSON with the confusion matrix.
 
+Open **模型编辑工作台** (the [model editor](docs/training.md#编辑网络结构)) to build an MLP or CNN. Drag layers into the graph, edit dimensions, or create parallel branches. Drag **＋** to a later layer to add a skip connection. Switch to **张量视图** to inspect output shapes and element counts. Click **配置训练** to review the data and device before submitting. Use **复用配置** on a finished job to edit its architecture and train a new model.
+
 | Task | Algorithm | Your own data |
 | --- | --- | --- |
 | Tabular classification | Logistic regression or multilayer perceptron (MLP) | UTF-8 CSV with a header, numeric features and the class label in the last column |
