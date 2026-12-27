@@ -162,6 +162,7 @@ function paint(html, force = false) {
   const y = samePage?window.scrollY:0;
   if(main.querySelector('.assistant-panel'))disposeAssistant();
   main.querySelector('#training-form')?.network?.dispose();
+  main.querySelector('#ops')?.dispose?.();
   main.innerHTML = html; lastView = html;
   if(route.page==='datasets')draftFilter();
   const search=main.querySelector('#ds-search')||main.querySelector('input[type=search]');
@@ -208,6 +209,7 @@ function render(force = false) {
     if(route.trainingOptions)syncTrainingForm();
     if(route.page==='workbench')syncWorkbench();
     if(route.page==='automl')syncAutoML();
+    if(route.page==='operations')syncOperations();
     return;
   }
   if(route.page==='assistant'){

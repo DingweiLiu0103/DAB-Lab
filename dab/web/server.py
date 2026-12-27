@@ -31,7 +31,7 @@ from dab.scenarios import agent, bridge, exchange, verification, workshop
 from dab.training import checks, queue
 from dab.training.catalog import public_catalog
 
-from . import assets, auth
+from . import assets, auth, operations
 
 
 def state():
@@ -90,6 +90,7 @@ class Server(ThreadingHTTPServer):
         self.training = queue.configured()
         super().__init__(address, handler)
         self.accounts = auth.Accounts(s.DATA, self.server_port)
+        self.operations = operations.Bridge()
         self.scenario_grants = bridge.Grants()
         self.agents = workspace.Hub(self.accounts)
 
@@ -132,14 +133,17 @@ class Handler(BaseHTTPRequestHandler):
 
     def common_headers(self, ctype):
         self.send_header('Cross-Origin-Resource-Policy', 'same-origin')
-        self.send_header('X-Frame-Options', 'DENY')
+        terminal = self.path == '/ops/terminal.html' and ctype.startswith('text/html')
+        self.send_header('X-Frame-Options', 'SAMEORIGIN' if terminal else 'DENY')
         self.send_header('Content-Type', ctype)
         self.send_header('Cache-Control', 'no-store')
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('Referrer-Policy', 'no-referrer')
         self.send_header(
             'Content-Security-Policy',
-            "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+            "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'"
+            if terminal
+            else "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
         )
 
     def allowed(self, write=False):
@@ -232,6 +236,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(401, {'error': '请先登录。'})
             scope = '' if admin else user
             full_access = admin and not self.server.training_origin
+            if path in operations.ASSETS and full_access and self.server.operations.path:
+                return self.send(200, *operations.asset(path))
             if path == '/api/workspace' or (path == '/api/state' and full_access):
                 owner = accounts.key(self.headers.get('Cookie'))
                 return self.send(
@@ -241,6 +247,7 @@ class Handler(BaseHTTPRequestHandler):
                         'username': user,
                         'admin': admin,
                         'can_evaluate': full_access,
+                        'ops_enabled': bool(full_access and self.server.operations.path),
                         'training_enabled': bool(self.server.training),
                         'agent_pending': self.server.agents.pending(owner) if full_access else 0,
                         'agent_busy': self.server.agents.busy(owner) if full_access else False,
@@ -556,6 +563,7 @@ class Handler(BaseHTTPRequestHandler):
             if path.startswith(('/api/auth/', '/api/users/')) and size > 4096:
                 return self.send(413, {'error': '请求过大。'})
             limit = {
+                '/api/operations': operations.LIMIT,
                 '/api/scenarios/create': 6_000_000,
                 '/api/scenarios/edit': 4_000_000,
                 '/api/agents/revise': 4_000_000,
@@ -574,6 +582,10 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(size))
             if not isinstance(body, dict):
                 raise ValueError('请求需要 JSON 对象')
+            if path == '/api/operations':
+                if not self.headers.get('Origin') or self.server.training_origin:
+                    return self.send(403, {'error': '需要管理员同源浏览器会话'})
+                return self.send(200, self.server.operations.dispatch(accounts, header, body))
             if path in ('/api/users/create', '/api/users/active'):
                 return self.send(200, accounts.manage(path.rsplit('/', 1)[1], body))
             if path in (
@@ -611,7 +623,9 @@ class Handler(BaseHTTPRequestHandler):
                 if admin:
                     self.server.scenario_grants.clear()
                     self.server.agents.clear(accounts.key(header))
+                key = accounts.key(header)
                 accounts.logout(header)
+                self.server.operations.revoke(key)
                 return self.send(200, {'ok': True}, cookie=accounts.cookie())
             if path == '/api/auth/touch':
                 if not accounts.session(header, touch=True):
@@ -620,6 +634,7 @@ class Handler(BaseHTTPRequestHandler):
             if path in ('/api/auth/setup', '/api/auth/login', '/api/auth/password'):
                 cookie = accounts.authenticate(path.split('/')[-1], body, header)
                 if path == '/api/auth/password' and admin:
+                    self.server.operations.revoke(accounts.key(header))
                     self.server.scenario_grants.clear()
                     self.server.agents.clear()
                 return self.send(200, {'ok': True}, cookie=cookie)
@@ -709,7 +724,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, report)
             self.send(404, {'error': '接口不存在'})
         except auth.Denied as e:
-            self.send(e.status, {'error': str(e), 'retry_after': e.retry_after}, retry_after=e.retry_after)
+            response = {'error': str(e), 'retry_after': e.retry_after}
+            if path == '/api/operations' and e.status == 409:
+                response['stale'] = True
+            self.send(e.status, response, retry_after=e.retry_after)
         except verification.StaleVerification as e:
             self.send(409, {'error': str(e)[:500], 'stale': True})
         except (ValueError, KeyError, TypeError) as e:

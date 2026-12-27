@@ -1,6 +1,12 @@
 # Only include runtime code and the pinned public benchmark.
 **
 !Dockerfile
+!ops/
+!ops/*.py
+!ops/target.sh
+!ops-ui/
+!ops-ui/package*.json
+!ops-ui/terminal.html
 !requirements.txt
 !LICENSE
 !start.py

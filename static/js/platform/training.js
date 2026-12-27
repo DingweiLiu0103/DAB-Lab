@@ -63,18 +63,20 @@ function algorithmPage(){
     (platformFilters.kind==='all'||trainingKind(s)===platformFilters.kind)&&
     (platformFilters.engine==='all'||s.engine===platformFilters.engine)&&
     matchesText(id,s.name,s.category,trainingTasks[s.task],trainingInput(s),s.engine,trainingEngines[s.engine]));
-  const cards=items.map(([id,s])=>`<section class="studio-section algorithm-card">
-    <div class="algorithm-type"><span class="studio-symbol">${icon(s.kind==='zip'?'vision':s.engine==='torch'?'designer':'data')}</span>
-    <span>${trainingTasks[s.task]} · ${s.category}</span></div>
-    <h2>${esc(s.name)}</h2><p>${esc(s.description)}</p>
-    <dl><dt>输入</dt><dd>${trainingInput(s)}</dd><dt>运行</dt><dd>${trainingEngines[s.engine]} · ${s.engine==='torch'?'CPU / GPU':'CPU'}</dd></dl>
-    ${studioLink('training?algorithm='+id,'使用此算法','arrow','btn')}</section>`).join('');
-  return heading('算法中心','按任务选择算法。同一份数据可复用相同的训练与验证划分。',studioLink('training-data','管理数据集','right','btn'))+
+  const rows=items.map(([id,s])=>`<tr class="algorithm-card">
+    <td><b>${esc(s.name)}</b><small>${esc(s.description)}</small></td>
+    <td>${esc(trainingTasks[s.task])}<small>${esc(s.category)}</small></td>
+    <td>${trainingInput(s)}</td>
+    <td>${trainingEngines[s.engine]}<small>${s.engine==='torch'?'CPU / GPU':'CPU'}</small></td>
+    <td>${studioLink('training?algorithm='+id,'使用此算法','arrow')}</td></tr>`).join('');
+  return heading('算法中心','',studioLink('training-data','管理数据集','right','btn'))+
     `<div class="studio">${filters}
       <div class="algorithm-summary"><b>${items.length} 种算法配置</b><div class="catalog-selects">
         ${select('kind','全部数据类型',trainingKinds)}${select('engine','全部框架',trainingEngines)}
         ${action('清空筛选','studio-reset-catalog','','text-btn')}</div></div>
-      ${cards?`<div class="algorithm-grid">${cards}</div>`:studioBlank('没有匹配的算法','试试其他任务或关键词。')}
+      ${rows?`<table class="algorithm-list" aria-label="算法配置">
+        <thead><tr><th>算法</th><th>任务</th><th>输入</th><th>运行环境</th><th>操作</th></tr></thead>
+        <tbody>${rows}</tbody></table>`:studioBlank('没有匹配的算法','试试其他任务或关键词。')}
     </div>`;
 }
 function trainingDataPage(){

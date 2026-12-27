@@ -4,6 +4,11 @@ COPY agent-runtime/package*.json ./
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 COPY agent-runtime/worker.mjs agent-runtime/THIRD_PARTY_NOTICES.txt ./
 
+FROM node:24-bookworm-slim AS terminal
+WORKDIR /opt/dab/ops-ui
+COPY ops-ui/package*.json ./
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+
 FROM python:3.12-slim
 
 ENV PYTHONUTF8=1 \
@@ -32,6 +37,9 @@ COPY official/ official/
 COPY provision/ provision/
 COPY docs/selection-rules.json docs/
 COPY docs/examples/ docs/examples/
+COPY --from=terminal /opt/dab/ops-ui/ ops-ui/
+COPY ops-ui/terminal.html ops-ui/
+RUN install -d -o 10001 -g 10001 -m 0700 /run/dab-ops
 COPY start.py official_dab.py check_report.py offline_report.py verify_report.py LICENSE ./
 
 USER 10001:10001

@@ -10,6 +10,7 @@ const secondsText = n => n==null ? '—' : secondsValue(n)+' s';
 const date = v => v ? new Date(v).toLocaleString('zh-CN', {month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit'}) : '—';
 const json = value => JSON.stringify(value, null, 2);
 const names = {
+  operations:'服务器运维',
   workbench:'数据处理工作台', automl:'AutoML 自动选模',
   home:'工作台首页', 'training-data':'数据集管理', algorithms:'算法中心', designer:'模型编辑工作台', training:'模型训练', jobs:'训练任务',
   registry:'模型管理', validation:'模型验证报告', experiments:'实验记录', assistant:'评测助手',

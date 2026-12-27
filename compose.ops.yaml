@@ -1,0 +1,40 @@
+# Add to the web stack only when the operator has provisioned a dedicated SSH account.
+services:
+  web:
+    environment:
+      DAB_OPS_SOCKET: /run/dab-ops/control.sock
+    volumes:
+      - ops-control:/run/dab-ops:ro
+  ops:
+    build:
+      context: .
+      dockerfile: Dockerfile.ops
+    environment:
+      OPS_HOST: "${OPS_HOST:-}"
+      OPS_USER: "${OPS_USER:-}"
+      OPS_PORT: "${OPS_PORT:-22}"
+      OPS_ROOT: "${OPS_ROOT:-}"
+      OPS_PYTHON: "${OPS_PYTHON:-python3}"
+      OPS_SCOPE: "${OPS_SCOPE:-host}"
+    volumes:
+      - ops-control:/run/dab-ops
+      - type: bind
+        source: "${OPS_KEYS_DIR:-./.runtime/ops-keys}"
+        target: /keys
+        read_only: true
+        bind:
+          create_host_path: false
+    read_only: true
+    init: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    pids_limit: 48
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.socket(socket.AF_UNIX).connect('/run/dab-ops/control.sock')"]
+      interval: 10s
+      timeout: 4s
+      retries: 4
+volumes:
+  ops-control:

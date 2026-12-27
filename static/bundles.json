@@ -45,6 +45,7 @@
     "js/platform/comparison.js",
     "js/platform/jobs.js",
     "js/platform/compute.js",
+    "js/platform/operations.js",
     "js/experiments/list.js",
     "js/experiments/detail.js",
     "js/experiments/benchmark.js",
@@ -89,6 +90,7 @@
     "css/platform.css",
     "css/training.css",
     "css/workbench.css",
+    "css/operations.css",
     "css/architecture.css",
     "css/designer.css"
   ]

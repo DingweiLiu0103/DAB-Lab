@@ -204,6 +204,7 @@ function jobDetails(validation){
   return heading(config.name,'',studioLink(back,'返回'+names[back],'','btn'))+
     `<div class="studio">${trainingAlert()}
       ${studioSection(label,detail,detailLink)}
+      ${status==='failed'&&state.admin&&state.can_evaluate&&state.ops_enabled?studioLink('operations?job='+job.id,'检查服务器环境','operations','btn'):''}
       <div class="studio-actions">
         ${validation&&done&&job.validation?.data_sha256&&state.training.worker?.evaluation?action('独立测试集评估','studio-evaluate',id,'btn'):''}
         ${validation&&done?action(icon('download')+' 导出指标','studio-export',id):''}${jobButtons(job)}</div>

@@ -1,5 +1,6 @@
 // All modules use the same session, router, modal and background-task list.
 const platformPages={
+  operations:operationsPage,
   workbench:workbenchPage, automl:autoMLPage,
   home:overviewPage, 'training-data':trainingDataPage, algorithms:algorithmPage, designer:trainingPage, training:trainingPage,
   jobs:jobsPage, registry:registryPage, validation:validationPage, reports:reportIndexPage,
@@ -8,10 +9,11 @@ const platformPages={
 const workspaceGroups=[
   ['模型开发',['training-data','workbench','algorithms','designer','training','automl','jobs','registry']],
   ['模型评测',['experiments','assistant','datasets','models','reports','protocol']],
-  ['算力中心',['compute','scheduler']],
+  ['算力中心',['compute','operations','scheduler']],
   ['系统管理',['users','settings']]
 ];
 Object.assign(paths,{
+  operations:'M3 4h18v16H3zM7 9l3 3-3 3m6 0h4',
   workbench:'M3 4h18v6H3zM3 10h8v10H3zM15 14h6m-3-3v6m-3 3h6',
   automl:'M3 19h18M5 15l5-5 4 3 6-8m-5 0h5v5M5 5v4M3 7h4',
   home:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
@@ -34,6 +36,7 @@ Object.assign(paths,{
 });
 const navGlyphs={'training-data':'data',registry:'model',datasets:'book',reports:'report'};
 function canVisit(page,workspace){
+  if(page==='operations')return !!(workspace.admin&&workspace.can_evaluate);
   return workspace.can_evaluate || (Object.hasOwn(platformPages,page) && !['reports','users'].includes(page));
 }
 function workspaceLink(page){

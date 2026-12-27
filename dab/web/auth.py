@@ -214,6 +214,23 @@ class Accounts:
             raise Denied(429, message, delay)
         raise Denied(403, message)
 
+    def verify_admin(self, header, password):
+        with self.lock, self.open() as db:
+            username, admin = self.principal(header)
+            if not admin or not isinstance(password, str) or len(password) > 128:
+                raise Denied(403, '需要管理员身份验证')
+            delay = self.retry_after('password')
+            if delay:
+                raise Denied(429, '连续验证失败，请稍后重试。', delay)
+            account = self.account(db)
+            if (
+                not account
+                or username != account[0]
+                or not hmac.compare_digest(derive(password, account[1]), account[2])
+            ):
+                self.fail('password')
+            self.failures.pop('password', None)
+
     def authenticate(self, action, body, header):
         username = body.get('username', '')
         password = body.get('password', '')

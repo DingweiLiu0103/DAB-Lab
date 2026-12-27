@@ -1,75 +1,62 @@
-function overviewArt(training){
-  // Isometric data layers and grouped bars distinguish workflows without simulated metrics.
-  const plane=(y,tone)=>`<g transform="translate(0 ${y})" opacity="${tone}">
-    <path d="m17 41 62-31 62 31v7L79 79 17 48z" fill="var(--side)"/>
-    <path d="m17 41 62-31 62 31-62 31z" fill="var(--face)"/>
-    <path d="m79 72 62-31v7L79 79z" fill="currentColor"/></g>`;
-  const bars=[22,38,55].map((h,i)=>{
-    const x=39+i*24,y=50-i*12;
-    return `<g transform="translate(${x} ${y})">
-      <path d="M0 0v-${h}l11 5.5v${h}z" fill="var(--side)"/>
-      <path d="M11 5.5v-${h}l11-5.5v${h}z" fill="currentColor"/>
-      <path d="M0 -${h}l11-5.5 11 5.5-11 5.5z" fill="var(--face)"/></g>`;
-  }).join('');
-  return `<svg class="overview-art" viewBox="0 0 170 130" aria-hidden="true">
-    <path d="M4 78 80 40l81 40-76 38zM42 97l76-38m-76 0 81 40" stroke="currentColor" opacity=".2" stroke-dasharray="3 4"/>
-    ${training?plane(41,.42)+plane(23,.68)+plane(5,1)+`<g transform="translate(0 5)" fill="var(--side)">
-      <path d="m49 41 30-15 30 15-30 15z" fill="currentColor"/>
-      <path d="m64 41 15-7.5L94 41l-15 7.5z" fill="var(--face)"/>
-      <path d="m34 41 8-4 8 4-8 4zm74 0 8-4 8 4-8 4z"/></g>`:
-      plane(32,.42)+`<g transform="translate(0 37)">${bars}</g>`}
-  </svg>`;
-}
-function overviewStat(href,glyph,value,label){
-  return `<a href="#${href}" class="overview-stat"><span>${icon(glyph)}${label}</span><b>${value}</b>${icon('right')}</a>`;
+function overviewStat(href,value,label){
+  return `<a href="#${href}" class="overview-stat"><span>${label}</span><b>${fmt(value)}</b></a>`;
 }
 function recentWork(groups,training){
   const runs=groups.map(g=>{
     const live=g.rows.find(r=>liveStatus(r.status));
-    return {time:Date.parse(g.first.created_at),name:g.title,category:'模型评测',
+    return {time:Date.parse(g.first.created_at),name:g.title,category:'评测',
+      info:`${g.rows.length} 组配置 · ${fmt(g.done)} / ${fmt(g.total)} 次试验`,
       label:badge(g.status),href:live?'#experiments/'+encodeURIComponent(live.id):reportHref(g.first)};
   });
-  const jobs=training.jobs.map(j=>({time:j.created*1000,name:j.config.name,category:'模型训练',
+  const jobs=training.jobs.map(j=>({time:j.created*1000,name:j.config.name,category:'训练',info:algorithmName(j),
     label:trainingBadge(j),href:'#jobs/'+j.id}));
   const recent=[...runs,...jobs].sort((a,b)=>b.time-a.time).slice(0,6);
-  if(!recent.length)return studioBlank('还没有任务','选择内置样例试训，或从示例了解评测结果。',
-    (training.enabled?action('试用训练向导','guide-topic','training','text-btn'):'')+
-    (state.can_evaluate?'<a href="/demo" class="text-btn">查看示例报告</a>':''),'history');
-  return recent.map(item=>`<a class="activity-line" href="${esc(item.href)}">
-    ${icon(item.category==='模型训练'?'training':'experiments')}<div><b>${esc(item.name)}</b>
-    <small>${item.category} · ${date(item.time)}</small></div>${item.label}${icon('right')}</a>`).join('');
+  if(!recent.length)return `<div class="recent-empty">
+    ${icon('jobs')}<b>暂无任务记录</b>
+    <p>新建${!state.can_evaluate?'训练':training.enabled?'训练或实验':'实验'}后，可在这里查看进度和结果。</p>
+    <div>${training.enabled?action('查看训练步骤','guide-topic','training','text-btn'):''}
+      ${state.can_evaluate?'<a href="/demo" class="text-btn">查看示例报告</a>':''}</div>
+  </div>`;
+  return `<div class="recent-head"><span>任务名称</span><span>类型</span><span>创建时间</span><span>状态</span></div>`+
+    recent.map(item=>`<a class="recent-row" href="${esc(item.href)}">
+      <div><b title="${esc(item.name)}">${esc(item.name)}</b><small>${esc(item.info)}</small></div>
+      <span>${item.category}</span><span>${date(item.time)}</span>${item.label}</a>`).join('');
 }
 function overviewPage(){
   const t=state.training,groups=groupRuns(state.experiments);
   const active=activeTrainingJobs().length;
   const completed=t.jobs.filter(j=>j.status==='done').length;
   const evaluating=groups.filter(g=>liveStatus(g.status)).length;
-  const developed=overviewStat('jobs','training',active,'进行中训练')+overviewStat('registry','model',completed,'已训练模型');
+  const developed=overviewStat('jobs',active,'进行中训练')+overviewStat('registry',completed,'已训练模型');
   const assessed=state.can_evaluate?
-    overviewStat('experiments','experiments',groups.length,'评测实验')+
-    overviewStat('models','models',state.models.filter(m=>m.has_key).length,'已配置连接'):
-    overviewStat('training-data','data',t.datasets.length,'已存数据集')+overviewStat('jobs','jobs',t.jobs.length,'训练任务');
-  const training=`<section class="overview-path develop">
-    ${overviewArt(true)}
-    <h2>模型开发</h2><p>准备数据，训练表格、文本、序列和图像模型，查看验证结果。</p>
-    <div>${trainingLink()}${studioLink('automl','AutoML')}${studioLink('algorithms','算法中心')}</div>
-  </section>`;
-  const evaluation=`<section class="overview-path assess">
-    ${overviewArt(false)}
-    <h2>模型评测</h2><p>选择同一组题目，对比大模型的准确率、耗时与费用。</p>
-    <div>${action(icon('plus')+'新建实验','new','','btn primary')}${studioLink('reports','评测报告')}</div>
-  </section>`;
-  const controls=action(icon('guide')+' 使用引导','guide-center','','btn');
+    overviewStat('experiments',groups.length,'评测实验')+
+    overviewStat('models',state.models.filter(m=>m.has_key).length,'已配置连接'):
+    overviewStat('training-data',t.datasets.length,'已存数据集')+overviewStat('jobs',t.jobs.length,'训练任务');
+  const controls=(t.enabled?trainingLink():studioLink('training','新建训练','','btn'))+
+    (state.can_evaluate?action(icon('plus')+'新建实验','new','',t.enabled?'btn':'btn primary'):'');
+  const shortcuts=['algorithms','automl',...(state.can_evaluate?['reports']:[])];
   return heading(names.home,'',controls)+`<div class="studio overview">
     <div class="overview-stats">${developed}${assessed}</div>
-    <div class="overview-paths ${state.can_evaluate?'':'solo'}">${training}${state.can_evaluate?evaluation:''}</div>
-    <div class="overview-body">
-      ${studioSection('最近任务',recentWork(groups,t),studioLink('jobs','训练任务','right')+
-        (state.can_evaluate?studioLink('experiments','实验记录','right'):''),'activity-panel')}
-      ${studioSection('算力概览',hardwareSummary()+`<div class="device-footer">排队训练 <b>${fmt(t.waiting)}</b> ${
-        state.can_evaluate?`<span>进行中评测 <b>${evaluating}</b></span>`:''}</div>`,studioLink('compute','详情','right'))}
-    </div>
     ${t.unavailable?trainingAlert():''}
+    <div class="overview-body">
+      <section>
+        <div class="studio-section-head"><h2>最近任务</h2>${studioLink('jobs','训练任务','')}
+          ${state.can_evaluate?studioLink('experiments','实验记录',''):''}</div>
+        ${recentWork(groups,t)}
+      </section>
+      <aside>
+        <section>
+          <div class="studio-section-head"><h2>算力概览</h2>${studioLink('compute','详情','right')}</div>
+          ${hardwareSummary()}
+          <div class="device-footer">排队训练 <b>${fmt(t.waiting)}</b>
+            ${state.can_evaluate?`<span>进行中评测 <b>${evaluating}</b></span>`:''}</div>
+        </section>
+        <div class="overview-tools"><h2>常用工具</h2>
+          ${shortcuts.map(page=>`<a href="#${page}">${icon(navGlyphs[page]||page)}${names[page]}${icon('right')}</a>`).join('')}
+          ${action(icon('guide')+'使用引导'+icon('right'),'guide-center','','text-btn')}
+        </div>
+      </aside>
+    </div>
   </div>`;
 }
 function reportIndexPage(){

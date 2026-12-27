@@ -1,0 +1,37 @@
+# Use only with a new project name. Credentials exist only in this project's named volume.
+services:
+  target:
+    build:
+      context: .
+      dockerfile: ops/target.Dockerfile
+    networks: [sandbox]
+    volumes:
+      - demo-keys:/keys
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1',22),2)"]
+      interval: 5s
+      timeout: 4s
+      retries: 8
+    mem_limit: 384m
+    cpus: 1
+    pids_limit: 96
+  ops:
+    networks: [sandbox]
+    environment:
+      OPS_HOST: target
+      OPS_PORT: 22
+      OPS_USER: lab
+      OPS_ROOT: /home/lab/work
+      OPS_SCOPE: sandbox
+      OPS_PYTHON: python3
+    volumes: !override
+      - ops-control:/run/dab-ops
+      - demo-keys:/keys:ro
+    depends_on:
+      target:
+        condition: service_healthy
+networks:
+  sandbox:
+    internal: true
+volumes:
+  demo-keys:

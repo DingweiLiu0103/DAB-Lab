@@ -147,6 +147,14 @@ vm.runInContext(`
   views.workspaceHome=overviewPage();
   assert.match(views.workspaceHome,/新建训练/);
   assert.match(views.workspaceHome,/新建实验/);
+  assert.ok(views.workspaceHome.includes('href="#report/batch1"'));
+  assert.ok(views.workspaceHome.includes('2 组配置'));
+  const adminState=state;
+  state={...state,can_evaluate:false,experiments:[]};
+  const memberHome=overviewPage();
+  assert.match(memberHome,/查看训练步骤/);
+  assert.doesNotMatch(memberHome,/新建实验|实验记录|评测报告|查看示例报告/);
+  state=adminState;
   views.reportIndex=reportIndexPage();
   assert.ok(views.reportIndex.includes('#report/batch1'));
   location.hash='#experiments';
