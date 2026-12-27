@@ -5,8 +5,8 @@
   </picture>
 </h1>
 <p align="center">
-  One workspace for training and comparing small models and evaluating LLMs on business tasks, data analysis and Chinese invoice OCR.<br>
-  Give models the same questions and compare answers, tool calls, latency and cost.<br>
+  Local workspace for model development and evaluation<br>
+  Train small models on the same data split or give LLMs the same questions and compare answers, tool calls, latency and cost.<br>
   <a href="https://github.com/ucbepic/DataAgentBench">DAB</a> leaderboard set · 54 questions in 12 datasets · full pinned repository · 104 questions in 17 datasets
 </p>
 <p align="center">
@@ -14,14 +14,13 @@
 </p>
 <p align="center">
   <a href="#run-locally">Quick start</a> ·
-  <a href="#train-your-first-classifier">First training run</a> ·
-  <a href="#run-your-first-evaluation">First evaluation</a> ·
+  <a href="#train-your-first-classifier">Train a classifier</a> ·
+  <a href="#try-automl-on-customer-churn">AutoML</a> ·
+  <a href="#run-your-first-evaluation">Evaluate an LLM</a> ·
+  <a href="#reading-a-comparison-report">Reports</a> ·
   <a href="docs/docker.md">Docker</a> ·
   <a href="docs/training.md">Linux and GPU training</a> ·
   <a href="docs/agents.md">Assistant and tool API</a> ·
-  <a href="docs/scenarios.md">AI-assisted datasets</a> ·
-  <a href="#evaluation-tasks">Evaluation tasks</a> ·
-  <a href="#reading-a-comparison-report">Reports</a> ·
   <a href="docs/usage.md">Usage guide</a> ·
   <a href="docs/development.md">Development guide</a> ·
   <a href="TODO.md">Roadmap and test results</a>
@@ -29,18 +28,18 @@
 
 > **License** — Personal noncommercial learning and noncommercial scientific research are free. Commercial use, including internal business use, requires prior written permission from DingweiLiu0103. [Terms and permission requests](#license)
 
-Sign in once to start a training job or an evaluation, review recent activity and check compute capacity. The default deployment supports evaluation. With the training worker enabled, jobs run on the server and continue after you close the browser.
+| Goal | Where to start after launch | Requirements |
+| --- | --- | --- |
+| Investigate a tie between two models | Follow the [guided demo](http://127.0.0.1:8770/demo#guide) and compare their SQL | Any setup, no login or API key |
+| Train and download a classifier | Click **新建训练** and run the [binary classification sample](#train-your-first-classifier) for four epochs | Training worker on CPU |
+| Select a model for a table | [Prepare the data and run AutoML](#try-automl-on-customer-churn) | Training worker and a sample, CSV or XLSX file |
+| Compare LLMs | [Try one question](#run-your-first-evaluation), then use [your own scenarios](#build-a-dataset-for-your-team) or [benchmark tasks](#evaluation-tasks) | A model endpoint, which may incur charges |
 
-| Section | What you can do |
-| --- | --- |
-| 模型开发 · Model development | Prepare CSV or Excel tables, upload image ZIPs, train manually or use AutoML, inspect results and download models |
-| 模型评测 · Model evaluation | Connect LLMs, build question sets with the assistant and compare answers, latency and cost |
-| 算力中心 · Compute | Check CPU and memory limits, GPU utilization and memory use, pause scheduling or reorder queued jobs |
-| 系统管理 · Administration | Add or deactivate training members, change your password and customize the interface in this browser |
+Open **最近任务** for job details and evaluation results. **算力概览** shows hardware and queue status. **常用工具** links to the algorithm catalog, AutoML and guided tours. Training continues on the server after you close the browser.
 
-The administrator manages all training resources and evaluations. Training members share compute and can only access their own training data, jobs, models and validation reports.
+The administrator manages members, schedules training and runs evaluations. Training members share compute and can only access their own training data, jobs, models and validation reports.
 
-![Shared dashboard with training and evaluation actions, recent tasks and compute status](docs/screenshots/platform.png)
+![Dashboard showing recent jobs, compute usage and shortcuts](docs/screenshots/platform.png)
 
 <p align="center"><sub>The dashboard shows sample jobs in a temporary workspace. Evaluation examples use simulated models and scores.</sub></p>
 
@@ -48,7 +47,14 @@ The administrator manages all training resources and evaluations. Training membe
 
 ### Docker Compose
 
-Choose one startup command from the repository root. Both configurations use the same web interface and the default Compose project `dab-lab`.
+Install Git and Docker Compose v2. Clone the repository if needed, or open the root directory of your existing checkout.
+
+```sh
+git clone https://github.com/DingweiLiu0103/DAB-Lab.git
+cd DAB-Lab
+```
+
+Choose **one** of the following commands. Both configurations use the same web interface and the default Compose project `dab-lab`.
 
 **Training and evaluation** — Start the web service and CPU worker with Docker Compose v2.
 
@@ -99,11 +105,22 @@ With the worker enabled you can use the built-in sample without a model API key,
 3. Open **训练任务** to check loss and validation accuracy. The built-in sample has 480 training rows and 120 validation rows, split by class.
 4. Download the final epoch’s `.pt` weights under **模型管理**. The [validation report](docs/screenshots/training-validation.png) shows precision, recall and F1 by class. Click **导出指标** to export JSON with the confusion matrix.
 
-To try automatic selection, open **[数据处理工作台](docs/training.md#数据处理工作台)** (data workbench). Select the customer churn example or upload a CSV or XLSX file. Inspect the distributions, choose the target, preview your cleaning and feature rules, then save a new dataset. In **[AutoML 自动选模](docs/training.md#automl-自动选模)**, select a metric and preview the search plan before submitting. The search covers 28 tabular classifiers and 28 tabular regressors. It ranks candidates by 3- or 5-fold validation within the training set and evaluates the refitted winner on a separate holdout. [View the leaderboard](docs/screenshots/training-automl-results.png)
+### Try AutoML on customer churn
 
-Open **模型编辑工作台** (the [model editor](docs/training.md#编辑网络结构)) to build an MLP or CNN. Drag layers into the graph, edit dimensions, or create parallel branches. Drag **＋** to a later layer to add a skip connection. Switch to **张量视图** to inspect output shapes and element counts. Click **配置训练** to review the data and device before submitting. Use **复用配置** on a finished job to edit its architecture and train a new model.
+1. In **模型开发 → [数据处理工作台](docs/training.md#数据处理工作台)**, choose **示例 · 客户流失分类** and click **分析数据**. The 303 rows include three duplicates and some missing spending amounts.
+2. Open **清洗与特征**. Set **客户流失** as the classification target and exclude the customer ID. To add average order value, use **添加特征** to divide spending by order count. Click **生成处理预览** and check the retained rows and columns.
+3. Click **保存并配置 AutoML** to save a new version and keep the source table intact. Name the job, select **宏平均 F1** (macro F1) and keep the recommended algorithms. Click **预览搜索计划** to review the budget and number of fits, then **开始自动选模** to start.
+4. Open **训练任务** to see the leaderboard. AutoML ranks configurations by their mean score across three or five folds of the training set and refits the winner on the full training set. **Only the winning model is evaluated on the final holdout.** [Search strategies and metrics](docs/training.md#automl-自动选模)
 
-The searchable **算法中心** lists **100 task and estimator combinations** across classification (46), regression (35), clustering (7), dimensionality reduction (7) and anomaly detection (5). Methods available for both classification and regression count once per task. [Input formats and limits](docs/training.md#算法和输入格式)
+| Inspect distributions and correlations | Compare cross-validation scores and the final holdout result |
+| :---: | :---: |
+| [![Customer churn data profile](docs/screenshots/training-workbench.png)](docs/screenshots/training-workbench.png) | [![AutoML leaderboard and winning configuration](docs/screenshots/training-automl-results.png)](docs/screenshots/training-automl-results.png) |
+
+AutoML supports 28 tabular classifiers and 28 tabular regressors. For Excel, the workbench reads the first sheet of an `.xlsx` file (up to 4 MiB, 5,000 rows and 40 columns). If a customer appears in multiple rows, use the customer ID as a grouping column to keep their records together across splits.
+
+### Choose an algorithm and input format
+
+Filter the [algorithm catalog](docs/screenshots/training-algorithms-text.png) (**算法中心**) by task, data type and framework. Check **运行环境** for CPU or GPU support, then click **使用此算法** to configure training. The catalog lists **100 task and estimator combinations** across classification (46), regression (35), clustering (7), dimensionality reduction (7) and anomaly detection (5). Methods available for both classification and regression count once per task. [Input formats and limits](docs/training.md#算法和输入格式)
 
 | Data | Examples | Format |
 | --- | --- | --- |
@@ -113,15 +130,32 @@ The searchable **算法中心** lists **100 task and estimator combinations** ac
 | Image classification | CNN, residual and separable convolutional networks, ViT | ZIP with one folder per class, e.g. `cat/001.jpg` |
 | Unlabeled tables | K-Means, DBSCAN, Gaussian mixtures, PCA, autoencoder, isolation forest, LOF, one-class SVM | CSV with no label column |
 
-Train a baseline and up to two candidates on the same split in one submission. Classification reports include a confusion matrix, per-class scores, balanced accuracy, ROC AUC and average precision.
+Save CSV or ZIP files up to 16 MiB under **数据集管理**. Classification requires 2–50 classes with at least 5 samples per class. Tabular jobs support optional imputation and one-hot encoding. Randomly split classification and regression tasks can use three- or five-fold cross-validation inside the training partition.
 
-Save files up to 16 MiB under **数据集管理**. Classification requires 2–50 classes with at least 5 samples per class. Tabular jobs support optional imputation and one-hot encoding. Randomly split classification and regression tasks can use three- or five-fold cross-validation inside the training partition. Train two models on the same data and split, then select a baseline in **模型管理**. Use **验证报告** for an independent test set or [download a model for CPU inference](docs/training.md#复用权重). Treat model files as sensitive because they can retain training features.
+Open **模型编辑工作台** (the [model editor](docs/training.md#编辑网络结构)) to build an MLP or CNN. Drag layers into the graph, edit dimensions, or create parallel branches. Drag **＋** to a later layer to add a skip connection. Switch to [张量视图](docs/screenshots/model-tensors.png) to inspect output shapes and element counts. Click **配置训练** to review the data and device before submitting. Use **复用配置** on a finished job to edit its architecture and train a new model.
+
+### Compare models and test on fresh data
+
+- **Batch comparison** — [Train a baseline and up to two candidates](docs/training.md#同批训练与比较) on the same split. Classification reports include a confusion matrix, per-class scores, balanced accuracy, ROC AUC and average precision.
+- **Independent testing** — Open **验证报告 → [独立测试集评估](docs/training.md#划分与验证)** and select a separate dataset. Verify feature order, the target column and sample provenance. Automatic checks can miss partial overlap or a mismatched target. Export the results within **10 minutes**.
+- **Offline prediction** — [Download the model for CPU inference](docs/training.md#复用权重). Treat model files as sensitive because they can retain training features.
 
 **评测报告** separates validation metrics from graded LLM experiments. LLM connections require a model API endpoint.
 
 ## Run your first evaluation
 
-**Which questions did the new model start getting wrong?** [Start the app](#run-locally), open the [sample report](http://127.0.0.1:8770/demo) and click **3 负** (3 losses). Compare SQL, answers and latency side by side. Both sample models score 50% overall, yet they pass completely different questions. No account or API key is needed.
+**Which questions did the new model start getting wrong?** [Start the app](#run-locally), open the [guided demo](http://127.0.0.1:8770/demo#guide) and click **3 负** (3 losses). Compare SQL, answers and latency side by side. Both sample models score 50% overall, yet they pass completely different questions. No account or API key is needed.
+
+### Run your first question
+
+The interface and detailed guides are in Chinese. The steps below include the labels you’ll see on screen.
+
+1. Open **模型连接 → 添加模型** (Model connections → Add model). Choose a [provider or custom endpoint](docs/usage.md#模型供应商), enter the model ID and API key, then save.
+2. Under **实验记录** (Experiments), click **试跑一道示例题** for your first run. If runs already exist, open **新建实验 → 数据集评测**, select **快速评测** (Quick evaluation) and click **Retail · 管线自测** under **选择题集**.
+3. Check that you have one model, one question (`revenue`) and one **Single-Pass SQL** trial. Click **开始运行** (Start).
+4. Open the run by name under **实验记录**. Inspect the SQL and grade. The question asks for the sum of all paid orders. The expected answer is **470**.
+
+> Testing a connection or running an experiment sends requests to the selected endpoint and may incur charges. This example makes one model call. If you lose the connection during submission, use **实验记录 → 查询原提交** in the same tab to check the original request and avoid duplicate charges.
 
 ### Work with the evaluation assistant
 
@@ -133,25 +167,15 @@ The chat uses DeepSeek Harness Web components for incremental Markdown, tool ste
 
 Under **接入智能体** you can issue a temporary scoped token for another agent, copy an MCP configuration or download the OpenAPI definition. See the [tool guide and Python examples](docs/agents.md).
 
-### Run your first question
-
-The interface and detailed guides are in Chinese. The steps below include the labels you’ll see on screen.
-
-1. Open **模型连接 → 添加模型** (Model connections → Add model). Choose a [provider or custom endpoint](docs/usage.md#模型供应商), enter the model ID and API key, then save.
-2. If you have no runs yet, click **试跑一道示例题** (Try one Retail question) under **实验记录** (Experiments). Check your model and click **开始运行** (Start). For an existing workspace, select the question manually in the next step.
-3. Go to **新建实验 → 数据集评测** (New experiment → Dataset evaluation). Choose one model, select only **Single-Pass SQL** and set the repeat count to **1**.
-   Under **系统自测** (Self-test), open **选题** (Select questions) for **Retail · 管线自测**. Select only `revenue` and click **开始运行** (Start).
-4. Open the run by name under **实验记录** (Experiments). Inspect the generated SQL and grade. The question asks for the sum of all paid orders. The expected answer is **470**.
-
-> Starting the workbench makes no model calls. Testing a connection or running an experiment sends requests to the selected endpoint and may incur charges. This example makes one model call. ReAct and Plan-and-Execute can make several calls per trial.
-
 ## Build a dataset for your team
 
-Use **快捷操作** on the experiments page to resume a setup, compare models, import data, or reuse a template. **快速评测** picks a protocol for the selected task and runs each question once. **专业评测** lets you adjust repetitions, concurrency, architecture, and limits. Review the call estimate before starting. You can compare published scenario versions or copy one into a new draft without changing existing results. Before publishing, you can ask a model to solve each text question without seeing the answer key. Review disagreements manually. Retests reuse the original settings and show changes before submission. You can also rerun just the truncated questions with a higher output limit.
+Choose **实验记录 → 快捷操作 → 发起模型对比** to start a comparison. Select the questions, baseline and candidates. Review the call budget before clicking **确认运行**. For existing results, use **对比已有实验**. Resume an unsubmitted configuration under **模板与草稿**. [Quick evaluation and templates](docs/usage.md#快速评测和实验模板)
 
 Open **评测题集 → AI 构建题集** (Evaluation sets → Build with AI). Describe a text task, upload a CSV or Excel sheet, or have AI generate a small synthetic table. **试用完整样例** opens a ready-to-edit example without an API key. [Scenario walkthrough](docs/scenarios.md)
 
 Use a configured model as the author, or connect [DeepSeek Harness via MCP](docs/scenarios.md#选用-deepseek-harness). Preview the outbound context before generation. Review text labels and locally calculated SQL answers, then publish a frozen version and choose the models to compare. Share a scenario package without including the original business table, credentials or chat history.
+
+You can copy a published version into a new draft without changing existing results. Before publishing, ask a model to [check the questions](docs/scenarios.md#发布前独立验题) without seeing the answer key. Review disagreements manually. [Retests](docs/usage.md#从报告补题复测) reuse the original settings and show changes before submission. You can also rerun just the truncated questions with a higher output limit.
 
 ## Evaluation tasks
 
@@ -197,7 +221,7 @@ If you use DAB in your research, please cite the original paper, [Can AI Agents 
 
 The runtime directory defaults to `.runtime/official-v6/`. Override it with `DAB_DATA_DIR` and give each running server its own directory. See [account recovery and backups](docs/usage.md#登录与管理) and [external database configuration](docs/usage.md#准备完整题库).
 
-New installations point the Qwen4 example at `http://127.0.0.1:8000/v1`. Existing connections are preserved. Check the endpoint and model ID before testing. Use `--configure-key` to set a key for the default connection.
+New installations point the Qwen4 example at `http://127.0.0.1:8000/v1`. Inside Docker, `127.0.0.1` refers to the container itself. If the model runs on the host, follow the [Docker connection guide](docs/docker.md#接入模型和数据) to adjust the endpoint. Existing connections are preserved. Check the endpoint and model ID before testing. Use `--configure-key` to set a key for the default connection.
 
 Model requests can include query results or invoice images. Choose an endpoint authorized to process that data. Keep secrets, real invoices, runtime databases and sensitive exports out of version control.
 
