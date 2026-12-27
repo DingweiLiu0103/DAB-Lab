@@ -2,6 +2,7 @@
 
 import base64
 import contextlib
+import fcntl
 import hashlib
 import io
 import json
@@ -43,11 +44,16 @@ def folder(parent, names, create=False):
         os.close(fd)
 
 
+def regular(info):
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        raise ValueError('仅支持无链接的普通文件')
+
+
 def content(fd, name):
+    regular(os.stat(name, dir_fd=fd, follow_symlinks=False))
     with os.fdopen(os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd), 'rb') as source:
         info = os.fstat(source.fileno())
-        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
-            raise ValueError('仅支持无链接的普通文件')
+        regular(info)
         data = source.read(MAX + 1)
     if len(data) > MAX:
         raise ValueError('单文件上限为 2 MiB')
@@ -65,6 +71,11 @@ def publish(fd, name, data, version=None):
         if version:
             if hashlib.sha256(content(fd, name)).hexdigest() != version:
                 raise ValueError('文件内容已改变，请重新读取后核对')
+            info = os.stat(name, dir_fd=fd, follow_symlinks=False)
+            regular(info)
+            if info.st_uid != os.geteuid() or not info.st_mode & stat.S_IWUSR:
+                raise ValueError('仅可编辑当前账号拥有且可写的文件')
+            os.chmod(temporary, info.st_mode & 0o777, dir_fd=fd)
             os.replace(temporary, name, src_dir_fd=fd, dst_dir_fd=fd)
         else:
             os.link(temporary, name, src_dir_fd=fd, dst_dir_fd=fd, follow_symlinks=False)
@@ -142,6 +153,9 @@ def operate(root, action, data):
     with folder(root, items if action == 'list' else items[:-1]) as fd:
         if action == 'list':
             return browse(fd)
+        if action in ('delete', 'write', 'rename', 'extract', 'mkdir'):
+            # Serialize cooperating sessions across the version check and atomic publish.
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         name = items[-1]
         if action == 'read':
             raw = content(fd, name)
@@ -180,11 +194,14 @@ def operate(root, action, data):
 if __name__ == '__main__':
     request = json.load(sys.stdin)
     try:
-        root = os.open(request['root'], DIRECTORY)
+        start = os.open('/', DIRECTORY)
         try:
-            result = operate(root, request['action'], request['data'])
+            with folder(start, parts(request['root'].strip('/'))) as root:
+                result = operate(root, request['action'], request['data'])
         finally:
-            os.close(root)
+            os.close(start)
+    except BlockingIOError:
+        result = dict(error='目录正在被修改，请稍后重试')
     except FileExistsError:
         result = dict(error='同名文件或目录已存在，请更换名称')
     except (ValueError, zipfile.BadZipFile) as exc:

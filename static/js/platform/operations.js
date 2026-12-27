@@ -1,6 +1,6 @@
 // One in-memory lease per visit. Never cache credentials, terminal buffers or file contents.
 function operationsPage(){
-  const jobId=new URLSearchParams(location.hash.split('?')[1]).get('job');
+  const jobId=route.opsJob;
   const job=state.training.jobs.find(j=>j.id===jobId&&j.status==='failed');
   const back=job?studioLink('jobs/'+job.id,'返回训练任务','right','btn'):'';
   const intro=heading('服务器运维','检查 Linux 运行环境，管理文件和 SSH 终端。',back);
@@ -24,7 +24,7 @@ function operationsPage(){
       <button class="btn small" id="ops-off">断开连接</button></section>
       <div class="ops-layout">
         <div class="ops-work">
-          <nav aria-label="运维工具" class="ops-tabs">${[['health','环境诊断'],['shell','SSH 终端'],['files','文件管理']].map(([k,t])=>`<button data-ops-tab="${k}">${t}</button>`).join('')}</nav>
+          <nav aria-label="运维工具" class="ops-tabs">${[['health','环境诊断'],['shell','SSH 终端'],['files','文件管理'],['monitor','资源监控']].map(([k,t])=>`<button data-ops-tab="${k}">${t}</button>`).join('')}</nav>
           <section id="ops-health" class="studio-section">
             <div class="ops-bar"><h2>环境检查</h2><button class="btn primary small" id="ops-check">开始检查</button></div>
             <small id="ops-python"></small><div id="ops-results" role="status"></div>
@@ -35,7 +35,7 @@ function operationsPage(){
               <button class="btn small" id="ops-split" aria-pressed="false">分屏</button>
               <button class="btn small" id="ops-full">全屏</button>
             </div></div>
-            <small>终端使用 SSH 账号的系统权限，操作范围可能超过文件管理目录。断线后请核对命令执行状态。</small>
+            <small>终端使用 SSH 账号的系统权限，操作范围可能超过文件管理目录。选中后用 Ctrl+Shift+C 复制，Ctrl+Shift+V 粘贴。断线后请核对命令状态。</small>
             <div id="ops-term-tabs" class="ops-row"></div><div id="ops-panes"></div>
           </section>
           <section id="ops-files" class="studio-section" hidden>
@@ -50,7 +50,7 @@ function operationsPage(){
               <div class="ops-row"><button class="btn small" id="ops-cancel">取消</button><button class="btn primary small" id="ops-save">保存修改</button></div></div>
           </section>
         </div>
-        <aside class="studio-section ops-stats"><h2>实时资源</h2><small id="ops-clock" role="status">正在采样…</small><div id="ops-stats"></div>
+        <aside id="ops-monitor" class="studio-section ops-stats"><h2>实时资源</h2><small id="ops-clock" role="status">正在采样…</small><div id="ops-stats"></div>
         <small>CPU 和内存来自目标可见的 /proc，容器内可能显示宿主机总量。磁盘按工作目录所在卷统计。</small></aside>
       </div>
     </div>
@@ -68,17 +68,21 @@ function syncOperations(){
     const old=session;
     session='';clearTimeout(timer);
     release?.();release=null;
+    if(document.fullscreenElement===root.querySelector('#ops-shell'))document.exitFullscreen().catch(()=>{});
     live.hidden=true;gate.hidden=false;
-    $('#ops-password').value='';
+    gate.querySelector('#ops-password').value='';
     if(old&&notify)api('/api/operations',{action:'disconnect',session:old}).catch(()=>{});
   }
-  function dispose(){
+  function dispose(event){
     if(disposed)return;
     disposed=true;disconnect();
     window.removeEventListener('pagehide',dispose);
+    if(!event?.persisted)window.removeEventListener('pageshow',restore);
   }
+  function restore(e){if(e.persisted&&disposed&&root.isConnected){window.removeEventListener('pageshow',restore);root.dispose=null;syncOperations();}}
   root.dispose=dispose;
   window.addEventListener('pagehide',dispose);
+  window.addEventListener('pageshow',restore);
   $('#ops-off').onclick=()=>{disconnect();message();};
   form.onsubmit=async event=>{
     event.preventDefault();
@@ -124,13 +128,20 @@ function syncOperations(){
       const warn=e=>{if(valid())message(e);};
       const files=opsFiles(host.root,call,warn,valid);
       const shell=opsTerminals(call,warn,valid);
-      release=()=>{files.dispose();shell.dispose();$('#ops-stats').replaceChildren();$('#ops-results').replaceChildren();};
+      release=()=>{
+        files.dispose();shell.dispose();
+        for(const id of ['stats','results','target','host','system','python','clock'])$('#ops-'+id).replaceChildren();
+        for(const tab of tabs)tab.onclick=null;
+        $('#ops-check').onclick=null;
+      };
       const tabs=$$('[data-ops-tab]');
       for(const tab of tabs)tab.onclick=()=>{
         message();
         for(const t of tabs){
-          t.setAttribute('aria-pressed',String(t===tab));$('#ops-'+t.dataset.opsTab).hidden=t!==tab;
+          t.setAttribute('aria-pressed',String(t===tab));
+          if(t.dataset.opsTab!=='monitor')$('#ops-'+t.dataset.opsTab).hidden=t!==tab;
         }
+        root.classList.toggle('ops-expanded',tab.dataset.opsTab==='monitor');
         if(tab.dataset.opsTab==='files')files.start();
         if(tab.dataset.opsTab==='shell')shell.fit();
       };
@@ -157,6 +168,7 @@ function opsMetrics(){
     if(!stats){previous=null;series.clear();$('#ops-stats').replaceChildren();return;}
     $('#ops-system').textContent=stats.system;
     const delta=(k,i)=>stats[k][i]-previous[k][i];
+    const updated=new Set();
     const total=stats.cpu&&previous?.cpu?delta('cpu',0):0;
     const cpu=total>0?100*(1-delta('cpu',1)/total):null;
     function chart(label,value,text='',ratio=true){
@@ -164,6 +176,7 @@ function opsMetrics(){
         series.delete(label);
         return `<div class="ops-meter">${esc(label)}<small>${previous?'未报告':'等待采样'}</small></div>`;
       }
+      updated.add(label);
       const list=series.get(label)||[];
       list.push(value);if(list.length>36)list.shift();series.set(label,list);
       const max=ratio?100:Math.max(1,...list);
@@ -178,6 +191,7 @@ function opsMetrics(){
     };
     $('#ops-stats').innerHTML=chart('CPU',cpu)+pair('内存',stats.memory)+pair('磁盘',stats.disk)+net('接收',0)+net('发送',1)+
       (stats.gpus.length?stats.gpus.map(g=>`<b>${esc(g.name)}</b>`+chart('GPU '+g.index,g.load)+pair('显存 '+g.index,g.memory)).join(''):'<small>未检测到可用的 NVIDIA 设备</small>');
+    for(const label of series.keys())if(!updated.has(label))series.delete(label);
     previous=stats;
   };
 }
@@ -281,6 +295,8 @@ function opsFiles(base,call,warn,valid){
   });
   return {start(){if(!loaded)run(()=>show());},dispose(){
     clear();list.replaceChildren();list.onclick=null;pick.value='';$('#ops-path').textContent='';
+    area.ondrop=area.ondragover=pick.onchange=up.onclick=null;
+    for(const id of ['refresh','mkdir','upload','cancel','save'])$('#ops-'+id).onclick=null;
   }};
 }
 
@@ -344,6 +360,21 @@ function opsTerminals(call,warn,valid){
       const term=item.term=new w.Terminal({fontSize:14,scrollback:1500,cursorBlink:true,theme:{background:'#101827',foreground:'#e4efff',cursor:'#65c8ff'}});
       item.fit=new w.FitAddon.FitAddon();term.loadAddon(item.fit);
       term.open(frame.contentDocument.body);fit();
+      term.attachCustomKeyEventHandler(event=>{
+        if(!event.ctrlKey||!event.shiftKey||event.altKey||!['KeyC','KeyV'].includes(event.code))return true;
+        if(event.type==='keydown'&&!event.repeat){
+          event.preventDefault();
+          const clipboard=w.navigator.clipboard;
+          if(!clipboard){warn(Error('当前浏览器无法访问剪贴板'));return false;}
+          if(event.code==='KeyC'){
+            const text=term.getSelection();
+            if(text)clipboard.writeText(text).catch(()=>warn(Error('复制失败，请检查剪贴板权限')));
+          }else clipboard.readText().then(text=>{
+            if(alive()&&frame.contentDocument.hasFocus())term.paste(text);
+          }).catch(()=>warn(Error('粘贴失败，请用浏览器粘贴或检查剪贴板权限')));
+        }
+        return false;
+      });
       const size=()=>({cols:Math.min(600,term.cols),rows:Math.min(240,term.rows)});
       const result=await call('open',size());
       if(!alive()){if(valid())await call('close',result);return;}
@@ -385,5 +416,5 @@ function opsTerminals(call,warn,valid){
     }finally{creating=false;if(valid())paintTabs();}
   };
   paintTabs();
-  return {fit,dispose(){document.removeEventListener('fullscreenchange',onFull);for(const item of [...items])stop(item);}};
+  return {fit,dispose(){document.removeEventListener('fullscreenchange',onFull);for(const item of [...items])stop(item);tabs.onclick=split.onclick=open.onclick=full.onclick=null;}};
 }

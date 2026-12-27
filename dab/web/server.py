@@ -633,8 +633,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, {'ok': True})
             if path in ('/api/auth/setup', '/api/auth/login', '/api/auth/password'):
                 cookie = accounts.authenticate(path.split('/')[-1], body, header)
+                if admin:
+                    self.server.operations.revoke(
+                        accounts.key(header), user if path == '/api/auth/password' else ''
+                    )
                 if path == '/api/auth/password' and admin:
-                    self.server.operations.revoke(accounts.key(header))
                     self.server.scenario_grants.clear()
                     self.server.agents.clear()
                 return self.send(200, {'ok': True}, cookie=cookie)

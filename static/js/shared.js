@@ -101,12 +101,13 @@ function readRoute() {
   if(page==='datasets' && id==='invoice') Object.assign(datasetView,initialDatasetView,{source:'invoice'});
   const reportKey = page==='report' && id ? [id,comparisonIds,baseline,query].join('/') : '';
   const jobId=['jobs','validation'].includes(page)&&/^[a-f0-9]{32}$/.test(id)?id:'';
+  const opsJob=page==='operations'?new URLSearchParams(query).get('job'):'';
   const target=page==='report'&&!reportKey?'reports':Object.hasOwn(names,page)?page:'home';
   const modelPair=page==='registry'&&id==='compare'&&[comparisonIds,baseline].every(k=>/^[a-f0-9]{32}$/.test(k))?
     [comparisonIds,baseline]:null;
   return {page:target, id:page === 'experiments' && id ? id : null,
           labOptions:['workbench','automl'].includes(page)?new URLSearchParams(query):null,
-          modelPair,
+          modelPair,opsJob:/^[a-f0-9]{32}$/.test(opsJob)?opsJob:'',
           jobId, trainingOptions:['training','designer'].includes(page)?new URLSearchParams(query):null,
           reportKey,history:reportKey?historyOptions(query):null,batchId:page==='report' && id!=='compare' ? id : '', ids:id==='compare' ? (comparisonIds||'').split(',') : [], baseline};
 }

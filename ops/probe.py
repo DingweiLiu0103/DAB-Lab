@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 
-def run(*args, timeout=2):
+def run(*args, timeout=2, report_failure=False):
     try:
         result = subprocess.run(
             args,
@@ -22,6 +22,8 @@ def run(*args, timeout=2):
         )
         if not result.returncode:
             return result.stdout.strip()[:2048]
+        if report_failure and result.stdout.strip():
+            return '冲突 · ' + result.stdout.strip()[:512]
     except (OSError, subprocess.TimeoutExpired):
         pass
     return None
@@ -57,6 +59,7 @@ def sample(root):
     try:
         disk = shutil.disk_usage(root)
         result['disk'] = [disk.used, disk.total]
+        result['free'] = disk.free
     except OSError:
         pass
     info = run(
@@ -94,9 +97,9 @@ def diagnose(root, python):
     writable = (
         os.path.isdir(root) and not os.path.islink(root) and os.access(root, os.R_OK | os.W_OK | os.X_OK)
     )
-    add('工作目录', writable, root, '核对当前 SSH 账号和目录读写权限。')
+    add('工作目录', writable, root, '可能无法写入训练产物，请核对当前 SSH 账号和目录读写权限。')
     disk = stats['disk']
-    free = disk[1] - disk[0] if disk else None
+    free = stats.get('free')
     add(
         '磁盘余量',
         disk and free > disk[1] * 0.1 and free >= 1024**3,
@@ -117,11 +120,21 @@ def diagnose(root, python):
         docker or '客户端缺失、无权限或服务不可达',
         '如依赖 Docker，请联系主机管理员核对服务。',
     )
-    check = run(python, '-I', '-B', '-m', 'pip', '--disable-pip-version-check', 'check', timeout=5)
+    check = run(
+        python,
+        '-I',
+        '-B',
+        '-m',
+        'pip',
+        '--disable-pip-version-check',
+        'check',
+        timeout=5,
+        report_failure=True,
+    )
     add(
         '依赖一致性',
-        check is not None,
-        check or '依赖冲突、pip 缺失或检查超时',
+        check is not None and not check.startswith('冲突'),
+        check or 'pip 不可用或检查超时',
         '在目标环境运行 python -m pip check 核对依赖。',
     )
     torch = run(
@@ -136,7 +149,7 @@ def diagnose(root, python):
         'PyTorch',
         torch,
         torch.split()[0] if torch else '导入失败或超时',
-        '确认目标解释器安装了适用的 PyTorch。',
+        '深度学习任务可能无法启动，请确认此解释器已安装适用的 PyTorch。',
     )
     add(
         'CUDA 运行时',

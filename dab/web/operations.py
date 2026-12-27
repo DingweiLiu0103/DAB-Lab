@@ -53,7 +53,7 @@ class Bridge:
             raise ValueError('运维请求过大')
         try:
             with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
-                sock.settimeout(2 if action == 'revoke' else 25)
+                sock.settimeout(2 if action in ('revoke', 'revoke_account') else 25)
                 sock.connect(self.path)
                 sock.sendall(message)
                 with sock.makefile('rb') as stream:
@@ -64,10 +64,10 @@ class Bridge:
             raise auth.Denied(409 if result.get('expired') else 400, result['error'])
         return result
 
-    def revoke(self, key):
+    def revoke(self, key, account=''):
         if self.path and key:
             try:
-                self.request(key, '', 'revoke', {})
+                self.request(key, account, 'revoke_account' if account else 'revoke', {})
             except auth.Denied:
                 pass  # Every request rechecks the login. The isolated service also expires leases.
 

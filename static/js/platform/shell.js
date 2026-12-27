@@ -78,7 +78,7 @@ async function loadWorkspace(requested){
   const needDrafts=next.can_evaluate && (requested.page==='datasets'||requested.page==='experiments'&&!requested.id);
   const from=requested.trainingOptions?.get('from');
   const trial=requested.trainingOptions?.has('trial')&&/^[a-f0-9]{32}$/.test(from)?from:'';
-  const queryJob=requested.jobId||trial;
+  const queryJob=requested.jobId||requested.opsJob||trial;
   const trainingUrl='/api/training'+(queryJob?'/'+queryJob:'');
   const [training,drafts,users]=await Promise.all([
     next.training_enabled?api(trainingUrl).catch(()=>null):undefined,

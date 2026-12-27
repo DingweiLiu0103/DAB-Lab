@@ -6,9 +6,12 @@
 #ops small{display:block;color:var(--muted);line-height:1.65;margin-top:6px}
 #ops p{line-height:1.7}
 #ops-host{font-size:17px}
+#ops-error{overflow-wrap:anywhere}
+#ops-target,#ops-path{min-width:0;overflow-wrap:anywhere}
+#ops .ops-check div{min-width:0;white-space:pre-wrap}
 .ops-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(246px,25%);gap:18px;align-items:start}
-.ops-work{display:grid;gap:14px;min-width:0}
-.ops-tabs{border-bottom:1px solid var(--line)}
+.ops-work{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-width:0}
+.ops-tabs{grid-row:1;height:auto;border-bottom:1px solid var(--line)}
 .ops-tabs button{cursor:pointer;background:transparent;color:var(--muted);font-weight:550;border:0;border-bottom:2px solid transparent;padding:12px}
 .ops-tabs button[aria-pressed=true]{color:var(--accent);border-bottom-color:currentColor}
 .ops-meter,.ops-item,.ops-check{padding:14px 0;border-top:1px solid var(--line)}
@@ -32,6 +35,10 @@
 #ops-shell:fullscreen{display:flex;flex-direction:column;overflow:auto;background:var(--surface)}
 #ops-shell:fullscreen #ops-panes{flex:1}
 #ops-shell:fullscreen iframe{height:auto;min-height:200px}
+#ops.ops-expanded .ops-layout{grid-template-columns:minmax(0,1fr)}
+#ops.ops-expanded #ops-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px}
+#ops.ops-expanded #ops-stats>b,#ops.ops-expanded #ops-stats>small{grid-column:1/-1}
+#ops.ops-expanded .ops-meter svg{height:84px}
 @media(max-width:1000px){
   .ops-layout{grid-template-columns:minmax(0,1fr)}
   #ops-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:16px}
@@ -40,8 +47,9 @@
   #ops .studio-section{padding:14px}
   #ops-panes{flex-direction:column}
   #ops-panes iframe{width:100%;flex-basis:355px}
-  .ops-tabs{gap:2px}
-  .ops-tabs button{font-size:13px;padding:10px 6px}
+  #ops.ops-expanded #ops-stats{grid-template-columns:minmax(0,1fr)}
+  .ops-tabs{gap:2px;justify-content:space-between}
+  .ops-tabs button{font-size:13px;padding:10px 3px}
   .ops-check{grid-template-columns:1fr auto}
   .ops-check div{grid-column:1/-1}
   #ops-login button{width:100%}

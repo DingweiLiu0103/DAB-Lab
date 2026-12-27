@@ -33,7 +33,16 @@ def audit(actor, action, ok):
     if action not in ('exchange', 'sample'):
         print(
             json.dumps(
-                dict(at=int(time.time()), actor=actor, action=action, target=HOST, scope=SCOPE, success=ok)
+                dict(
+                    at=int(time.time()),
+                    actor=actor,
+                    action=action,
+                    target=HOST,
+                    port=PORT,
+                    user=USER,
+                    scope=SCOPE,
+                    success=ok,
+                )
             ),
             flush=True,
         )
@@ -65,7 +74,7 @@ class Terminal:
         self.process.close()
 
     def exchange(self, data):
-        if data.get('n') != self.n:
+        if type(data.get('n')) is not int or data['n'] != self.n:
             raise ValueError('终端请求顺序不一致，请重新连接')
         self.n += 1
         if 'cols' in data:
@@ -110,7 +119,7 @@ class Session:
 
     async def call(self, action, data):
         self.contact = time.monotonic()
-        if action not in ('sample', 'exchange') or data.get('input'):
+        if action not in ('sample', 'exchange') or (action == 'exchange' and data.get('input')):
             self.active = self.contact
         if action == 'open':
             if len(self.terminals) + self.opening >= 4:
@@ -134,6 +143,8 @@ class Session:
             if not term:
                 raise ValueError('终端已关闭')
             result = term.exchange(data) if action == 'exchange' else dict(ended=True)
+            if action == 'exchange' and data.get('input'):
+                await term.process.stdin.drain()
             if result['ended']:
                 self.terminals.pop(key).close()
             return result
@@ -162,9 +173,9 @@ def remove(key, reason):
 
 
 async def dispatch(owner, actor, action, data):
-    if action == 'revoke':
+    if action in ('revoke', 'revoke_account'):
         for key, item in list(SESSIONS.items()):
-            if item.owner == owner:
+            if item.owner == owner or (action == 'revoke_account' and item.actor == actor):
                 remove(key, 'revoked')
         return {}
     if action == 'connect':
