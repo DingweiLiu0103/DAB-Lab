@@ -5,7 +5,7 @@
   </picture>
 </h1>
 <p align="center">
-  One workspace for training classifiers and evaluating LLMs on business tasks, data analysis and Chinese invoice OCR.<br>
+  One workspace for training and comparing small models and evaluating LLMs on business tasks, data analysis and Chinese invoice OCR.<br>
   Give models the same questions and compare answers, tool calls, latency and cost.<br>
   <a href="https://github.com/ucbepic/DataAgentBench">DAB</a> leaderboard set · 54 questions in 12 datasets · full pinned repository · 104 questions in 17 datasets
 </p>
@@ -33,7 +33,7 @@ Sign in once to start a training job or an evaluation, review recent activity an
 
 | Section | What you can do |
 | --- | --- |
-| 模型开发 · Model development | Import CSV or ZIP data, choose an algorithm, inspect training curves and download weights |
+| 模型开发 · Model development | Prepare CSV or Excel tables, upload image ZIPs, train manually or use AutoML, inspect results and download models |
 | 模型评测 · Model evaluation | Connect LLMs, build question sets with the assistant and compare answers, latency and cost |
 | 算力中心 · Compute | Check CPU and memory limits, GPU utilization and memory use, pause scheduling or reorder queued jobs |
 | 系统管理 · Administration | Add or deactivate training members, change your password and customize the interface in this browser |
@@ -94,21 +94,30 @@ To start the app again, run the last command from the repository root. Append `-
 
 With the worker enabled you can use the built-in sample without a model API key, an external dataset or a GPU.
 
-1. Click **新建训练** on the dashboard, name the job and select **机器学习 · 逻辑回归** (logistic regression) and **内置样例 · 数值二分类** (binary classification).
-2. Choose CPU, set the epoch count to 4, keep the default learning rate and click **提交训练**.
+1. Click **新建训练** on the dashboard, name the job and select **分类 → 逻辑回归** (logistic regression) and **内置样例 · 数值二分类** (binary classification).
+2. Click **检查训练数据** to inspect the split. Choose CPU, set the epoch count to 4, keep the default learning rate and click **提交训练**.
 3. Open **训练任务** to check loss and validation accuracy. The built-in sample has 480 training rows and 120 validation rows, split by class.
 4. Download the final epoch’s `.pt` weights under **模型管理**. The [validation report](docs/screenshots/training-validation.png) shows precision, recall and F1 by class. Click **导出指标** to export JSON with the confusion matrix.
 
+To try automatic selection, open **[数据处理工作台](docs/training.md#数据处理工作台)** (data workbench). Select the customer churn example or upload a CSV or XLSX file. Inspect the distributions, choose the target, preview your cleaning and feature rules, then save a new dataset. In **[AutoML 自动选模](docs/training.md#automl-自动选模)**, select a metric and preview the search plan before submitting. The search covers 28 tabular classifiers and 28 tabular regressors. It ranks candidates by 3- or 5-fold validation within the training set and evaluates the refitted winner on a separate holdout. [View the leaderboard](docs/screenshots/training-automl-results.png)
+
 Open **模型编辑工作台** (the [model editor](docs/training.md#编辑网络结构)) to build an MLP or CNN. Drag layers into the graph, edit dimensions, or create parallel branches. Drag **＋** to a later layer to add a skip connection. Switch to **张量视图** to inspect output shapes and element counts. Click **配置训练** to review the data and device before submitting. Use **复用配置** on a finished job to edit its architecture and train a new model.
 
-| Task | Algorithm | Your own data |
+The searchable **算法中心** lists **100 task and estimator combinations** across classification (46), regression (35), clustering (7), dimensionality reduction (7) and anomaly detection (5). Methods available for both classification and regression count once per task. [Input formats and limits](docs/training.md#算法和输入格式)
+
+| Data | Examples | Format |
 | --- | --- | --- |
-| Tabular classification | Logistic regression or multilayer perceptron (MLP) | UTF-8 CSV with a header, numeric features and the class label in the last column |
-| Image classification | Convolutional neural network (CNN) | ZIP with one top-level folder per class, such as `cat/001.jpg` and `dog/002.png` |
+| Tabular classification or regression | Linear models, SVM, random forest, voting, stacking, XGBoost, LightGBM, CatBoost, MLP, tabular residual network, feature Transformer | UTF-8 CSV with a header, numeric or mixed features and a final target column |
+| Sequence classification or regression | RNN, LSTM, BiLSTM, GRU, 1D CNN, TCN, Transformer | One independent window per row, observations in time order, target last |
+| Text classification | TF-IDF with naive Bayes, logistic regression or linear SVM, TextCNN, bidirectional GRU, Transformer | CSV with a text column and a class column |
+| Image classification | CNN, residual and separable convolutional networks, ViT | ZIP with one folder per class, e.g. `cat/001.jpg` |
+| Unlabeled tables | K-Means, DBSCAN, Gaussian mixtures, PCA, autoencoder, isolation forest, LOF, one-class SVM | CSV with no label column |
 
-Files can be up to 16 MiB with 2–50 classes and at least 5 samples per class. **数据集管理** stores reusable datasets. Temporary job inputs are cleared when a job ends. A single worker runs one job at a time with up to 5 unfinished jobs per workspace and a 30-minute limit per job. [Data limits and loading weights](docs/training.md#训练与下载)
+Train a baseline and up to two candidates on the same split in one submission. Classification reports include a confusion matrix, per-class scores, balanced accuracy, ROC AUC and average precision.
 
-Under **评测报告**, filter by **训练验证** for classification metrics on held-out samples or **评测实验** for graded LLM experiments. Downloaded classifier weights load in PyTorch. LLM connections require a model API endpoint.
+Save files up to 16 MiB under **数据集管理**. Classification requires 2–50 classes with at least 5 samples per class. Tabular jobs support optional imputation and one-hot encoding. Randomly split classification and regression tasks can use three- or five-fold cross-validation inside the training partition. Train two models on the same data and split, then select a baseline in **模型管理**. Use **验证报告** for an independent test set or [download a model for CPU inference](docs/training.md#复用权重). Treat model files as sensitive because they can retain training features.
+
+**评测报告** separates validation metrics from graded LLM experiments. LLM connections require a model API endpoint.
 
 ## Run your first evaluation
 
@@ -196,7 +205,7 @@ The current browser tab can restore an unfinished scenario, experiment settings 
 
 ## Development and feedback
 
-Unit tests use temporary directories and mock models. Full coverage requires **Node.js** and PyTorch for numerical training tests. With Docker and Playwright installed, run `node tests/training_smoke.cjs` to check CPU training for all three algorithms, account permissions and downloads in an isolated workspace. See [integration tests](docs/development.md#docker-与-deepseek-harness-集成测试).
+Unit tests use temporary directories and mock models. Full coverage uses **Node.js** and the trainer image for numerical tests. With Docker and Playwright installed, run `node tests/training_smoke.cjs` to check all five task types, member quotas, model comparison and downloads in an isolated workspace. See [integration tests](docs/development.md#docker-与-deepseek-harness-集成测试).
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
@@ -209,7 +218,7 @@ Unit tests use temporary directories and mock models. Full coverage requires **N
 | --- | --- |
 | [static/](static/) | Browser UI, styles and interactions |
 | [dab/web/](dab/web/) | HTTP API, authentication and static assets |
-| [dab/training/](dab/training/) | Data validation, job queue, PyTorch training and hardware monitoring |
+| [dab/training/](dab/training/) | Data validation, job queue, training, evaluation, CPU inference and hardware monitoring |
 | [dab/evaluation/](dab/evaluation/) | Experiment configuration, scheduling and grading |
 | [dab/models/](dab/models/) | Providers, connections and reasoning parameters |
 | [dab/datasets/](dab/datasets/) | Question banks, database queries and OCR |

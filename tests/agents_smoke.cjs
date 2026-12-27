@@ -248,6 +248,17 @@ async function run(firstRun){
     const newUrl=await page.evaluate(()=>reportHref(state.experiments[0]));
     await page.goto(base+'/'+newUrl);
     await has('.report-brief','3 题');
+    await has('.retest-summary','新增题');
+    const partition=await page.evaluate(()=>reportView.result.retest);
+    assert.equal(partition.length,2);
+    for(const {groups,paired} of partition){
+      assert.deepEqual([groups.same.questions,groups.changed.questions,groups.added.questions],[2,0,1]);
+      assert.equal(paired.questions,2,paired.reason);
+      assert.equal(paired.delta,paired.after-paired.before);
+      assert.equal(paired.budget_changed,true);
+    }
+    await has('.retest-summary','批次调用上限已调整');
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
     await shot('retest-report');
     await page.setViewportSize({width:1360,height:950});
     await page.goto(base+'/#assistant');

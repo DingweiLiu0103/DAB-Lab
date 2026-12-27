@@ -27,8 +27,35 @@ function logEvents(events, prefix) {
     return `<details class="log-event ${event.event === 'error' ? 'error' : ''}" data-preserve="${esc(prefix)}-${i}"><summary>${i+1}. ${esc(title)}<span class="log-time">${event.time ? new Date(event.time).toLocaleTimeString('zh-CN') : ''}</span></summary><div class="log-content">${content || '<span class="muted">无文本输出</span>'}</div></details>`;
   }).join('');
 }
+// Keep only the selected historical trace in this tab. A late response must
+// never replace the user's newer choice or open a modal in another experiment.
+let selectedTrace=null;
+function traceFor(e,row){
+  if(row.trace!==undefined)return {record:row};
+  if(selectedTrace?.row===row)return selectedTrace;
+  const entry=selectedTrace={row};
+  const {dataset_id,task_id,model_id,repeat}=row;
+  entry.loading=api('/api/reports/trial',{experiment_id:e.id,dataset_id,task_id,model_id,repeat}).then(data=>{
+    if(data.missing||data.id!==row.id)throw Error('运行记录与所选试验不符。');
+    entry.record={...row,trace:data.trace||[]};
+  }).catch(error=>{entry.error=error.message;}).finally(()=>{
+    if(selectedTrace===entry&&detail?.id===e.id&&ui.detailTab==='logs'&&ui.selectedLog===row.id&&!$('#dialog').open)render();
+  });
+  return entry;
+}
+function historyLog(e,row){
+  const entry=traceFor(e,row);
+  if(entry.error)return `<div class="note warn">${esc(entry.error)} ${action('重试','retry-log',row.id,'text-btn')}</div>`;
+  if(!entry.record)return '<p class="helper" role="status">正在读取本次运行日志…</p>';
+  return logEvents(entry.record.trace,row.id);
+}
+function selectLog(id){
+  ui.selectedLog=id;
+  render();
+  if(!detail.results.some(row=>row.id===id)&&liveStatus(detail.status))refresh();
+}
 function logsPanel(e) {
-  if (!ui.selectedLog && !liveStatus(e.status) && e.results.length) ui.selectedLog = e.results[e.results.length-1].id;
+  if (!liveStatus(e.status) && e.results.length && !e.results.some(r=>r.id===ui.selectedLog)) ui.selectedLog = e.results[e.results.length-1].id;
   const options = e.results.map(r => `<option value="${r.id}" ${ui.selectedLog === r.id ? 'selected' : ''}>${esc(r.dataset_name)} · ${esc(r.task_id)} · ${esc(r.model_name)} · 第 ${r.repeat+1} 次</option>`).join('');
   const selected = e.results.find(r => r.id === ui.selectedLog);
   const live = !selected;
@@ -37,7 +64,7 @@ function logsPanel(e) {
   const streams=running.map(t=>`<option value="${esc(t.id)}" ${live&&current===t?'selected':''}>${esc(t.dataset)} · ${esc(t.task)} · ${esc(t.model)} · 第 ${t.repeat} 次（运行中）</option>`).join('');
   return `<section class="panel"><div class="panel-head"><h2>${live ? '当前运行' : '执行日志'}</h2><select id="log-selection" class="search" aria-label="选择运行日志">${streams||(liveStatus(e.status) || !e.results.length ? '<option value="">当前运行</option>' : '')}${options}</select></div><div class="panel-body">
     ${live && current ? `<p class="helper">${esc(current.model)} · ${esc(current.task)} · 第 ${current.repeat} 次</p>` : ''}
-    ${logEvents(live ? current?.trace||e.live_trace : selected.trace, live ? current?.id||'live' : selected.id)}</div></section>`;
+    ${live?logEvents(current?.trace||e.live_trace,current?.id||'live'):historyLog(e,selected)}</div></section>`;
 }
 function configPanel(e) {
   return `${showOcrPrompt(savedOcrPrompt(e.manifest))}<div class="config-grid"><section class="panel"><div class="panel-head"><h2>运行参数</h2></div><div class="panel-body">${keyval('架构',arch[e.config.architecture])}${keyval('思考模式',thinkingLabel(e.config)+(e.config.thinking_api==='auto'?' · 按供应商适配':e.config.thinking_api==='direct'?' · enable_thinking':e.config.thinking_api==='template'?' · chat_template_kwargs':''))}${e.config.thinking_params?e.models.map(m=>keyval(esc(m.model)+' 等级参数',esc(json(e.config.thinking_params[m.id])))).join(''):''}${keyval('重复次数',e.config.repeats)}${keyval('并发数',e.config.concurrency||1)}${keyval('Python 沙箱',e.config.python_tool?'已启用':'未启用')}${keyval('Temperature',e.config.temperature)}${keyval('最大响应 token',fmt(e.config.max_tokens))}${['react','plan'].includes(e.config.architecture)?keyval('循环轮数上限',e.config.max_steps==null?'不限轮数':fmt(e.config.max_steps)+' 轮'):''}${keyval('单题超时',e.config.trial_timeout+' s')}${e.config.max_batch_calls?keyval('批次调用次数上限',fmt(e.config.max_batch_calls)):''}${e.config.max_trial_tokens?keyval('单次试验 Token 停止线',fmt(e.config.max_trial_tokens)):''}${keyval('累计费用',e.stats.cost == null ? '未知（缺少单价或用量）' : '$'+e.stats.cost.toFixed(5))}</div></section>
@@ -82,8 +109,17 @@ function officialGrading(r) {
     ${r.grading?.validator_path?`<div class="subline">${esc(r.grading.validator_path)} · ${esc(r.grading.commit?.slice(0,12))}</div>`:''}
   </div></details>`;
 }
-function showTrace(id) {
-  const r=detail?.results.find(x=>x.id===id)||reportView.ocrTrials?.find(x=>x.id===id);if(!r)return;
+async function showTrace(id) {
+  const requested=route;
+  let r=detail?.results.find(x=>x.id===id)||reportView.ocrTrials?.find(x=>x.id===id);if(!r)return;
+  if(detail&&r.trace===undefined){
+    if(selectedTrace?.error)selectedTrace=null;
+    const entry=traceFor(detail,r);
+    await entry.loading;
+    if(requested!==route||selectedTrace!==entry||locking)return;
+    if(entry.error)throw Error(entry.error);
+    r=entry.record;
+  }
   traceData=r;
   modal(r.task_id+' · '+[r.model_name,r.model_version].filter(Boolean).join(' · '),`<div class="trace-meta">${resultLabel(r)}<span>${secondsText(r.seconds)}</span><span>${r.usage_known===false?'用量未知':fmt(r.tokens)+' token'}</span>${r.thinking_mode?`<span>${thinkingLabel(r)} · 推理 Token ${r.reasoning_tokens==null?'—':fmt(r.reasoning_tokens)}</span>`:''}${r.tags?.length?`<span>${esc((r.tags.includes('official-dab')?questionTags(r.tags,shortDataset(r.dataset_name)):r.tags).join(' · '))}</span>`:''}${action('复制 JSON','copy-trace','','text-btn')}</div>${r.grading_kind==='invoice'?showOcrPrompt(r.ocrPrompt||savedOcrPrompt(detail?.manifest)):`<p class="trace-intro">${esc(r.question)}</p>`}${r.error?`<div class="note error">${esc(r.error)}</div>`:''}
     ${r.grading_kind==='invoice'?invoiceResult(r):''}

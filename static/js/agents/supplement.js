@@ -148,7 +148,7 @@ async function assistantSupplement(id){
   bindForm(async form=>{
     const {ds,run,models,sets,target:model,weak}=current();
     const [label,rows]=sets[scope.selectedIndex],ids=rows.map(r=>r.a.task_id);
-    const doc=await scenarioApi('copy',{dataset_id:ds.id,revision:ds.revision});
+    const doc=await scenarioApi('copy',{dataset_id:ds.id,revision:ds.revision,reference_experiment_id:run.id});
     const refs=[{kind:'experiment',id:run.id,name:run.name},...models.map(m=>({kind:'model',id:m.id,name:m.name}))];
     const prompt=`请${weak?'针对弱项补题':'扩展题型'}。参考引用实验中「${modelLabel(model)}」的${label}（题号 ${ids.join('、')}），设计 ${form.get('count')} 道不同的新题，覆盖相关规则和边界情况。只读取副本中的指定题号，保留全部原题，追加新题并校验后申请发布。等我核对，先不要启动评测。`;
     assistantContext(prompt,refs,{id:doc.id,version:doc.version,title:doc.title,task_count:doc.tasks.length},true);

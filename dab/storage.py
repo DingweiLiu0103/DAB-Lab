@@ -55,6 +55,9 @@ def init():
         db.execute('''CREATE TABLE IF NOT EXISTS trials (
             experiment TEXT, dataset TEXT, task TEXT, model TEXT, iteration INTEGER,
             payload TEXT NOT NULL, PRIMARY KEY(experiment,dataset,task,model,iteration))''')
+        # Within one experiment SQLite keeps equal index keys in rowid order.
+        # Avoid sorting every large trace into a temporary file during export.
+        db.execute('CREATE INDEX IF NOT EXISTS trials_by_experiment ON trials(experiment)')
 
 
 def save_trials_batch(experiments, *, submission=None):

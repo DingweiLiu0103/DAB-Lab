@@ -136,7 +136,12 @@ document.addEventListener('click',async event=>{
       ui.modelSearch='';render();$('#model-search')?.focus();
     }
     else if(name==='result-filter'){ui.resultFilter=id;render();}
-    else if(name==='detail-tab'){ui.detailTab=id;if(id==='logs'&&!ui.selectedLog&&!liveStatus(detail.status))ui.selectedLog=detail.results.at(-1)?.id||'';render();}
+    else if(name==='detail-tab'){
+      ui.detailTab=id;
+      if(id==='logs')selectLog(ui.selectedLog);
+      else render();
+    }
+    else if(name==='retry-log'){selectedTrace=null;selectLog(id);}
     else if(name==='add-model')modelForm();else if(name==='edit-model')modelForm(id);
     else if(name==='build-scenario'){b.disabled=true;await openScenarios();}
     else if(name==='sample-draft'){
@@ -192,7 +197,7 @@ document.addEventListener('click',async event=>{
       downloadLocalFile('OCR-字段核对.csv',new Blob([ocrCsv(rows)],{type:'text/csv;charset=utf-8'}));
     }
     else if(name==='ocr-filter'){ocrState.filter=id;ocrState.field='';render();}
-    else if(name==='ocr-trace'||name==='trace')showTrace(id);
+    else if(name==='ocr-trace'||name==='trace')await showTrace(id);
     else if(name==='manifest')modal('协议快照',`<pre class="sample-code">${esc(json(detail.manifest))}</pre>`);
     else if(name==='copy-trace'){await navigator.clipboard.writeText(json(traceData));toast('已复制运行记录');}
   } catch(e){toast(e.message);}
@@ -212,7 +217,12 @@ document.addEventListener('input',event=>{
   }
 });
 document.addEventListener('compositionend',event=>event.target.dispatchEvent(new Event('input',{bubbles:true})));
-document.addEventListener('change',event=>{if(event.target.id==='ocr-field'){ocrState.field=event.target.value;ocrState.filter=ocrState.field?'failed':'all';render();}if(event.target.id==='arch-filter'){home.architecture=event.target.value;home.limit=15;render();}if(event.target.id==='log-selection'){ui.selectedLog=event.target.value;render();}});
+document.addEventListener('change',event=>{
+  if(event.target.matches('select[data-catalog]')){
+    platformFilters[event.target.dataset.catalog]=event.target.value;
+    render();
+  }
+  if(event.target.id==='ocr-field'){ocrState.field=event.target.value;ocrState.filter=ocrState.field?'failed':'all';render();}if(event.target.id==='arch-filter'){home.architecture=event.target.value;home.limit=15;render();}if(event.target.id==='log-selection')selectLog(event.target.value);});
 document.addEventListener('click',event=>{$$('.dropdown[open]').forEach(d=>{if(!d.contains(event.target))d.open=false;});});
 document.addEventListener('keydown',event=>{
   if(event.isComposing || event.defaultPrevented)return;

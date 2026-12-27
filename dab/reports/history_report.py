@@ -1,6 +1,7 @@
 """Read-only comparison of scored questions shared by the selected snapshots."""
 
 import json
+import re
 from collections import defaultdict
 
 from dab import storage as s
@@ -53,7 +54,8 @@ def _history(excluded, datasets, selected, first, identities, prompt_model=None)
             if exp.get('diagnostic'):
                 continue
             if not any(d['id'] in datasets for d in exp.get('manifest', {}).get('datasets', [])):
-                continue
+                if not prompt_model or not (_custom_invoice(first) and _custom_invoice(exp)):
+                    continue
             if not exp.get('models') or len({m['id'] for m in exp['models']}) != len(exp['models']):
                 continue
             count = exp.get('config', {}).get('repeats')
@@ -80,6 +82,61 @@ def _history(excluded, datasets, selected, first, identities, prompt_model=None)
             )
             exp.setdefault('results', []).extend(json.loads(r[0]) for r in rows)
             yield exp
+
+
+def _external_versions(exp, dataset_ids):
+    """Describe only public version evidence for the datasets in the intersection."""
+    manifest = exp['manifest']
+    hashes = manifest.get('database_fingerprints', {})
+    rows = []
+    for ds in manifest['datasets']:
+        did = ds['id']
+        if did not in dataset_ids:
+            continue
+        prefix = did + '/'
+        databases = ds.get('databases') or {}
+        names = {name for name, value in databases.items() if value.get('type') in ('postgres', 'mongodb')}
+        names.update(
+            k[len(prefix) :]
+            for k, v in hashes.items()
+            if k.startswith(prefix)
+            and isinstance(v, str)
+            and v.startswith(('external-snapshot:', 'external-instance:'))
+        )
+        for name in sorted(names):
+            fingerprint = hashes.get(prefix + name, '')
+            instance = None
+            if isinstance(fingerprint, str) and fingerprint.startswith('external-instance:'):
+                value = fingerprint.partition(':')[2]
+                if re.fullmatch(r'[\w.+-]{1,80}', value):
+                    instance = value
+            official = ds.get('source') == 'dab-official'
+            revision = ds.get('revision') or (exp.get('benchmark_commit') if official else None)
+            if (
+                not revision
+                and not official
+                and isinstance(fingerprint, str)
+                and fingerprint.startswith('external-snapshot:')
+            ):
+                revision = fingerprint.partition(':')[2]
+            if (
+                not isinstance(revision, str)
+                or not re.fullmatch(r'[\w.+-]{1,100}', revision)
+                or revision == 'unspecified'
+            ):
+                revision = None
+            dbtype = databases.get(name, {}).get('type')
+            rows.append(
+                dict(
+                    dataset_id=did,
+                    dataset=ds.get('name', did),
+                    engine={'postgres': 'PostgreSQL', 'mongodb': 'MongoDB'}.get(dbtype, '外部库'),
+                    instance=instance,
+                    revision=revision,
+                    official=official,
+                )
+            )
+    return rows
 
 
 def _tasks(exp, dataset_id):
@@ -110,6 +167,38 @@ def _tasks(exp, dataset_id):
                 raise ValueError('题目快照重复')
             tasks[key] = (task, report._digest([fingerprint, task, image]))
     return tasks
+
+
+def _custom_invoice(exp):
+    manifest = exp.get('manifest', {})
+    banks = manifest.get('datasets', [])
+    if manifest.get('protocol') != 'invoice-custom-v1' or len(banks) != 1:
+        return False
+    ds = banks[0]
+    digest = ds.get('image_manifest_sha256')
+    return bool(
+        ds.get('source') == 'invoice'
+        and isinstance(digest, str)
+        and re.fullmatch('[a-f0-9]{64}', digest)
+        and ds['id'] == 'invoice-user-' + digest
+        and ds.get('revision') == 'v1-' + digest[:12]
+        and manifest.get('image_manifest_sha256') == digest
+        and exp.get('protocol_hash') == s.digest(manifest)
+    )
+
+
+def _invoice_keys(exp):
+    """Use original keys for scoring, but compare ordered page hashes instead of version-specific URLs."""
+    manifest = exp['manifest']
+    ds = manifest['datasets'][0]
+    hashes = manifest.get('database_fingerprints', {})
+    keys = {}
+    for t in ds['tasks']:
+        pages = [hashes.get(ds['id'] + '/' + image) for image in t.get('image_ids', [])]
+        if pages and all(pages):
+            task = {k: v for k, v in t.items() if k != 'image_ids'}
+            keys[t['id']] = s.digest([ds['name'], ds['fields'], task, pages])
+    return keys
 
 
 def _valid_fields(exp, row, task, did):
@@ -149,7 +238,7 @@ def _scored(exp, model, tasks, official, prompt=False):
     return {k for k, v in seen.items() if len(v) == exp['config']['repeats']} - invalid
 
 
-def _differences(left, right):
+def _differences(left, right, *, ignore_fields=()):
     # A protocol hash covers the whole scope, so compare the configuration and
     # non-scope manifest independently of the question-level match above.
     labels = {
@@ -181,6 +270,8 @@ def _differences(left, right):
             # v2 originally used the task text directly.
             a, b = ({'user_prompt': x['datasets'][0]['tasks'][0]['question'], **x} for x in (a, b))
         for k in sorted((a.keys() | b.keys()) - {'datasets', 'database_fingerprints', 'benchmark_scope'}):
+            if k in ignore_fields:
+                continue
             default = 'default' if k == 'thinking_mode' else 1 if k == 'concurrency' else None
             if a.get(k, default) != b.get(k, default):
                 differences.append(labels.get(k, '评测协议'))
@@ -220,7 +311,8 @@ def _label(exp, model, differences):
 
 def _group(members, common, warnings, prompt=False):
     """Recompute per-model metrics. Never pool trials or run selection tests."""
-    first = members[0][0]
+    # In prompt comparisons B is the current version and owns the page's question keys.
+    first = members[-1 if prompt else 0][0]
     datasets, scope, tasks, tags = [], [], {}, defaultdict(list)
     for ds in first['manifest']['datasets']:
         subset = [t for t in ds['tasks'] if (ds['id'], t['id']) in common]
@@ -248,13 +340,24 @@ def _group(members, common, warnings, prompt=False):
             for row in exp['results']
             if row.get('model_id') == model['id'] and (row.get('dataset_id'), row.get('task_id')) in tasks
         ]
+        if prompt:
+            original_id = exp['manifest']['datasets'][0]['id']
+            current_id = datasets[0]['id']
+            if original_id != current_id:
+                rows = [
+                    {**r, 'dataset_id': current_id}
+                    for r in exp['results']
+                    if r.get('model_id') == model['id']
+                    and r.get('dataset_id') == original_id
+                    and (current_id, r.get('task_id')) in tasks
+                ]
         metrics, _ = report._measure(model, exp, rows, tasks, exp['config']['repeats'], datasets, tags)
         models.append(
             {
                 **metrics,
                 **_label(exp, model, diff),
                 'history': history,
-                **({'ocr_prompt': _prompt(exp)} if prompt else {}),
+                **({'ocr_prompt': _prompt(exp), 'invoice_dataset_id': original_id} if prompt else {}),
                 'protocol_hash': exp.get('protocol_hash'),
             }
         )
@@ -327,14 +430,32 @@ def build(experiments, body):
     for exp, model, _, _ in anchor:
         available &= _scored(exp, model, tasks, official, bool(prompt_model))
     common = available.copy()
+    evidence = _external_versions(first, {k[0] for k in tasks})
+    unknown = {row['dataset_id'] for row in evidence if not row['instance']}
     candidates, chosen = [], {}
     excluded = {first['id']} if prompt_model else {e['id'] for e in experiments}
     for exp in _history(excluded, {k[0] for k in available}, selected, first, identities, prompt_model):
-        other = _tasks(exp, dataset_id)
-        same = {k: tasks[k] for k in available if k in other and tasks[k][1] == other[k][1]}
+        current_id = first['manifest']['datasets'][0]['id']
+        original_id = exp['manifest']['datasets'][0]['id']
+        revised = prompt_model and original_id != current_id
+        if revised:
+            if not _custom_invoice(first) or not _custom_invoice(exp):
+                continue
+            current_pages, old_pages = _invoice_keys(first), _invoice_keys(exp)
+            other = _tasks(exp, original_id)
+            same = {
+                k: v
+                for k, v in other.items()
+                if (current_id, k[1]) in available
+                and k[1] in old_pages
+                and old_pages[k[1]] == current_pages.get(k[1])
+            }
+        else:
+            other = _tasks(exp, dataset_id)
+            same = {k: tasks[k] for k in available if k in other and tasks[k][1] == other[k][1]}
         if not same:
             continue
-        differences = _differences(first, exp)
+        differences = _differences(first, exp, ignore_fields=('image_manifest_sha256',) if revised else ())
         if prompt_model and (
             not differences
             or set(differences) - {'系统提示词', '识别要求'}
@@ -345,28 +466,47 @@ def build(experiments, body):
             keys = _scored(exp, model, same, official, bool(prompt_model))
             if not keys:
                 continue
+            if revised:
+                keys = {(current_id, tid) for _, tid in keys}
+            conditions = differences.copy()
+            if any(k[0] in unknown for k in keys):
+                conditions.append('外部库实例版本未声明')
             candidates.append(
                 {
-                    **_label(exp, model, differences),
+                    **_label(exp, model, conditions),
                     'question_count': len(keys),
                     'task_keys': [list(k) for k in sorted(keys)],
                 }
             )
             key = exp['id'], model['id']
             if key in selected:
-                chosen[key] = (exp, model, True, differences)
+                chosen[key] = (exp, model, True, conditions)
                 common &= keys
     if len(chosen) != len(selected):
         raise ValueError('所选历史成绩已不可用，或与当前分组没有同版本的可比题目')
     candidates.sort(key=lambda m: (not m['matched'], -m['question_count']))
     matched = all(not m[3] for m in chosen.values())
     warnings = []
+    if selected:
+        evidence = [r for r in evidence if any(k[0] == r['dataset_id'] for k in common)]
+    if evidence:
+        if any(not r['instance'] for r in evidence):
+            warnings.append(
+                '部分外部数据库未单独记录实例版本，请复核实际数据。题库提交号或题集版本只能标识题目来源。'
+            )
+        else:
+            warnings.append('外部库实例版本由部署方声明，需自行核对实际内容。')
     if selected and not common:
         warnings.append('所选模型没有共同判分的题目，请减少选择。')
     elif selected:
         if len(common) < len(tasks):
             warnings.append('仅统计各模型均完整判分的共同题目，结果不代表整个数据集。')
         if prompt_model:
+            if any(
+                m[0]['manifest']['datasets'][0]['id'] != first['manifest']['datasets'][0]['id']
+                for m in chosen.values()
+            ):
+                warnings.append('跨版本仅比较页序、图像、字段与标准答案一致的票据。')
             warnings.append(
                 '同一模型与配置，仅对比共同票据上的提示词版本。服务状态或随机采样也可能影响结果。'
             )
@@ -379,6 +519,7 @@ def build(experiments, body):
     return {
         **({'prompt_model_id': prompt_id} if prompt_model else {}),
         'candidates': candidates,
+        'external_versions': evidence,
         'anchor_count': len(tasks),
         'available_count': len(available),
         'common_count': len(common),

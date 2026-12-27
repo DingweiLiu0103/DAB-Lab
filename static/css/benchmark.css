@@ -84,3 +84,8 @@ main#main .sweep-table .sweep-active :is(th,td){background:var(--soft);color:var
   .sweep-table .text-btn{display:inline;background:none;color:inherit;text-decoration:none}
   .sweep-notes{margin-top:1mm}
 }
+.benchmark-usage{font-size:14px;margin-block:14px;color:var(--secondary)}
+.benchmark-usage summary{cursor:pointer;color:var(--ink);font-weight:600}
+.benchmark-usage .table-wrap{margin-block:12px}
+.benchmark-usage :is(th,td){padding:10px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.benchmark-usage p{line-height:1.6;margin:6px 0}

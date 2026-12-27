@@ -139,6 +139,19 @@ def duplicate(body):
         for key in ('synthesize', 'imported', 'table'):
             if key in source:
                 doc[key] = source[key]
+        if 'reference_experiment_id' in body:
+            eid = body['reference_experiment_id']
+            if 'dataset_id' not in body or not isinstance(eid, str) or not eid:
+                raise ValueError('补题需要指定原实验与已发布的题集版本')
+            exp = s.get('experiments', eid, detail=False)
+            if exp.get('status') != 'completed' or not any(
+                ds['id'] == body['dataset_id'] and ds.get('revision') == body['revision']
+                for ds in exp.get('manifest', {}).get('datasets', [])
+            ):
+                raise ValueError('请从已完成的实验中选择原题集版本')
+            doc['retest_source'] = dict(
+                experiment_id=eid, dataset_id=body['dataset_id'], revision=body['revision']
+            )
         doc['tasks'] = questions.validate(doc, source['tasks'])
         if doc['tasks'] != source['tasks']:
             raise ValueError('题目重新校验后结果已变化，请先核对原版')

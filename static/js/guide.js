@@ -137,9 +137,9 @@ function guideSteps(id){
   const ready=state.models.some(m=>m.has_key);
   const steps={
     training:[
-      ['#train-algorithm','选择训练算法','逻辑回归和多层感知机适用于数值表格，卷积神经网络适用于图像。'],
-      ['#train-source','准备训练数据','首次使用可以直接选择内置样例，无需上传文件或配置模型密钥。'],
-      ['#train-network .studio-section-head','编辑网络结构','可直接点选层修改参数，也可以进入模型编辑工作台，拖入组件或调整顺序，再返回配置训练。'],
+      ['#train-algorithm','选择训练算法','先确定分类、回归、聚类、降维或异常检测任务，再选择适合数据的算法。'],
+      ['#train-source','准备训练数据','可以选择内置样例，或在「数据处理工作台」整理表格。点击「检查训练数据」核对格式、样本分布与划分。'],
+      ['#train-network .studio-section-head','配置模型','检查算法参数。多层感知机分类和卷积网络还支持拖拽编辑网络结构。'],
       ['#train-device','选择计算设备','GPU 需要训练服务完成 CUDA 自检。当前不可用时可以选择 CPU。'],
       ['#train-submit','检查后提交','引导不会提交任务。训练完成后，在模型管理中查看验证报告、下载权重。']
     ],

@@ -7,6 +7,7 @@ import sqlite3
 import tempfile
 import unittest
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
 from dab.training.architecture import default_layers, plan
@@ -105,6 +106,44 @@ class QueueTests(unittest.TestCase):
         self.assertEqual(queue.state('member')['jobs'], [])
         self.assertEqual(queue.state()['jobs'][0]['owner'], '')
 
+    def test_submission_recovery(self):
+        q = self.queue
+        q.heartbeat('worker', self.cpu)
+        key = 'a' * 32
+        body = dict(JOB, submission_id=key, source='upload', data=base64.b64encode(b'x,y\n1,a').decode())
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results = list(pool.map(lambda _: q.submit(body, 'alice'), range(4)))
+        receipt = Queue(q.path.parent).submission(key, 'alice')
+        self.assertEqual(results, [receipt] * 4)
+        self.assertEqual(len(q.state()['jobs']), 1)
+        self.assertNotIn('submission_id', q.state()['jobs'][0]['config'])
+        self.assertEqual(q.submission(key, 'bob'), {})
+        self.assertEqual(q.submission(key), {})
+        self.assertNotEqual(q.submit(body, 'bob'), receipt)
+        with q.open(True) as db:
+            db.execute('DELETE FROM worker')
+        self.assertEqual(q.submit(body, 'alice'), receipt)
+        for change in (dict(epochs=2), dict(data=base64.b64encode(b'x,y\n2,b').decode())):
+            with self.assertRaisesRegex(ValueError, '不一致'):
+                q.submit({**body, **change}, 'alice')
+        for bad in (None, [], '', 'x' * 32):
+            with self.assertRaisesRegex(ValueError, '编号无效'):
+                q.submit(dict(body, submission_id=bad), 'alice')
+        q.change(receipt['id'], 'cancel', 'alice')
+        q.change(receipt['id'], 'delete', 'alice')
+        self.assertEqual(q.submission(key, 'alice'), {'id': None})
+        with self.assertRaisesRegex(ValueError, '已删除'):
+            q.submit(body, 'alice')
+
+    def test_failed_submission_can_be_corrected(self):
+        q = self.queue
+        q.heartbeat('worker', self.cpu)
+        key = 'b' * 32
+        with self.assertRaisesRegex(ValueError, 'CUDA'):
+            q.submit(dict(JOB, device='cuda', submission_id=key))
+        self.assertEqual(q.submission(key), {})
+        self.assertEqual(q.submit(dict(JOB, submission_id=key)), q.submission(key))
+
     def test_members_datasets_and_scheduler(self):
         q = self.queue
         q.heartbeat('one', self.cpu)
@@ -159,6 +198,24 @@ class QueueTests(unittest.TestCase):
         self.queue.heartbeat('one', dict(gpu='test'))
         self.queue.submit(dict(JOB, device='cuda'))
         self.assertEqual(self.queue.state()['jobs'][0]['config']['device'], 'cuda')
+
+    def test_restored_heartbeat_is_not_local_readiness(self):
+        from dab.training.worker import healthy
+
+        q = self.queue
+        q.heartbeat('old', self.cpu)
+        marker = q.path.with_name('trainer.lease')
+        self.assertFalse(healthy(q, marker))
+        marker.write_text('other', encoding='ascii')
+        self.assertFalse(healthy(q, marker))
+        marker.write_text('old', encoding='ascii')
+        self.assertTrue(healthy(q, marker))
+        with patch('dab.training.queue.time.time', return_value=10**10):
+            self.assertFalse(healthy(q, marker))
+            q.heartbeat('new', self.cpu)
+            self.assertFalse(healthy(q, marker))
+            marker.write_text('new', encoding='ascii')
+            self.assertTrue(healthy(q, marker))
 
     def test_fifo_cancel_race_cleanup_and_restart(self):
         q = self.queue

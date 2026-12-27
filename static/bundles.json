@@ -38,7 +38,11 @@
     "js/platform/architecture.js",
     "js/platform/graph.js",
     "js/platform/designer.js",
+    "js/platform/preview.js",
     "js/platform/training.js",
+    "js/platform/workbench.js",
+    "js/platform/automl.js",
+    "js/platform/comparison.js",
     "js/platform/jobs.js",
     "js/platform/compute.js",
     "js/experiments/list.js",
@@ -84,6 +88,7 @@
     "css/flows.css",
     "css/platform.css",
     "css/training.css",
+    "css/workbench.css",
     "css/architecture.css",
     "css/designer.css"
   ]

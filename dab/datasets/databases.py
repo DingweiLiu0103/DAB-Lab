@@ -185,6 +185,22 @@ def validate_grading(task):
                 raise ValueError(f'{label}{key} 必须是{requirement}')
 
 
+def external_fingerprint(dataset, cfg):
+    """Use only an explicit public instance label. Never hash a DSN or connection secret."""
+    if dataset.get('source') == 'dab-official':
+        variable = {'postgres': 'DAB_POSTGRES_SNAPSHOT', 'mongodb': 'DAB_MONGO_SNAPSHOT'}[cfg['type']]
+        version = os.environ.get(variable, '')
+    else:
+        version = cfg.get('snapshot_version', '')
+    if version:
+        if not isinstance(version, str) or not re.fullmatch(r'[\w.+-]{1,80}', version):
+            raise ValueError('外部数据库版本标记只接受 1–80 个字母、数字、下划线、点、加减号')
+        return 'external-instance:' + version
+    # Older runs used the dataset revision, which for official data is the
+    # question-bank commit. Keep this format readable, with a warning in reports.
+    return 'external-snapshot:' + str(dataset.get('revision') or 'unspecified')
+
+
 def validate_dataset(data):
     if not isinstance(data, dict) or not isinstance(data.get('tasks'), list) or not data['tasks']:
         raise ValueError('数据集需要非空 tasks 数组')
@@ -193,10 +209,16 @@ def validate_dataset(data):
     if not isinstance(data.get('databases'), dict) or not data['databases']:
         raise ValueError('需要 databases 映射')
     for cfg in data['databases'].values():
-        if set(cfg) - {'type', 'path', 'db_name', 'dsn_env', 'uri_env'}:
-            raise ValueError('数据库配置只接受 type/path/db_name/dsn_env/uri_env；凭据通过服务端环境变量提供')
+        if set(cfg) - {'type', 'path', 'db_name', 'dsn_env', 'uri_env', 'snapshot_version'}:
+            raise ValueError(
+                '数据库配置只接受 type/path/db_name/dsn_env/uri_env/snapshot_version，凭据通过服务端环境变量提供'
+            )
         if cfg.get('type') not in ('sqlite', 'duckdb', 'postgres', 'mongodb'):
             raise ValueError('数据库类型必须是 sqlite / duckdb / postgres / mongodb')
+        if 'snapshot_version' in cfg:
+            if cfg['type'] not in ('postgres', 'mongodb') or not cfg['snapshot_version']:
+                raise ValueError('只有外部数据库可填写非空实例版本标记')
+            external_fingerprint(data, cfg)
         if cfg['type'] in ('sqlite', 'duckdb'):
             cfg['path'] = str(Path(cfg['path']).resolve())
             if not Path(cfg['path']).is_file():

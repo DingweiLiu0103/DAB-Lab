@@ -1,50 +1,97 @@
-const trainingAlgorithms={
-  logistic:{name:'逻辑回归',category:'机器学习',kind:'csv',lr:0.01,glyph:'activity',
-    description:'从数值特征建立线性分类基线，适合先验证表格数据的区分度。',structure:'线性分类层'},
-  mlp:{name:'多层感知机',category:'深度学习',kind:'csv',lr:0.005,glyph:'plan',
-    description:'学习多个数值特征之间的非线性关系，可与逻辑回归使用同一份表格。',structure:'两层隐藏层 · 64 / 32 · ReLU'},
-  cnn:{name:'卷积神经网络',category:'计算机视觉',kind:'zip',lr:0.001,glyph:'vision',
-    description:'从图片中学习颜色、纹理和形状，预测每张图片所属的类别。',structure:'两层卷积与池化 · 32 × 32 RGB'}
-};
+// Fetched once per tab. The web service and trainer validate the same catalog.
+let trainingAlgorithms={},trainingFields={},trainingTasks={},autoMLCatalog=null;
+async function loadTrainingCatalog(){
+  if(Object.keys(trainingAlgorithms).length)return;
+  const catalog=await api('/api/training/catalog');
+  trainingAlgorithms=catalog.algorithms;
+  trainingFields=catalog.parameters;
+  trainingTasks=catalog.tasks;
+  autoMLCatalog=catalog.automl;
+}
 const trainingSamples={
-  csv:{name:'数值二分类',info:'600 个样本 · 4 个数值特征 · 2 类',algorithm:'logistic'},
-  zip:{name:'条纹方向识别',info:'240 张图片 · 横条和竖条 · 2 类',algorithm:'cnn'}
+  classification:{name:'数值二分类',info:'600 行 · 4 个数值特征 · 2 类',algorithm:'logistic'},
+  text:{name:'中文工单分流',info:'360 条短文本 · 物流、付款、售后 · 3 类',algorithm:'tfidf_svm'},
+  image:{name:'条纹方向识别',info:'240 张图片 · 横条和竖条 · 2 类',algorithm:'cnn'},
+  sequence:{name:'序列趋势识别',info:'600 个独立窗口 · 24 步 · 2 类',algorithm:'gru'},
+  regression:{name:'连续值预测',info:'600 行 · 4 个数值特征 · 连续目标',algorithm:'ridge'},
+  sequence_reg:{name:'序列数值预测',info:'600 个独立窗口 · 24 步 · 连续目标',algorithm:'lstm_reg'},
+  clustering:{name:'三组样本聚类',info:'600 行 · 4 个特征 · 无标签',algorithm:'kmeans'},
+  reduction:{name:'相关特征降维',info:'600 行 · 4 个特征 · 无标签',algorithm:'pca'},
+  anomaly:{name:'异常样本筛查',info:'600 行 · 4 个特征 · 无标签',algorithm:'isolation_forest'}
 };
 const dataHelp={
-  csv:'UTF-8 CSV，首行为列名，末列为分类标签，前面为 1–128 列数值。最多 20,000 行。',
+  csv:'UTF-8 CSV，唯一列名，最多 20,000 行、128 个数值特征。分类和回归另需末列目标，无监督任务只放特征。文本分类使用文本、类别两列。',
   zip:'ZIP 根目录按类别分文件夹，内放 JPG 或 PNG，最多 2,000 张，每张不超过 4 MiB、400 万像素，解压后共 64 MiB 以内。'
 };
+const trainingEngines={torch:'PyTorch',sklearn:'scikit-learn',xgboost:'XGBoost',lightgbm:'LightGBM',catboost:'CatBoost'};
+const trainingKinds={table:'数值表格',image:'分类图片',sequence:'有序窗口',text:'文本'};
+function trainingKind(spec){
+  if(spec.sample.startsWith('sequence'))return 'sequence';
+  return ['image','text'].includes(spec.sample)?spec.sample:'table';
+}
+function trainingInput(spec){
+  return trainingKinds[trainingKind(spec)]+' · '+spec.kind.toUpperCase();
+}
+function trainingHelp(spec){
+  if(spec.sample==='text')return 'UTF-8 CSV，首行是列名，第一列为 1–512 字的文本，第二列为类别。每类至少 5 行，最多 20,000 行、共 100 万字。';
+  if(spec.kind==='zip')return dataHelp.zip+' 每类至少 5 张。';
+  const target=spec.task==='classification'?'末列为分类标签，每类至少 5 行。':
+    spec.task==='regression'?'末列为数值目标，至少 10 行。':'全部列作为数值特征，请移除标签和编号，至少 10 行。';
+  return 'UTF-8 CSV，首行为列名，最多 20,000 行。'+target+
+    (spec.sample.startsWith('sequence')?'每行是独立窗口，按时间顺序放置 2–128 步单变量观测。请勿混用重叠窗口。':'');
+}
 function trainingSize(bytes){
   if(!Number.isFinite(bytes))return '—';
   const unit=bytes>=1024**3?'GiB':bytes>=1024**2?'MiB':bytes>=1024?'KiB':'B';
   return (bytes/({GiB:1024**3,MiB:1024**2,KiB:1024,B:1})[unit]).toFixed(unit==='B'?0:1)+' '+unit;
 }
-function algorithmName(job){return trainingAlgorithms[job.config.algorithm]?.name||'未知算法';}
+function algorithmName(job){
+  const name=trainingAlgorithms[job.config.algorithm]?.name||'未知算法';
+  if(job.config.automl)return 'AutoML · '+(job.config.best_trial?name:trainingTasks[job.config.automl.task]);
+  return name;
+}
+function taskFilter(placeholder){
+  return platformFilter([['all','全部'],...Object.entries(trainingTasks)],placeholder);
+}
 function algorithmPage(){
-  const cards=Object.entries(trainingAlgorithms).map(([id,spec])=>`<section class="studio-section algorithm-card">
-    <span class="studio-symbol">${icon(spec.glyph)}</span><small>${spec.category}</small>
-    <h2>${spec.name}</h2><p>${spec.description}</p>
-    <dl><dt>数据类型</dt><dd>${spec.kind==='csv'?'数值表格 · CSV':'分类图片 · ZIP'}</dd>
-    <dt>默认结构</dt><dd>${spec.structure}</dd><dt>默认学习率</dt><dd>${spec.lr}</dd></dl>
+  const filters=taskFilter('搜索算法、任务或数据类型');
+  const select=(key,label,items)=>`<select data-catalog="${key}" aria-label="${label}">
+    ${Object.entries({all:label,...items}).map(([id,title])=>`<option value="${id}" ${id===platformFilters[key]?'selected':''}>${title}</option>`).join('')}
+  </select>`;
+  const items=Object.entries(trainingAlgorithms).filter(([id,s])=>
+    (platformFilters.status==='all'||s.task===platformFilters.status)&&
+    (platformFilters.kind==='all'||trainingKind(s)===platformFilters.kind)&&
+    (platformFilters.engine==='all'||s.engine===platformFilters.engine)&&
+    matchesText(id,s.name,s.category,trainingTasks[s.task],trainingInput(s),s.engine,trainingEngines[s.engine]));
+  const cards=items.map(([id,s])=>`<section class="studio-section algorithm-card">
+    <div class="algorithm-type"><span class="studio-symbol">${icon(s.kind==='zip'?'vision':s.engine==='torch'?'designer':'data')}</span>
+    <span>${trainingTasks[s.task]} · ${s.category}</span></div>
+    <h2>${esc(s.name)}</h2><p>${esc(s.description)}</p>
+    <dl><dt>输入</dt><dd>${trainingInput(s)}</dd><dt>运行</dt><dd>${trainingEngines[s.engine]} · ${s.engine==='torch'?'CPU / GPU':'CPU'}</dd></dl>
     ${studioLink('training?algorithm='+id,'使用此算法','arrow','btn')}</section>`).join('');
-  return heading('算法中心','选择适合数据类型的分类算法，进入训练配置。',studioLink('training-data','管理数据集','right','btn'))+
-    `<div class="studio"><div class="algorithm-grid">${cards}</div>
-      ${studioSection('训练与验证方式',`<p>三种算法均支持 CPU 和可用的 NVIDIA GPU。按类别随机留出约 20% 数据进行验证，固定随机种子为 42。</p>
-      <p>表格特征使用训练集的均值和标准差进行标准化。优化器为 Adam，批量大小为 64，损失函数为交叉熵。训练完成后保留最后一轮权重。</p>`)}</div>`;
+  return heading('算法中心','按任务选择算法。同一份数据可复用相同的训练与验证划分。',studioLink('training-data','管理数据集','right','btn'))+
+    `<div class="studio">${filters}
+      <div class="algorithm-summary"><b>${items.length} 种算法配置</b><div class="catalog-selects">
+        ${select('kind','全部数据类型',trainingKinds)}${select('engine','全部框架',trainingEngines)}
+        ${action('清空筛选','studio-reset-catalog','','text-btn')}</div></div>
+      ${cards?`<div class="algorithm-grid">${cards}</div>`:studioBlank('没有匹配的算法','试试其他任务或关键词。')}
+    </div>`;
 }
 function trainingDataPage(){
   const t=state.training;
   const rows=t.datasets.map(d=>`<div class="studio-item">${icon(d.kind==='zip'?'vision':'data')}
     <div><b>${esc(d.name)}</b><small>${d.kind.toUpperCase()} · ${trainingSize(d.size)} · ${date(d.created*1000)}
-    ${d.owner?' · '+esc(d.owner):''} · <span title="${esc(d.sha256)}">SHA-256 ${esc(d.sha256.slice(0,10))}</span></small></div>
+    ${d.owner?' · '+esc(d.owner):''} · <span title="${esc(d.sha256)}">SHA-256 ${esc(d.sha256.slice(0,10))}</span></small>${d.workbench?wbLineage(d):''}</div>
+    ${d.kind==='csv'?studioLink('workbench?dataset='+d.id,'处理','workbench','text-btn'):''}
+    ${d.kind==='csv'&&d.workbench?.plan.task!=='unsupervised'?studioLink('automl?dataset='+d.id,'AutoML','automl','text-btn'):''}
     ${studioLink('training?dataset='+d.id,'用于训练','arrow','btn small')}
     ${action('删除','studio-remove-data',d.id,'text-btn')}
   </div>`).join('');
   const samples=Object.entries(trainingSamples).map(([kind,sample])=>`<div class="studio-item">
-    ${icon(kind==='zip'?'vision':'data')}<div><b>${sample.name}</b><small>${sample.info}</small></div>
+    ${icon(kind==='image'?'vision':'data')}<div><b>${sample.name}</b><small>${sample.info}</small></div>
     ${studioLink('training?algorithm='+sample.algorithm,'用于训练','arrow','btn small')}</div>`).join('');
   const add=t.enabled?action(icon('upload')+' 导入数据集','studio-save-data','','btn primary'):'';
-  return heading('数据集管理','保存用于模型训练的表格和图片。',add)+`<div class="studio">${trainingAlert()}
+  return heading('数据集管理','上传数值表格、文本、序列窗口或分类图片，选择算法后可在训练前检查分布。',studioLink('workbench','数据处理工作台','workbench','btn')+add)+`<div class="studio">${trainingAlert()}
     ${studioSection('训练数据集',rows||studioBlank('尚未保存训练数据','导入后可反复用于训练。仅使用一次的文件可以在新建训练时临时上传。','','data'),
       state.can_evaluate?studioLink('datasets','前往评测题集','right'):'')}
     ${studioSection('内置样例',samples)}
@@ -59,7 +106,7 @@ function uploadTrainingData(){
     <label class="field">数据集名称<input name="name" required maxlength="60" placeholder="例如：产品外观分类"></label>
     <label class="field">文件<input id="data-file" type="file" required accept=".csv,.zip"></label>
     <p class="helper">${dataHelp.csv}</p><p class="helper">${dataHelp.zip}</p>
-    <p class="helper">文件最大 16 MiB，2–50 个类别，每类至少 5 个样本。文件保存在工作区，删除前可重复使用，样本在训练时校验。</p>
+    <p class="helper">文件最大 16 MiB。分类任务需 2–50 个类别，每类至少 5 个样本。保存后请在训练配置中按任务检查数据。</p>
     ${formActions('保存数据集')}</form>`);
   const file=$('#data-file'),name=$('#modal-form [name=name]');
   file.onchange=()=>{
@@ -79,31 +126,60 @@ function trainingHeading(designing){
     heading('模型训练','',action(icon('guide')+' 训练向导','guide-topic','training','btn')+studioLink('jobs','训练任务','right','btn'));
 }
 function trainingPage(){
+  const replay=route.trainingOptions?.has('trial');
+  if(replay&&!autoTrialConfig(route.trainingOptions))return trainingHeading(false)+
+    studioBlank('这组配置不可用','请从可访问的 AutoML 排行榜选择一组成功的试验。',studioLink('jobs','查看训练任务'));
   return trainingHeading(false)+
+    (replay?'<div class="note">已载入候选的参数和划分，提交后会重新训练。多次参考同一留出集调参后，请另用独立样本评估。</div>':'')+
     `<form class="studio training-layout" id="training-form">
       <div class="studio training-settings">
       <section class="studio-section studio-form">
         <h2>新建训练</h2>
         <label class="field">任务名称<input id="train-name" required maxlength="60" placeholder="例如：客户流失预测"></label>
-        <label class="field">训练算法<select id="train-algorithm">
-          ${Object.entries(trainingAlgorithms).map(([key,s])=>`<option value="${key}">${s.category} · ${s.name}</option>`).join('')}
+        <label class="field">任务类型<select id="train-task">
+          ${Object.entries(trainingTasks).map(([id,name])=>`<option value="${id}">${name}</option>`).join('')}
         </select></label>
+        <label class="field">训练算法<select id="train-algorithm"></select></label>
         <label class="field">训练数据<select id="train-source" required></select></label>
         <input type="file" id="train-file" hidden aria-label="临时上传训练数据">
+        <label class="field" id="train-preprocessing-field" hidden>表格特征处理
+          <select id="train-preprocessing">
+            <option value="numeric">纯数值 · 不允许空值</option>
+            <option value="mixed">混合表格 · 填补空值和编码类别</option>
+          </select>
+        </label>
         <small id="train-hint"></small>
+        ${validationControls()}
+        <details id="train-comparison">
+          <summary>同批训练其他算法 <span>可选</span></summary>
+          <div class="studio-form">
+            <small>以上方算法为基线，复用同一份数据、划分和设备。候选使用默认参数，降维维数随基线。神经网络沿用基线的轮数，基线没有轮数时训练 10 轮。</small>
+            <label class="field">候选一<select id="train-candidate-1"></select></label>
+            <label class="field">候选二<select id="train-candidate-2"></select></label>
+            <small id="train-comparison-note" role="status"></small>
+          </div>
+        </details>
+        <div class="studio-actions"><button class="btn small" type="button" id="train-check">${icon('data')} 检查训练数据</button>
+          <small>仅使用 CPU</small></div>
+        <div id="train-preview" role="status" aria-live="polite"></div>
       </section>
       <section class="studio-section studio-form train-run">
         <label class="field">计算设备<select id="train-device">
           <option value="cpu">CPU</option><option value="cuda" disabled>GPU 不可用</option>
         </select></label>
-        <div class="training-pair">
+        <div class="training-pair" id="train-iterations">
           <label class="field">训练轮数<input type="number" id="train-epochs" min="1" max="100" value="10" required></label>
           <label class="field">学习率<input type="number" id="train-lr" min="0.0001" max="0.1" step="any" value="0.01" required></label>
         </div>
         <div id="train-warning"></div>
         <div id="layer-error" class="layer-error" role="alert"></div>
+        <div id="train-pending" class="note warn" hidden>
+          上次提交结果未知。请先查询原任务，避免重复训练。
+          <button type="button" class="btn" id="train-lookup">查询原任务</button>
+          <button type="button" class="btn" id="train-dismiss">忽略本次记录</button>
+        </div>
         <div id="training-error" class="inline-error" role="alert"></div>
-        <div class="studio-submit"><small>最多 100 轮 · 运行上限 30 分钟</small>
+        <div class="studio-submit"><small>单次运行上限 30 分钟</small>
           <button class="btn primary" type="submit" id="train-submit" disabled>${icon('run')} 提交训练</button></div>
       </section>
       ${studioSection('训练资源','<div id="train-resource"></div>',studioLink('scheduler','队列','right'))}
@@ -111,69 +187,197 @@ function trainingPage(){
       <div class="studio training-side">
         <section class="studio-section" id="train-network" aria-label="网络结构"></section>
         ${studioSection('算法说明','<div id="train-description"></div>',studioLink('algorithms','算法中心','right'))}
-        ${studioSection('验证方式','<p>每类留出约 20% 的样本用于验证。每轮记录训练损失和验证准确率，完成后生成分类报告，保存最后一轮权重。</p>')}
+        ${studioSection('验证方式','<div id="train-method"></div>')}
       </div>
     </form>`;
 }
+function selectedCandidates(){
+  return $$('#train-comparison select').map(el=>el.value).filter(Boolean);
+}
+function syncTrainingBatch(){
+  const algorithm=$('#train-algorithm').value,spec=trainingAlgorithms[algorithm];
+  const container=$('#train-comparison'),worker=state.training.worker;
+  const gpu=$('#train-device').value==='cuda';
+  const controls=$$('#train-comparison select');
+  const key=algorithm+(gpu?'-gpu':'-cpu');
+  if(container.dataset.key!==key){
+    const eligible=Object.entries(trainingAlgorithms).filter(([id,item])=>
+      id!==algorithm&&spec.task===item.task&&spec.sample===item.sample&&(!gpu||item.engine==='torch'));
+    for(const select of controls){
+      select.replaceChildren(new Option('不添加',''),...eligible.map(([id,item])=>
+        new Option(item.name+' · '+trainingEngines[item.engine],id)));
+    }
+    container.dataset.key=key;
+    container.hidden=!eligible.length;
+  }
+  const candidates=selectedCandidates();
+  for(const select of controls){
+    for(const option of select.options)option.disabled=!!option.value&&option.value!==select.value&&candidates.includes(option.value);
+  }
+  const count=1+candidates.length;
+  const note=$('#train-comparison-note');
+  const unsupported=!!candidates.length&&worker&&(!worker.batches||candidates.some(id=>!worker.algorithms?.includes(id)));
+  container.querySelector('summary span').textContent=count>1?'共 '+count+' 个任务':'可选';
+  note.textContent=unsupported?'请升级训练服务后再提交同批任务。':count===1?'最多可添加两个候选算法。':
+    count+' 个任务按顺序入队，分别占用配额，训练完成后可从详情直接比较。';
+  $('#train-submit').innerHTML=icon('run')+(count===1?' 提交训练':' 提交 '+count+' 个训练任务');
+  return unsupported;
+}
 let submittingTraining=false;
+function pendingTraining(){
+  const id=recallWork('training-submission');
+  return typeof id==='string'&&/^[a-f0-9]{32}$/.test(id)?id:null;
+}
+function dismissTraining(error,sync){
+  if(!confirm('忽略后将无法在此查询原提交，已入队的任务仍会运行。确认已核对训练任务列表？'))return;
+  rememberWork('training-submission',null);
+  error.textContent='';
+  sync();
+}
+async function lookupTraining(form,output=$('#training-error'),sync=syncTrainingForm){
+  const id=pendingTraining();
+  if(!id||submittingTraining)return;
+  submittingTraining=true;
+  output.textContent='';
+  sync();
+  try{
+    const result=await api('/api/training/submissions/'+id);
+    if(!form.isConnected||pendingTraining()!==id)return;
+    if(!Object.hasOwn(result,'id'))throw Error('暂未查到任务，可能仍在处理。请稍后再查，或核对训练任务列表。');
+    rememberWork('training-submission',null);
+    if(result.id)location.hash='jobs/'+result.id;
+    else output.textContent='原训练任务已删除。';
+  }catch(error){
+    if(form.isConnected)output.textContent=error.message;
+  }finally{
+    submittingTraining=false;
+    sync();
+  }
+}
 function syncTrainingForm(){
   const form=$('#training-form');
   if(!form)return;
   const t=state.training,choice=$('#train-algorithm'),source=$('#train-source'),file=$('#train-file');
-  const device=$('#train-device'),learningRate=$('#train-lr');
+  const device=$('#train-device'),learningRate=$('#train-lr'),task=$('#train-task');
+  const listAlgorithms=id=>{
+    task.value=trainingAlgorithms[id].task;
+    const groups=new Map();
+    for(const [key,s] of Object.entries(trainingAlgorithms)){
+      if(s.task!==task.value)continue;
+      if(!groups.has(s.category)){
+        const group=document.createElement('optgroup');
+        group.label=s.category;
+        groups.set(s.category,group);
+      }
+      groups.get(s.category).append(new Option(s.name,key));
+    }
+    choice.replaceChildren(...groups.values());
+    choice.value=id;
+  };
   const updateHint=()=>{
-    const kind=trainingAlgorithms[choice.value].kind,upload=source.value==='upload';
+    const spec=trainingAlgorithms[choice.value],kind=spec.kind,upload=source.value==='upload';
     file.hidden=!upload;
     file.required=upload;
     file.accept='.'+kind;
-    $('#train-hint').textContent=upload?dataHelp[kind]+' 限 16 MiB，每类至少 5 个样本，任务结束后清除临时文件。':
-      source.value==='sample'?trainingSamples[kind].info+' · 合成数据':
-      source.value?'使用已保存的数据集，原件会保留。':'原数据已移除，请重新选择。';
+    const preprocessing=$('#train-preprocessing');
+    const lineage=state.training.datasets.find(d=>d.id===source.value)?.workbench;
+    preprocessing.disabled=!!lineage||spec.sample!==spec.task||source.value==='sample'||!source.value;
+    $('#train-preprocessing-field').hidden=preprocessing.disabled;
+    const mixed=!preprocessing.disabled&&preprocessing.value==='mixed';
+    const note=trainingHelp(spec)+(mixed?' 只用训练集识别列类型，数值空缺用中位数填补，非数值列做独热编码。编码后最多 128 列，类别值会存入模型。':'');
+    $('#train-hint').textContent=lineage?wbTrainingInfo(lineage):upload?note+' 限 16 MiB，任务结束后清除临时文件。':
+      source.value==='sample'?trainingSamples[spec.sample].info+' · 合成数据':
+      source.value?note:'请重新选择与当前算法匹配的数据。';
   };
   function updateChoices(preferred){
-    const spec=trainingAlgorithms[choice.value],sample=trainingSamples[spec.kind];
-    const datasets=state.training.datasets.filter(d=>d.kind===spec.kind);
+    const spec=trainingAlgorithms[choice.value],sample=trainingSamples[spec.sample];
+    const target=['classification','regression'].includes(spec.task)?spec.task:'unsupervised';
+    const datasets=state.training.datasets.filter(d=>d.kind===spec.kind&&
+      (!d.workbench||spec.sample===spec.task&&d.workbench.plan.task===target));
     const key=JSON.stringify([choice.value,datasets.map(d=>d.id)]);
     if(source.dataset.options!==key){
+      resetTrainingCheck(form);
       source.dataset.options=key;
-      source.replaceChildren(new Option('内置样例 · '+sample.name,'sample'),
+      const placeholder=new Option('请选择训练数据','');
+      placeholder.disabled=true;
+      source.replaceChildren(placeholder,new Option('内置样例 · '+sample.name,'sample'),
         new Option('临时上传 · '+spec.kind.toUpperCase(),'upload'),
         ...datasets.map(d=>new Option(d.name+(d.owner?' · '+d.owner:''),d.id)));
-      source.value=preferred;
+      source.value=[...source.options].some(item=>item.value===preferred)?preferred:'';
       updateHint();
-      $('#train-description').innerHTML=`<b>${spec.name}</b><p>${spec.description}</p>`;
+      syncValidationPolicy(spec);
+      const iterative=spec.engine==='torch';
+      $('#train-iterations').hidden=!iterative;
+      for(const el of [learningRate,$('#train-epochs')])el.disabled=!iterative;
+      if(!iterative)device.value='cpu';
+      device.disabled=!iterative;
+      $('#train-network').setAttribute('aria-label',spec.editable?'网络结构':'算法参数');
+      $('#train-description').innerHTML=`<b>${esc(spec.name)} · ${trainingInput(spec)}</b><p>${esc(spec.description)}</p>`;
+      const method={classification:'报告准确率、宏平均 F1、平衡准确率、ROC AUC 与 AP。',regression:'在原目标尺度上计算 MAE、RMSE 和 R²。',
+        clustering:'评估簇分布与轮廓系数。',reduction:'计算标准化后特征的重构均方误差。',anomaly:'统计被判为异常的比例。无真值时无法计算准确率。'};
+      $('#train-method').innerHTML=`<p>${method[spec.task]}${spec.sample==='text'?'仅用训练集建立词表和统计权重。':spec.kind==='csv'?'仅用训练部分拟合特征处理方案。':''}</p>`+
+        (spec.sample.startsWith('sequence')?'<p>每行作为独立的序列窗口。按行留出时请预先排序并避免窗口重叠，连续预测还需单独回测。</p>':'');
     }
   }
   if(!form.dataset.ready){
     form.dataset.ready='1';
     const options=route.trainingOptions;
     form.dataset.options=options.toString();
-    const prior=t.jobs.find(j=>j.id===options.get('from'))?.config;
+    const prior=options.has('trial')?autoTrialConfig(options):t.jobs.find(j=>j.id===options.get('from'))?.config;
     const datasetId=prior?.dataset_id||options.get('dataset');
     const dataset=t.datasets.find(d=>d.id===datasetId);
     const algorithm=prior?.algorithm||options.get('algorithm');
     const example=route.page==='designer'&&!options.size;
-    choice.value=Object.hasOwn(trainingAlgorithms,algorithm)?algorithm:example||dataset?.kind==='zip'?'cnn':'logistic';
-    learningRate.value=prior?.lr||trainingAlgorithms[choice.value].lr;
+    const valid=Object.hasOwn(trainingAlgorithms,algorithm)&&(route.page!=='designer'||trainingAlgorithms[algorithm].editable);
+    const suggested={regression:'ridge',unsupervised:'kmeans'}[dataset?.workbench?.plan.task]||'logistic';
+    listAlgorithms(valid?algorithm:example||dataset?.kind==='zip'?'cnn':suggested);
+    learningRate.value=prior?.lr||trainingAlgorithms[choice.value].lr||0.01;
+    $('#train-preprocessing').value=prior?.preprocessing||'numeric';
     updateChoices(datasetId||(prior?.source==='upload'?'upload':'sample'));
     setupNetwork(form,example?{algorithm:'cnn',layers:branchExample('cnn')}:prior);
     if(prior){
       $('#train-name').value=prior.name.slice(0,55)+' · 复训';
-      $('#train-epochs').value=prior.epochs;
+      $('#train-epochs').value=prior.epochs||10;
       device.value=prior.device;
+      syncValidationPolicy(trainingAlgorithms[choice.value],prior.split);
     }
+    task.onchange=()=>{
+      const next=Object.keys(trainingAlgorithms).find(k=>trainingAlgorithms[k].task===task.value);
+      listAlgorithms(next);
+      choice.onchange();
+    };
     choice.onchange=()=>{
       const value=source.value;
       const spec=trainingAlgorithms[choice.value];
-      learningRate.value=spec.lr;
+      learningRate.value=spec.lr||0.01;
       const compatible=file.accept==='.'+spec.kind;
       if(!compatible)file.value='';
-      updateChoices(compatible?value:value==='upload'?'upload':'sample');
+      updateChoices(compatible||value==='sample'||value==='upload'?value:'');
       form.network.resetSelection();
       syncTrainingForm();
     };
-    source.onchange=()=>{file.value='';updateHint();form.network.update();syncTrainingForm();};
-    device.onchange=syncTrainingForm;
+    source.onchange=()=>{
+      file.value='';resetTrainingCheck(form);updateHint();
+      syncValidationPolicy(trainingAlgorithms[choice.value]);
+      form.network.update();syncTrainingForm();
+    };
+    $('#train-preprocessing').onchange=()=>{resetTrainingCheck(form);updateHint();syncTrainingForm();};
+    file.onchange=()=>{resetTrainingCheck(form);syncTrainingSubmit();};
+    form.addEventListener('input',event=>{
+      if(event.target.closest('#train-partition')){
+        syncValidationPolicy(trainingAlgorithms[choice.value]);
+        syncTrainingForm();
+      }
+      if(event.target.closest('#train-network,#train-iterations,#train-partition')){
+        resetTrainingCheck(form);
+        syncTrainingSubmit();
+      }
+    });
+    $('#train-check').onclick=()=>checkTrainingData(form);
+    device.onchange=()=>{resetTrainingCheck(form);syncTrainingForm();};
+    $('#train-comparison').onchange=()=>{resetTrainingCheck(form);syncTrainingSubmit();};
+    $('#train-lookup').onclick=()=>lookupTraining(form);
+    $('#train-dismiss').onclick=()=>dismissTraining($('#training-error'),syncTrainingForm);
     form.onsubmit=submitTraining;
   }else updateChoices(source.value);
   const designing=route.page==='designer';
@@ -182,40 +386,72 @@ function syncTrainingForm(){
     $('#main .heading').outerHTML=trainingHeading(designing);
     form.network.changeView(designing);
   }
-  const gpu=t.worker?.gpu;
+  const gpu=trainingAlgorithms[choice.value].engine==='torch'&&t.worker?.gpu;
   device.options[1].disabled=!gpu;
   device.options[1].textContent=gpu?'GPU · '+gpu:'GPU 不可用';
   const unavailable=device.value==='cuda'&&!gpu;
   syncTrainingSubmit();
-  $('#train-warning').innerHTML=trainingAlert()+(unavailable?'<div class="note warn">GPU 不可用，请重新选择设备。</div>':'');
-  $('#train-resource').innerHTML=hardwareSummary()+`<small>排队中 ${fmt(t.waiting)} · 同时运行 1 个任务</small>`;
+  const pending=pendingTraining();
+  $('#train-pending').hidden=!pending||submittingTraining;
+  $('#train-lookup').disabled=$('#train-dismiss').disabled=submittingTraining;
+  $('#train-warning').innerHTML=trainingAlert()+(workerUnsupported() ? '<div class="note warn">请升级训练服务以使用当前算法与划分设置。</div>':'')+(unavailable?'<div class="note warn">GPU 不可用，请重新选择设备。</div>':'');
+  const quota=t.capacity,cap=quota&&(state.admin?quota.workspace:quota.limits);
+  const available=cap?Math.max(0,Math.min(cap.active-quota.used.active,cap.jobs-quota.used.jobs)):null;
+  $('#train-resource').innerHTML=hardwareSummary()+`<small>排队中 ${fmt(t.waiting)} · 同时运行 1 个任务</small>`+
+    (cap?`<small>${state.admin?'工作区':'个人'}还可提交 ${available} 个任务</small>`:'');
+}
+function workerUnsupported(){
+  const worker=state.training.worker,algorithm=$('#train-algorithm').value;
+  const split=validationPolicy();
+  const processed=state.training.datasets.find(d=>d.id===$('#train-source').value)?.workbench;
+  return worker&&((processed&&!worker.workbench)||(!trainingAlgorithms[algorithm].editable&&!worker.algorithms?.includes(algorithm))||
+    (!worker.custom_split&&(split.method!=='random'||split.percent!==20||split.seed!==42))||
+    (split.folds&&!worker.cross_validation)||(!$('#train-preprocessing').disabled&&$('#train-preprocessing').value==='mixed'&&!worker.mixed_tables));
 }
 function syncTrainingSubmit(){
+  const form=$('#training-form');
+  if(!form)return;
   const worker=state.training.worker;
-  $('#train-submit').disabled=!worker||($('#train-device').value==='cuda'&&!worker.gpu)||
-    submittingTraining||!!$('#training-form').network.error;
+  const unsupportedBatch=syncTrainingBatch();
+  const blocked=unsupportedBatch||!worker||workerUnsupported()||!!form.preview||submittingTraining||!!form.network.error;
+  $('#train-check').disabled=blocked||!worker?.previews||!$('#train-source').value;
+  $('#train-submit').disabled=blocked||($('#train-device').value==='cuda'&&!worker.gpu)||
+    !!pendingTraining()||form.previewFailed||!$('#train-source').value;
 }
 async function submitTraining(event){
   event.preventDefault();
   if(route.page!=='training'||submittingTraining||$('#train-submit').disabled||activeGuide?.id==='training')return;
-  const form=event.target,source=$('#train-source').value;
-  const body={name:$('#train-name').value.trim(),algorithm:$('#train-algorithm').value,device:$('#train-device').value,
-    epochs:$('#train-epochs').valueAsNumber,lr:$('#train-lr').valueAsNumber,source,layers:structuredClone(form.network.current())};
-  if(!['sample','upload'].includes(source))Object.assign(body,{source:'dataset',dataset_id:source});
+  const form=event.target;
+  return submitTrainingRequest(form,trainingConfig(form),$('#train-file'),$('#training-error'),syncTrainingForm);
+}
+async function submitTrainingRequest(form,body,file,output,sync){
+  if(submittingTraining||pendingTraining())return;
   submittingTraining=true;
-  $('#training-error').textContent='';
-  $('#train-submit').disabled=true;
+  output.textContent='';
+  sync();
   try{
-    if(source==='upload')body.data=await encodeTrainingFile($('#train-file').files[0]);
+    if(body.source==='upload')body.data=await encodeTrainingFile(file.files[0]);
     if(!form.isConnected)return;
-    const result=await api('/api/training',body);
+    const id=crypto.randomUUID().replaceAll('-','');
+    rememberWork('training-submission',id);
+    let result;
+    try{
+      result=await api('/api/training',{...body,submission_id:id});
+    }catch(error){
+      if(error.unknown===false&&pendingTraining()===id)
+        rememberWork('training-submission',null);
+      throw error;
+    }
+    if(!/^[a-f0-9]{32}$/.test(result?.id))throw Error('未收到有效的任务编号，请查询原任务。');
+    if(pendingTraining()===id)rememberWork('training-submission',null);
     if(form.isConnected)location.hash='jobs/'+result.id;
     else toast('已提交，可在训练任务中查看');
   }catch(error){
-    if(form.isConnected)$('#training-error').textContent=error.message;
+    if(form.isConnected)output.textContent=error.message;
     else toast(error.message);
   }finally{
     submittingTraining=false;
-    syncTrainingForm();
+    if(form.isConnected)sync();
+    else {syncTrainingForm();syncAutoML();}
   }
 }

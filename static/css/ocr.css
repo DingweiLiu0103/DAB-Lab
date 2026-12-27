@@ -99,3 +99,10 @@
   #modal-form .run-fields{grid-template-columns:1fr 1fr}
   #modal-form .run-fields>.field:first-child{grid-column:1/-1}
 }
+.ocr-relabel .ocr-originals{max-height:61dvh;overflow:auto;overscroll-behavior:contain}
+.ocr-relabel .ocr-labels{display:grid;gap:14px}
+.ocr-relabel .field small{font-size:12px;color:var(--muted);font-weight:400;overflow-wrap:anywhere}
+.ocr-relabel-tools{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px;margin-block:20px 10px}
+.ocr-relabel .check{display:flex;gap:8px;align-items:center;font-size:13px}
+.ocr-relabel .check input{width:auto}
+@media(max-width:900px){.ocr-relabel .ocr-originals{max-height:37dvh}}

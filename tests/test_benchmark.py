@@ -293,6 +293,11 @@ class BenchmarkTests(unittest.TestCase):
         self.assertEqual(result['samples'][0]['output'], 99)
         self.assertGreater(result['output_tps'], 0)
         self.assertNotIn('门店', str(result))
+        usage = self.read()['request_usage']
+        self.assertEqual([r['requests'] for r in usage], [3, 3])
+        self.assertEqual([r['request_input'] for r in usage], [384, 12288])
+        self.assertTrue(all(r['probes'] >= 1 for r in usage))
+        self.assertEqual([r['probe_output'] for r in usage], [r['probes'] * 99 for r in usage])
 
     def test_stream_timing(self):
         lines = [
@@ -321,6 +326,44 @@ class BenchmarkTests(unittest.TestCase):
         self.assertEqual(result['status'], 'failed')
         self.assertIn('不支持流式用量', result['error'])
         self.assertEqual(result['stats']['completed'], 0)
+        self.assertEqual(result['results'], [])
+        info = result['request_usage'][0]
+        self.assertEqual((info['probes'], info['requests']), (1, 0))
+        self.assertIsNone(info['probe_input'])
+        self.assertIsNone(info['probe_output'])
+
+    def test_retry_after_interruption_and_unknown_usage(self):
+        ident = self.request(concurrency=1, total=1)['id']
+        exp = benchmark.s.get('experiments', ident)
+        stage = benchmark.Stage(exp, 256, 1, 1, threading.Event())
+        with patch.object(benchmark, '_request', side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                stage.calibrate(None)
+        benchmark.s.patch('experiments', ident, {'status': 'interrupted', 'current': None})
+        self.assertEqual(self.read()['request_usage'][0]['probes'], 1)
+        experiments.resume(ident)
+        with patch.object(benchmark, '_request', side_effect=[dict(sample(), output=1), sample()]):
+            row = self.finish()
+        info = self.read()['request_usage'][0]
+        self.assertEqual(info['probes'], 2)
+        self.assertIsNone(info['probe_input'])
+        self.assertEqual(info['requests'], 1)
+        self.assertEqual(info['request_output'], 99)
+        self.assertEqual((row['p95_ms'], row['success'], len(row['samples'])), (500, 1, 1))
+
+    def test_resume_does_not_invent_incomplete_load_counts(self):
+        ident = self.request(concurrency=1, total=1)['id']
+        entry = dict(probes=1, probe_input=256, probe_output=1, loads=1, target=256, concurrency=1)
+        benchmark.s.patch('experiments', ident, {'status': 'interrupted', 'calibration': {'1': entry}})
+        experiments.resume(ident)
+        with patch.object(benchmark, '_request', side_effect=[dict(sample(), output=1), sample()]):
+            self.finish()
+        info = self.read()['request_usage'][0]
+        self.assertEqual(info['probes'], 2)
+        self.assertEqual(info['probe_input'], 512)
+        self.assertTrue(info['incomplete'])
+        self.assertIsNone(info['requests'])
+        self.assertIsNone(info['request_output'])
 
     def test_wrong_input_excluded(self):
         with patch.object(benchmark, '_request', side_effect=[sample(), sample(255), sample()]):
@@ -330,6 +373,9 @@ class BenchmarkTests(unittest.TestCase):
         self.assertEqual(result['failed'], 1)
         self.assertEqual(result['input_tokens'], 256)
         self.assertEqual(result['samples'][0]['index'], 2)
+        info = self.read()['request_usage'][0]
+        self.assertEqual((info['requests'], info['request_input'], info['request_output']), (2, 511, 198))
+        self.assertEqual(result['output_tokens'], 99)
 
     def test_bounds(self):
         for levels in [[], [True], [2, 3, 4], [8, 8], [128, 2], [256]]:

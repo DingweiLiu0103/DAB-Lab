@@ -32,6 +32,7 @@ Docker 默认项目 `dab-lab`、服务 `web`、容器 `dab-lab-web-1`。保留 C
 
 | 任务 | 入口 | 核对重点 |
 | --- | --- | --- |
+| 小模型训练和验证 | `dab/training/`、`static/js/platform/`、`Dockerfile.trainer` | 注册表只依赖标准库，数值依赖限训练容器。核对成员权限、配额、训练集预处理、划分指纹和 CPU 重载，禁止上传可执行模型 |
 | 服务、登录和配置 | `start.py`、`dab/web/`、`dab/paths.py`、`dab/storage.py` | 路径在模块导入前选定。保留 Host、Origin、会话和写请求校验 |
 | 模型连接 | `dab/models/` | API Key 留在服务端。思考内容仅在供应商要求的短期会话中回传 |
 | 题集、OCR 与官方任务 | `dab/datasets/`、`dab/scenarios/`、`official/lock.json` | 草稿按版本校验，发布生成不可变快照。真实表格的参考答案由本地只读 SQL 计算 |
@@ -82,6 +83,7 @@ docker compose config --quiet
 git diff --check
 ```
 
+- 涉及小模型时按[开发指南](docs/development.md#docker-与-deepseek-harness-集成测试)用训练镜像运行 `tests.test_training`、`tests.test_model_lab`、`tests.test_workbench` 和 `tests.test_automl`。用 `node tests/training_smoke.cjs` 检查临时 HTTPS 工作区、数据处理、自动选模、模型比较和独立测试集。特征处理只拟合本折训练行，最终留出集不得参与选模。
 - 按[开发指南](docs/development.md)安装测试专用依赖。常用命令为 `node tests/browser_smoke.cjs`、`node tests/agents_smoke.cjs`、`node tests/mcp_smoke.cjs` 和 `node tests/docker_smoke.cjs`。Docker 检查创建并清理自己的临时项目。
 - 检查实际页面与终端结果。报告测试数量、跳过项和未验证的外部服务。模拟模型分数只用于流程验证。
 - 提交前核对 `git diff --cached --stat` 和 `git diff --cached --check`。只暂存本次改动。推送时核对目标分支和远端最新提交，保留其他人的工作。

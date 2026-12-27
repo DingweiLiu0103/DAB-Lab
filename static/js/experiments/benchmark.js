@@ -257,6 +257,23 @@ function sweepTable(e,series){
     <thead><tr>${columns.map(([label,unit])=>`<th scope="col">${label}<small>${unit}</small></th>`).join('')}</tr></thead>
     ${groups}</table></div>`;
 }
+function benchmarkUsage(e){
+  const rows=e.request_usage;
+  if(!rows?.length)return '';
+  const count=key=>rows.every(r=>r[key]!=null)?fmt(rows.reduce((n,r)=>n+r[key],0))+' 次':'未知';
+  const amount=n=>n==null?'未知':fmt(n);
+  const fields=['probes','probe_input','probe_output','requests','request_input','request_output'];
+  return `<details class="benchmark-usage" data-preserve="request-usage">
+    <summary>校准请求 ${count('probes')}　·　正式请求 ${count('requests')}　·　查看用量</summary>
+    <div class="table-wrap"><table aria-label="校准和正式请求用量"><thead><tr>
+      <th>目标输入</th><th>并发</th><th>校准次数</th><th>校准输入</th><th>校准输出</th>
+      <th>正式次数</th><th>正式输入</th><th>正式输出</th>
+    </tr></thead><tbody>${rows.map(r=>`<tr><th>${amount(r.target)} ${e.config.characters?'字符':'Token'}</th>
+      <td>${amount(r.concurrency)} 路</td>${fields.map(k=>`<td>${amount(r[k])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <p>输入、输出以 Token 计。校准按尝试次数记录，不参与延迟、吞吐量和并发建议。正式请求统计已返回的成功与失败请求。未记录或用量不完整时显示未知。</p>
+    ${rows.some(r=>r.incomplete)?'<p class="bench-warning">存在中断后没有完整记录的正式请求，总用量请向供应商核对。</p>':''}
+  </details>`;
+}
 function benchmarkPage(e){
   const cfg=e.config, series=benchmarkSeries(e), live=liveStatus(e.status);
   const model=modelLabel(e.models[0]), ready=e.results.length>0;
@@ -276,13 +293,14 @@ function benchmarkPage(e){
     </figure>`:'';
   return heading(e.name,'',tools)+`<article class="sweep-paper">
     <header><div>${badge(e.status)} <strong>${esc(model)}</strong> · ${date(e.created_at)} · ${benchmarkRange(cfg.levels)} · ${plan} · 输出上限 ${fmt(cfg.max_tokens)} Token</div>
-    ${ready?`<div class="figure-tools"><div class="figure-export">
+    ${ready||e.request_usage?.length?`<div class="figure-tools"><div class="figure-export">
       <a href="/api/experiments/${esc(e.id)}/csv">表格 CSV</a>${hasGraph?'<button data-action="figure-svg">图 SVG</button><button data-action="figure-png">图 PNG</button>':''}<button data-action="figure-print">打印 / PDF</button>
     </div></div>`:''}</header>
     ${live?benchmarkProgress(e):''}
     ${e.error?`<p class="bench-warning">${esc(e.error)}</p>`:''}
     ${cfg.characters?'<p>此历史测试按字符设置输入长度，未记录首 Token 等待和单请求输出速度。</p>':''}
     ${ready?`<div class="sweep-summary">已完成 ${fmt(e.stats.completed)} 次请求，成功 ${fmt(e.stats.success)} 次，<span class="${e.stats.failed?'bench-warning':''}">失败 ${fmt(e.stats.failed)} 次</span>。各档总用时 ${benchNumber(e.stats.seconds)} 秒（不含校准）。${e.stats.failed?'快速失败会缩短总耗时，请结合成功数比较。':''}</div>`:''}
+    ${benchmarkUsage(e)}
     ${live?'':graph}${sweepTable(e,series)}${live?graph:''}
     ${ready?latencyPanel(e,series):''}
     <div class="sweep-notes">${batch&&cfg.levels.length>1?'<p>各档请求数随并发数增加。比较处理能力时，请看总吞吐量和每秒成功请求数。比较相同请求数的总耗时，请选择“每档固定请求数”。</p>':''}

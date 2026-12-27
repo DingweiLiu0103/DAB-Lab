@@ -2,10 +2,35 @@
 #training-form .inline-error:empty,#train-warning:empty{display:none}
 #train-hint{margin-top:-10px;line-height:1.65}
 #training-form .training-pair{gap:16px}
+:is(#train-partition,#train-comparison){border-block:1px solid var(--line);padding:12px 0;font-size:.93rem}
+:is(#train-partition,#train-comparison) summary{cursor:pointer;font-weight:550}
+:is(#train-partition,#train-comparison) summary span{font-weight:400;font-size:.88rem;color:var(--muted);margin-left:8px}
+:is(#train-partition,#train-comparison) .studio-form{margin-top:14px;gap:12px}
+:is(#train-partition,#train-comparison) small{line-height:1.65}
+#train-comparison{margin-top:-12px;border-top:0}
 #train-resource>small{margin-top:18px}
 .studio-submit{border-top:1px solid var(--line);padding-top:18px}
 .studio-submit small{margin:0}
 .algorithm-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.algorithm-type,.algorithm-summary{display:flex;gap:10px;align-items:center;flex-wrap:wrap;color:var(--muted);font-size:.88rem}
+.algorithm-summary{justify-content:space-between}
+.catalog-selects{display:flex;flex-wrap:wrap;align-items:center;gap:8px;max-width:100%}
+.catalog-selects select{width:auto;min-height:36px;padding-block:6px;font-size:.9rem}
+@media(max-width:480px){.catalog-selects{display:grid;width:100%;grid-template-columns:repeat(2,minmax(0,1fr))}.catalog-selects .text-btn{grid-column:1/-1;justify-self:end}}
+.algorithm-type{margin-bottom:12px}
+.params-grid{margin:4px 0 16px}
+.model-indicators,.sample-profile{padding:14px 16px;background:var(--wash);border-radius:12px;margin-top:14px}
+.model-indicators dd{font-size:1.25rem;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+#train-preview:empty{display:none}
+#train-preview .sample-profile{margin:0}
+.sample-count small{grid-column:1/-1;margin:0 0 4px;text-align:right}
+.sample-bars{max-height:256px;overflow:auto;display:grid;gap:8px;margin-block:12px}
+.sample-count{display:grid;align-items:center;grid-template-columns:minmax(0,1fr) minmax(36px,1.4fr) auto;gap:8px;font-size:.86rem;font-variant-numeric:tabular-nums}
+.sample-count>span{overflow-wrap:anywhere}
+.studio .sample-count progress{margin:0}
+.studio .sample-count b{font-weight:500}
+.studio .job-row{flex-wrap:wrap}
+.studio .job-row>div:first-of-type{flex-basis:148px}
 .algorithm-card{display:flex;flex-direction:column;align-items:start}
 .algorithm-card:nth-child(2) .studio-symbol{background:var(--wash);color:light-dark(#684fb4,#c4abff)}
 .algorithm-card:nth-child(3) .studio-symbol{background:var(--success-bg);color:var(--green)}
@@ -37,6 +62,7 @@
 .epoch-log{margin-top:16px}
 .epoch-log summary{color:var(--accent);font-weight:500}
 .epoch-log .table-wrap{max-height:340px;margin-top:12px}
+#dialog:has(#test-report){width:min(980px,calc(100vw - 24px))}
 .validation-table td:first-child{overflow-wrap:anywhere;white-space:normal}
 .studio .validation-table :is(th,td):not(:first-child){text-align:right}
 .studio .validation-table{min-width:630px}
@@ -44,7 +70,7 @@
 .queue-stats b{margin-left:6px}
 @media screen and (max-width:940px){
   .algorithm-grid{grid-template-columns:minmax(0,1fr)}
-  .algorithm-card{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 16px}
+  .algorithm-card{display:grid;grid-template-columns:minmax(0,1fr);gap:4px 16px}
   .algorithm-card :is(p,dl,.btn){grid-column:1/-1}
   .algorithm-card .studio-symbol{grid-row:1/3;align-self:center}
   .algorithm-card :is(small,h2){margin:0}
@@ -69,3 +95,11 @@
   .studio .training-pair{gap:10px}
   .job-facts>div:last-child{grid-column:1/-1}
 }
+.confusion-report .table-wrap{max-height:420px}
+.confusion-report :is(th,td){text-align:center;white-space:normal;overflow-wrap:anywhere;min-width:80px}
+.confusion-report thead th{position:sticky;top:0;z-index:2;background:var(--wash)}
+.confusion-report tbody th{position:sticky;left:0;z-index:1;background:var(--wash)}
+.confusion-report .cm-correct{color:var(--green);font-weight:600;background:color-mix(in srgb,var(--green) 8%,transparent)}
+.confusion-report .cm-miss{font-weight:600;background:color-mix(in srgb,var(--accent) 9%,transparent)}
+.ranking-plot polyline{stroke:currentColor;fill:none;stroke-linejoin:round}
+.ranking-plot{min-width:0}

@@ -1,6 +1,6 @@
 'use strict';
 
-// Create an isolated, CPU-only Compose workspace for a real browser and PyTorch worker.
+// Use an isolated Compose workspace. GPU coverage requires explicit opt-in.
 const {randomUUID}=require('node:crypto');
 const {execFileSync}=require('node:child_process');
 const {createServer}=require('node:net');
@@ -8,9 +8,10 @@ const http=require('node:http');
 const https=require('node:https');
 const assert=require('node:assert/strict');
 const {chromium}=require('playwright');
+const gpu=process.env.DAB_TEST_GPU==='1';
 
 
-async function exercise(page,base,code,images){
+async function exercise(page,base,code,images,checkWeights,excel){
   const errors=[];
   page.setDefaultTimeout(14000);
   page.on('pageerror',err=>errors.push(err.message));
@@ -77,9 +78,28 @@ async function exercise(page,base,code,images){
   await click('[data-action=guide-topic][data-id=training]');
   for(let i=0;i<5;i++)await click('[data-tour=next]');
   assert.equal((await page.request.get(base+'/api/training').then(r=>r.json())).jobs.length,0);
-  assert.ok(await page.locator('#train-device option[value=cuda]').evaluate(node=>node.disabled));
+  assert.equal(await page.locator('#train-device option[value=cuda]').evaluate(node=>node.disabled),!gpu);
+  if(gpu){
+    const {worker}=await page.request.get(base+'/api/training').then(r=>r.json());
+    assert.ok(worker.gpu&&worker.vram>0);
+    assert.ok(worker.torch.endsWith('+'+(process.env.DAB_TORCH_BUILD||'cu130')));
+    await navigate('compute');
+    await page.getByRole('heading',{name:worker.gpu}).waitFor();
+    await page.locator('progress[aria-label="显存"]').waitFor();
+    await navigate('training');
+    await page.selectOption('#train-algorithm','cnn');
+    await page.selectOption('#train-device','cuda');
+    await submit('GPU 图像样例',3);
+    await finish(48,3);
+    const download=page.waitForEvent('download');
+    await click('.studio-actions a[download]');
+    checkWeights(require('node:fs').readFileSync(await (await download).path()));
+    console.log('PASS GPU CNN, monitoring and CPU reload',worker.gpu,worker.torch);
+    await navigate('training');
+  }
   await submit('表格二分类',4);
   await finish(120,4);
+  const sampleId=page.url().split('/').at(-1);
   assert.ok(await shell.evaluate(rail=>rail===document.querySelector('#rail')));
   const event=page.waitForEvent('download');
   await click('.studio-actions a[download]');
@@ -90,6 +110,11 @@ async function exercise(page,base,code,images){
   await page.waitForSelector('.validation-table');
   await page.reload();
   await page.waitForSelector('.validation-table');
+  assert.match(await page.locator('.model-indicators').innerText(),/宏平均 ROC AUC/);
+  assert.equal(await page.locator('.ranking-plot:visible svg').count(),2);
+  await click('.confusion-report summary');
+  assert.equal(await page.locator('.confusion-report tbody tr').count(),2);
+  await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
   await shot('validation');
   await navigate('reports');
   await page.waitForSelector('.activity-line[href^="#validation/"]');
@@ -115,19 +140,211 @@ async function exercise(page,base,code,images){
   assert.equal(await page.innerText('[data-layer="2"] .layer-shape'),'32 → 48');
   await click('[data-op=remove]');
   await click('[data-jump="0"]');
+  await click('#train-partition summary');
+  await page.selectOption('#train-folds','3');
+  assert.match(await page.innerText('#train-folds-note'),/共拟合 4 次/);
+  await click('#train-partition summary');
+  await click('#train-check');
+  await page.waitForSelector('#train-preview .sample-profile',{timeout:45000});
+  assert.equal(await page.locator('#train-preview .sample-count').count(),2);
+  assert.match(await page.innerText('#train-preview'),/训练 32 · 验证 8/);
+  assert.equal((await page.request.get(base+'/api/training').then(r=>r.json())).jobs.length,gpu?2:1);
   await shot('network-mlp');
   await submit('小样本分类',3);
   await finish(8,3);
+  const mlpId=page.url().split('/').at(-1);
+  assert.equal(await page.locator('[aria-label="交叉验证逐折指标"] tbody tr').count(),3);
+  await shot('folds');
   assert.equal(await page.innerText('[data-kind=dense] .layer-shape'),'1 → 48');
   await click('a[href^="#training?from="]');
   await page.waitForSelector('[data-field=units]');
   assert.equal(await page.inputValue('[data-field=units]'),'48');
   assert.equal(await page.inputValue('[data-field=activation]'),'gelu');
   assert.equal(await page.inputValue('[data-field=dropout]'),'10');
+  assert.equal(await page.inputValue('#train-folds'),'3');
+  await page.selectOption('#train-algorithm','logistic');
+  assert.equal(await page.inputValue('#train-source'),selected);
+  await submit('同一数据的逻辑回归',2);
+  await finish(8,2);
+  const logisticId=page.url().split('/').at(-1);
+  await navigate('registry');
+  await click('[data-action=studio-baseline][data-id="'+mlpId+'"]');
+  await click('a[href="#registry/compare/'+mlpId+'/'+logisticId+'"]');
+  await page.waitForSelector('[aria-label="类别与验证样本数"]');
+  assert.equal(await page.locator('[aria-label="类别与验证样本数"] tbody tr').count(),2);
+  assert.match(await page.innerText('.studio'),/宏平均 F1/);
+  await page.getByRole('heading',{name:'训练集内交叉验证 · 3 折'}).waitFor();
+  await shot('compare');
+  await click('a[href="#registry/compare/'+logisticId+'/'+mlpId+'"]');
+  await page.waitForSelector('a[href="#registry/compare/'+mlpId+'/'+logisticId+'"]');
+  const comparison=page.waitForEvent('download');
+  await click('[data-action=studio-export-pair]');
+  const pair=JSON.parse(require('node:fs').readFileSync(await (await comparison).path(),'utf8'));
+  assert.equal(pair.baseline.id,logisticId);
+  assert.equal(pair.candidate.id,mlpId);
+  assert.equal(pair.per_class.length,2);
+  assert.equal(pair.cv_delta.accuracy,pair.candidate.cross_validation.summary.accuracy.mean-pair.baseline.cross_validation.summary.accuracy.mean);
+  for(const metric of ['accuracy','balanced_accuracy','macro_auc','macro_ap']){
+    assert.ok(Number.isFinite(pair.delta[metric]));
+    assert.equal(pair.delta[metric],pair.candidate.metrics[metric]-pair.baseline.metrics[metric]);
+  }
+  await page.goto(base+'/#registry/compare/'+mlpId+'/'+sampleId);
+  await page.getByText(/训练数据不一致/).waitFor();
+  assert.equal(await page.locator('[aria-label="类别与验证样本数"]').count(),0);
+  await navigate('training');
+  await page.selectOption('#train-algorithm','random_forest');
+  await page.fill('[data-param=n_estimators]','12');
+  assert.ok(await page.isDisabled('#train-device'));
+  assert.ok(await page.isHidden('#train-epochs'));
+  await page.selectOption('#train-source','upload');
+  await page.setInputFiles('#train-file',{name:'invalid.csv',mimeType:'text/csv',buffer:Buffer.from('x,y\n88888\n')});
+  await click('#train-check');
+  await page.waitForSelector('#train-preview .warn',{timeout:45000});
+  assert.ok(await page.isDisabled('#train-submit'));
+  assert.doesNotMatch(await page.innerText('#train-preview'),/88888/);
+  await page.selectOption('#train-source',selected);
+  assert.equal(await page.innerText('#train-preview'),'');
+  const fit=async(name,metric)=>{
+    await page.fill('#train-name',name);
+    await click('#train-submit');
+    await page.waitForSelector('.studio-actions a[download]',{timeout:90000});
+    assert.equal(await page.innerText('.job-progress b'),'拟合完成');
+    assert.match(await page.innerText('.model-indicators'),metric);
+    assert.equal(await page.locator('.train-chart').count(),0);
+  };
+  await click('#train-partition summary');
+  await page.fill('#train-seed','777');
+  await page.fill('#train-percent','25');
+  await page.selectOption('#train-split','tail');
+  assert.ok(await page.isDisabled('#train-seed'));
+  assert.ok(await page.isDisabled('#train-folds'));
+  await click('#train-comparison summary');
+  assert.equal(await page.locator('#train-candidate-1 option[value=cnn]').count(),0);
+  await page.selectOption('#train-candidate-1','voting');
+  assert.equal(await page.locator('#train-candidate-2 option[value=voting]').evaluate(el=>el.disabled),true);
+  await page.selectOption('#train-candidate-2','stacking');
+  assert.match(await page.innerText('#train-submit'),/提交 3 个训练任务/);
+  await click('#train-check');
+  await page.waitForSelector('#train-preview .sample-profile',{timeout:45000});
+  assert.match(await page.innerText('#train-preview'),/训练 30 · 验证 10 · 按行顺序/);
+  assert.match(await page.innerText('#train-preview'),/同批预检通过/);
+  await shot('ordered-split');
+  await fit('随机森林测试',/宏平均 F1/);
+  const forestUrl=page.url();
+  await page.locator('.batch-results a[href^="#registry/compare/"]').nth(1).waitFor({timeout:60000});
+  assert.equal(await page.locator('.batch-results .job-row').count(),3);
+  await shot('batch');
+  await click('.batch-results a[href^="#registry/compare/"]');
+  await page.waitForSelector('[aria-label="类别与验证样本数"]');
+  assert.match(await page.innerText('.studio'),/投票集成/);
+  await page.goto(forestUrl);
+  await page.waitForSelector('.batch-results');
+  assert.match(await page.innerText('.sample-profile'),/训练 30 · 验证 10 · 按行顺序/);
+  const zip=page.waitForEvent('download');
+  await click('.studio-actions a[download]');
+  const artifact=await zip;
+  assert.match(artifact.suggestedFilename(),/^dab-[0-9a-f]+\.zip$/);
+  assert.equal(await artifact.failure(),null);
+  await click('a[href^="#validation/"]');
+  await page.waitForSelector('[data-action=studio-evaluate]');
+  const originalMetrics=await page.innerText('#main .model-indicators');
+  await click('[data-action=studio-evaluate]');
+  const reordered='x,y\r\n'+Array.from({length:10},(_,i)=>(39-i)+','+((39-i)%2)).join('\r\n');
+  await page.setInputFiles('#test-file',{name:'old.csv',mimeType:'text/csv',buffer:Buffer.from(reordered)});
+  await click('#modal-form [type=submit]');
+  await page.locator('#form-error').filter({hasText:'整组重复'}).waitFor({timeout:40000});
+  assert.equal(await page.innerText('#main .model-indicators'),originalMetrics);
+  await page.setInputFiles('#test-file',{name:'new.csv',mimeType:'text/csv',buffer:Buffer.from('x,y\n56,0\n57,1\n58,0\n')});
+  await click('#modal-form [type=submit]');
+  await page.waitForSelector('#test-report',{timeout:40000});
+  assert.match(await page.innerText('#test-report'),/3 个测试样本/);
+  assert.match(await page.innerText('#test-report .model-indicators'),/测试准确率/);
+  assert.ok(await page.locator('#test-report .table-wrap:has(> .validation-table)').evaluate(node=>node.scrollWidth<=node.clientWidth));
+  assert.equal(await page.locator('#test-report .ranking-plot:visible').count(),2);
+  await shot('independent-test');
+  const testDownload=page.waitForEvent('download');
+  await click('#export-test');
+  const report=JSON.parse(require('node:fs').readFileSync(await (await testDownload).path(),'utf8'));
+  assert.equal(report.samples,3);
+  assert.ok(report.training_sha256!==report.data_sha256);
+  assert.ok(!report.predictions);
+  await click('#test-report [data-action=close]');
+  assert.equal(await page.innerText('#main .model-indicators'),originalMetrics);
+  await click('a[href^="#training?from="]');
+  assert.equal(await page.inputValue('[data-param=n_estimators]'),'12');
+  assert.equal(await page.inputValue('#train-split'),'tail');
+  assert.equal(await page.inputValue('#train-candidate-1'),'');
+  assert.equal(await page.inputValue('#train-percent'),'25');
+  for(const [task,algorithm,metric] of [['regression','ridge',/RMSE/],['clustering','kmeans',/轮廓系数/],
+    ['reduction','pca',/重构均方误差/],['anomaly','isolation_forest',/异常检出比例/]]){
+    await page.selectOption('#train-task',task);
+    await page.selectOption('#train-algorithm',algorithm);
+    if(task==='regression'){
+      assert.equal(await page.inputValue('#train-source'),selected);
+      await page.selectOption('#train-source','sample');
+      await shot('regression');
+    }
+    assert.equal(await page.inputValue('#train-source'),'sample');
+    await fit(algorithm,metric);
+    assert.doesNotMatch(await page.innerText('.model-indicators'),/准确率/);
+    if(task!=='anomaly')await navigate('training');
+  }
+  await navigate('training');
+  await page.selectOption('#train-algorithm','text_cnn');
+  assert.equal(await page.locator('#train-split option[value=tail]').evaluate(node=>node.disabled),true);
+  assert.equal(await page.inputValue('#train-split'),'random');
+  await page.fill('[data-param=length]','18');
+  await page.selectOption('#train-algorithm','tfidf_svm');
+  await page.selectOption('#train-algorithm','text_cnn');
+  assert.equal(await page.inputValue('[data-param=length]'),'18');
+  await click('#train-check');
+  await page.waitForSelector('#train-preview .sample-profile',{timeout:45000});
+  assert.match(await page.innerText('#train-preview'),/文本长度/);
+  await submit('文本分类试跑',2);
+  await finish(72,2);
+  await navigate('training');
+  await page.selectOption('#train-algorithm','xgboost');
+  assert.ok(await page.isDisabled('#train-device'));
+  assert.ok(await page.isHidden('#train-epochs'));
+  await page.selectOption('#train-source','upload');
+  await page.selectOption('#train-preprocessing','mixed');
+  const mixedData='amount,city,label\n'+Array.from({length:40},(_,i)=>[i%5===0?'':i,i%2?'甲城':'乙城',i%2].join(',')).join('\n');
+  await page.setInputFiles('#train-file',{name:'mixed.csv',mimeType:'text/csv',buffer:Buffer.from(mixedData)});
+  await click('#train-check');
+  await page.waitForSelector('#train-preview .sample-profile',{timeout:45000});
+  assert.match(await page.innerText('#train-preview'),/1 个类别列，处理空值 8 处/);
+  assert.doesNotMatch(await page.innerText('#train-preview'),/甲城|乙城/);
+  await fit('提升树分类试跑',/宏平均 F1/);
+  assert.match(await page.innerText('.sample-profile'),/1 个类别列，处理空值 8 处/);
   await navigate('scheduler');
+  await click('[data-action=studio-limits]');
+  await page.fill('#modal-form [name=active]','2');
+  await saveModal();
+  await page.getByText(/每位成员最多保留 2 个/).waitFor();
   await click('[data-action=studio-pause]');
   await page.waitForSelector('[data-action=studio-resume]');
   await navigate('algorithms');
+  assert.ok(await page.locator('.algorithm-card').count()>=100);
+  await page.selectOption('[data-catalog=kind]','text');
+  await page.selectOption('[data-catalog=engine]','torch');
+  assert.equal(await page.locator('.algorithm-card').count(),3);
+  if(process.env.DAB_TEST_SHOTS)await page.waitForFunction(()=>{
+    const toast=document.querySelector('#toast');
+    return !toast||(!toast.classList.contains('show')&&getComputedStyle(toast).opacity==='0');
+  },null,{timeout:6000});
+  await shot('algorithms-text');
+  await click('[data-action=studio-reset-catalog]');
+  await click('[data-action=studio-filter][data-id=regression]');
+  await page.fill('#studio-search','LSTM');
+  await page.waitForSelector('a[href="#training?algorithm=lstm_reg"]');
+  await page.locator('.algorithm-card').first().waitFor();
+  assert.equal(await page.locator('.algorithm-card').count(),2);
+  await page.waitForSelector('a[href="#training?algorithm=bilstm_reg"]');
+  await page.fill('#studio-search','');
+  await click('[data-action=studio-filter][data-id=all]');
+  await page.selectOption('[data-catalog=engine]','catboost');
+  assert.equal(await page.locator('.algorithm-card').count(),2);
+  await click('[data-action=studio-reset-catalog]');
   await click('a[href="#training?algorithm=cnn"]');
   assert.equal(await page.inputValue('#train-algorithm'),'cnn');
   await page.fill('[data-field=channels]','0');
@@ -144,8 +361,30 @@ async function exercise(page,base,code,images){
   assert.ok(await page.isDisabled('#train-submit'));
   await click('[data-op=reset]');
   assert.equal(await page.innerText('[data-kind=flatten] .layer-shape'),'32 × 8 × 8 → 2048');
-  await submit('暂存测试',2);
+  // Commit the POST but drop its response. Recovery after reload must only read the receipt.
+  let submission,original,posts=0;
+  await page.route('**/api/training',async route=>{
+    if(route.request().method()!=='POST')return route.continue();
+    posts++;
+    submission=route.request().postDataJSON().submission_id;
+    const response=await route.fetch();
+    assert.equal(response.status(),202);
+    original=(await response.json()).id;
+    await route.abort('connectionreset');
+  });
+  await page.fill('#train-name','暂存测试');
+  await page.fill('#train-epochs','2');
+  await click('#train-submit');
+  await page.waitForSelector('#train-lookup');
+  assert.ok(await page.isDisabled('#train-submit'));
+  await page.reload();
+  await click('#train-lookup');
   await page.waitForSelector('.job-progress .queued');
+  assert.equal(new URL(page.url()).hash,'#jobs/'+original);
+  assert.equal(posts,1);
+  await page.unroute('**/api/training');
+  const jobs=(await page.request.get(base+'/api/training').then(r=>r.json())).jobs;
+  assert.equal(jobs.filter(j=>j.config.name==='暂存测试').length,1);
   await click('[data-action=studio-cancel]');
   await saveModal();
   await page.waitForSelector('.job-progress .cancelled');
@@ -251,7 +490,7 @@ async function exercise(page,base,code,images){
   assert.equal(await page.locator('.network-map [data-kind=merge]').count(),1);
   await shot('mobile-result');
   await page.setViewportSize({width:320,height:700});
-  for(const key of ['registry','jobs','reports','scheduler','training-data','home']){
+  for(const key of ['registry','jobs','reports','scheduler','algorithms','training-data','home']){
     await navigate(key);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),key+' overflow');
   }
@@ -260,6 +499,7 @@ async function exercise(page,base,code,images){
   await page.emulateMedia({colorScheme:'light'});
   await page.evaluate(()=>Promise.all(document.getAnimations().filter(a=>a instanceof CSSTransition).map(a=>a.finished.catch(()=>{}))));
   await shot('overview-used');
+  const prepared=await require('./workbench_smoke.cjs')({page,base,shot,navigate,click,gpu,excel});
   await navigate('settings');
   await click('#main [data-action=settings]');
   await page.fill('#modal-form [name=brand_name]','训练与评测');
@@ -273,6 +513,34 @@ async function exercise(page,base,code,images){
   await page.fill('#modal-form [name=confirm]',secret);
   await saveModal();
   await page.waitForSelector('[data-action=studio-disable]');
+  const headers={Origin:base,'X-DAB-Client':'web'};
+  const post=(request,path,data)=>request.post(base+path,{headers,data});
+  assert.equal((await page.request.post(base+'/api/auth/touch',{
+    headers:{...headers,Origin:'https://unrelated.invalid'},data:{}
+  })).status(),403);
+  assert.equal((await page.request.get(base+'/api/v1/tools')).status(),403);
+  const other=await page.context().browser().newContext({ignoreHTTPSErrors:true});
+  const member={username:'second-member',password:randomUUID()};
+  assert.ok((await post(page.request,'/api/users/create',member)).ok());
+  assert.ok((await post(other.request,'/api/auth/login',member)).ok());
+  assert.ok(!(await other.request.get(prepared.url)).ok());
+  assert.equal((await post(other.request,'/api/training/workbench',{source:'dataset',dataset_id:prepared.id})).status(),400);
+  assert.equal((await post(other.request,'/api/training/schedule',{action:'limits',limits:{active:1,jobs:1,datasets:1}})).status(),403);
+  assert.ok(!(await other.request.get(base+'/api/training/compare/'+mlpId+'/'+logisticId)).ok());
+  assert.equal((await post(other.request,'/api/training/evaluate',{id:mlpId,dataset_id:selected})).status(),400);
+  assert.ok((await post(page.request,'/api/training/schedule',{action:'pause'})).ok());
+  const queued=await post(other.request,'/api/training',{
+    name:'成员任务',algorithm:'cnn',device:'cpu',source:'sample',epochs:1,lr:0.001,submission_id:submission
+  });
+  assert.equal(queued.status(),202);
+  const memberJob=await queued.json();
+  const receiptUrl=base+'/api/training/submissions/'+submission;
+  assert.deepEqual(await other.request.get(receiptUrl).then(r=>r.json()),memberJob);
+  assert.deepEqual(await page.request.get(receiptUrl).then(r=>r.json()),{id:null});
+  assert.ok((await page.request.get(base+'/api/training').then(r=>r.json())).jobs.some(j=>j.id===memberJob.id));
+  assert.ok((await post(page.request,'/api/users/active',{username:member.username,active:false})).ok());
+  assert.equal((await other.request.get(receiptUrl)).status(),401);
+  await other.close();
   await click('.account-menu summary');
   await click('[data-action=logout]');
   await page.waitForSelector('#login-submit');
@@ -283,8 +551,9 @@ async function exercise(page,base,code,images){
   assert.equal(await page.locator('[data-nav=experiments],[data-nav=users]').count(),0);
   assert.equal((await page.request.get(base+'/api/state')).status(),403);
   assert.equal((await page.request.get(base+'/api/training').then(r=>r.json())).jobs.length,0);
+  assert.deepEqual(await page.request.get(base+'/api/training/submissions/'+submission).then(r=>r.json()),{});
   assert.deepEqual(errors,[]);
-  console.log('PASS unified HTTPS workspace, shared navigation, guides, CPU training, reports, download, scheduler, CSV, ZIP, mobile dark mode, account isolation');
+  console.log('PASS unified HTTPS workspace, shared navigation, guides, CPU training, reports, download, scheduler, CSV, ZIP, mobile dark mode, submission recovery, account isolation and revocation, previews, quotas, five task types, independent test sets and comparison');
 }
 
 async function freePort(){
@@ -300,15 +569,38 @@ async function main(){
   const tlsPort=await freePort();
   const origin='https://127.0.0.1:'+tlsPort;
   const project='dab-train-'+randomUUID().slice(0,8);
-  const compose=(...args)=>execFileSync('docker',['compose','-p',project,'-f','compose.yaml',
-    '-f','compose.training.yaml',...args],{encoding:'utf8',windowsHide:true,
+  const files=['compose','-p',project,'-f','compose.yaml','-f','compose.training.yaml'];
+  if(gpu)files.push('-f','compose.gpu.yaml');
+  const compose=(...args)=>execFileSync('docker',[...files,...args],{encoding:'utf8',windowsHide:true,
     env:{...process.env,DAB_PORT:port,DAB_TRAINING_ORIGIN:'',DAB_PLATFORM_ORIGIN:origin},stdio:['ignore','pipe','inherit']}).trim();
   let browser, proxy;
   try{
     compose('up','-d','--build','--wait','--wait-timeout','120');
+    if(gpu){
+      const query=['--query-gpu=uuid,name,driver_version','--format=csv,noheader'];
+      const actual=compose('exec','-T','trainer','nvidia-smi',...query);
+      assert.equal(actual.split('\n').length,1);
+      if(process.env.DAB_TEST_GPU_HOST==='1'){
+        const host=execFileSync('nvidia-smi',['-i',process.env.DAB_GPU_ID||'0',...query],{encoding:'utf8',windowsHide:true});
+        assert.equal(actual.trim(),host.trim(),'The worker must see the selected host device');
+        console.log('PASS GPU matches host selection',actual.split(',').slice(1).join(',').trim());
+      }
+      compose('exec','-T','-e','CUDA_VISIBLE_DEVICES=','trainer','python','-c',`
+from dab.training.worker import probe
+try:
+    probe()
+except SystemExit as error:
+    assert 'CUDA 不可用' in str(error)
+else:
+    raise AssertionError('GPU worker accepted CPU fallback')
+`);
+      const catalogTest=require('node:fs').readFileSync('tests/gpu_catalog.py','utf8');
+      console.log(compose('exec','-T','trainer','python','-c',catalogTest));
+    }
     const run=script=>compose('exec','-T','web','python','-c',script);
     const fixture=JSON.parse(run(`
 import base64, datetime, io, json, zipfile
+from openpyxl import Workbook
 from PIL import Image
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization as s
@@ -325,7 +617,21 @@ with zipfile.ZipFile(out, 'w') as z:
         image = io.BytesIO()
         Image.new('RGB', (24, 24), (i, 0, i%2*255)).save(image, 'PNG')
         z.writestr(f'{i%2}/{i}.png', image.getvalue())
-print(json.dumps(dict(images=base64.b64encode(out.getvalue()).decode(),
+book = Workbook()
+sheet = book.active
+sheet.append(['id','day','value','status'])
+for i in range(1, 31):
+    sheet.append([i,datetime.date(2025, 4, i),i * 2,'A' if i % 2 else 'B'])
+    sheet.cell(i + 1, 1).number_format = '0000'
+book.create_sheet('extra').append(['ignore-second-sheet'])
+def make_excel():
+    buf = io.BytesIO()
+    book.save(buf)
+    return base64.b64encode(buf.getvalue()).decode()
+excel = dict(valid=make_excel())
+sheet['C2'] = '=1+1'
+excel['formula'] = make_excel()
+print(json.dumps(dict(images=base64.b64encode(out.getvalue()).decode(),excel=excel,
     key=key.private_bytes(s.Encoding.PEM, s.PrivateFormat.PKCS8, s.NoEncryption()).decode(),
     cert=cert.public_bytes(s.Encoding.PEM).decode())))
 `));
@@ -338,9 +644,24 @@ print(json.dumps(dict(images=base64.b64encode(out.getvalue()).decode(),
       req.pipe(upstream);
     });
     await new Promise(resolve=>proxy.listen(Number(tlsPort),'127.0.0.1',resolve));
-    browser=await chromium.launch();
+    browser=await chromium.launch({channel:process.env.DAB_CHROME_CHANNEL});
+    const checkWeights=input=>execFileSync('docker',[...files,'exec','-T','-e','CUDA_VISIBLE_DEVICES=',
+      'trainer','python','-c',`
+import io, sys, torch
+from PIL import Image
+from dab.training.inference import run
+raw = sys.stdin.buffer.read()
+checkpoint = torch.load(io.BytesIO(raw), map_location='cpu', weights_only=True)
+assert checkpoint['config']['device'] == 'cuda'
+assert [m['epoch'] for m in checkpoint['metrics']] == [1, 2, 3]
+assert checkpoint['state_dict'] and all(t.device.type == 'cpu' for t in checkpoint['state_dict'].values())
+buf = io.BytesIO()
+Image.new('RGB', (32,32), (0,0,0)).save(buf,'PNG')
+pred = run(raw, buf.getvalue(), evaluate=False, algorithm='cnn')
+assert len(pred) == 1 and pred[0] in checkpoint['meta']['classes']
+`],{input,windowsHide:true});
     await exercise(await browser.newPage({ignoreHTTPSErrors:true}),origin,
-      compose('exec','-T','web','cat','/var/lib/dab/setup-code.txt'),Buffer.from(fixture.images,'base64'));
+      compose('exec','-T','web','cat','/var/lib/dab/setup-code.txt'),Buffer.from(fixture.images,'base64'),checkWeights,fixture.excel);
   }finally{
     await browser?.close();
     proxy?.close();

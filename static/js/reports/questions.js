@@ -237,7 +237,7 @@ function showQuestion(index){
     content.innerHTML='<div class="loading">正在读取试验…</div>';note.textContent='';
     try{
       const trials=await Promise.all(models.map(m=>{
-        const item={experiment_id:m.experiment_id,model_id:m.model_id,dataset_id:a.dataset_id,task_id:a.task_id,repeat};
+        const item={experiment_id:m.experiment_id,model_id:m.model_id,dataset_id:m.invoice_dataset_id||a.dataset_id,task_id:a.task_id,repeat};
         if(repeat>=[a,b][models.indexOf(m)].scores.length)return {missing:true};
         if(route.demo)return reportView.demoTrials.find(r=>r.model_id===m.model_id&&r.dataset_id===a.dataset_id&&r.task_id===a.task_id&&r.repeat===repeat)||{missing:true};
         return api('/api/reports/trial',item);
@@ -258,12 +258,16 @@ function showQuestion(index){
   };
   select.onchange();
 }
+function originalQuestionKeys(keys,model){
+  if(!model.invoice_dataset_id)return keys;
+  return new Set([...keys].map(key=>JSON.stringify([model.invoice_dataset_id,JSON.parse(key)[1]])));
+}
 function cutoffKeys(model){
   return new Set((model.questions||[]).filter(q=>Object.values(q.errors).includes('输出截断')).map(questionKey));
 }
 async function replayCutoff(index){
   if(route.demo)return;
-  const current=route,m=reviewState().models[index],keys=cutoffKeys(m);
+  const current=route,m=reviewState().models[index],keys=originalQuestionKeys(cutoffKeys(m),m);
   const snap=await api('/api/experiments/'+encodeURIComponent(m.experiment_id)+'/snapshot');
   if(current!==route||$('#dialog').open)return;
   const model=snap.models.find(x=>x.id===m.model_id);
@@ -294,7 +298,9 @@ async function replayQuestions(){
   if(current!==route||$('#dialog').open)return;
   const selected=models.map((m,i)=>snaps[i].models.find(x=>x.id===m.model_id));
   const candidates=panel.names?selected.slice(-1):selected;
-  diagnosticForm(snaps.at(-1),keys,kind,snaps.map(s=>s.id),candidates);
+  const crossVersion=panel.prompts&&models[0].invoice_dataset_id!==models[1].invoice_dataset_id;
+  const sources=crossVersion?snaps.slice(-1):snaps;
+  diagnosticForm(snaps.at(-1),originalQuestionKeys(keys,models.at(-1)),kind,sources.map(s=>s.id),candidates);
 }
 function replayDetail(kind){
   const trials=detail.results.filter(r=>kind==='wrong'?r.status==='completed'&&r.passed===false&&!r.validation_error:r.status==='failed'||r.validation_error);

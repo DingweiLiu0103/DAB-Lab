@@ -51,8 +51,8 @@ function overviewPage(){
     overviewStat('training-data','data',t.datasets.length,'已存数据集')+overviewStat('jobs','jobs',t.jobs.length,'训练任务');
   const training=`<section class="overview-path develop">
     ${overviewArt(true)}
-    <h2>模型开发</h2><p>训练表格分类或图像识别模型，验证效果并下载权重。</p>
-    <div>${trainingLink()}${studioLink('algorithms','算法中心')}</div>
+    <h2>模型开发</h2><p>准备数据，训练表格、文本、序列和图像模型，查看验证结果。</p>
+    <div>${trainingLink()}${studioLink('automl','AutoML')}${studioLink('algorithms','算法中心')}</div>
   </section>`;
   const evaluation=`<section class="overview-path assess">
     ${overviewArt(false)}
@@ -80,7 +80,7 @@ function reportIndexPage(){
       label:badge(g.status)}));
   const trained=state.training.jobs.filter(j=>j.status==='done').map(j=>({
     time:j.finished*1000,kind:'validation',name:j.config.name,href:'#validation/'+j.id,
-    info:algorithmName(j)+' · 验证准确率 '+pct(j.metrics.at(-1)?.accuracy),label:trainingBadge(j)
+    info:algorithmName(j)+' · '+modelScore(j),label:trainingBadge(j)
   }));
   const rows=[...experiments,...trained].filter(r=>(key==='all'||key===r.kind)&&matchesText(r.name,r.info))
     .sort((a,b)=>b.time-a.time);

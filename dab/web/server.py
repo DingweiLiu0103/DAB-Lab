@@ -8,7 +8,7 @@ import json
 import os
 import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from dab import storage as s
 from dab.agents import transport, workspace
@@ -26,9 +26,10 @@ from dab.evaluation.experiments import (
     unique_ids,
 )
 from dab.models import benchmark, connections, providers
-from dab.reports import analysis_report, demo, history_report, summary_report, trials
+from dab.reports import analysis_report, demo, history_report, retest, summary_report, trials
 from dab.scenarios import agent, bridge, exchange, verification, workshop
-from dab.training import queue
+from dab.training import checks, queue
+from dab.training.catalog import public_catalog
 
 from . import assets, auth
 
@@ -245,6 +246,25 @@ class Handler(BaseHTTPRequestHandler):
                         'agent_busy': self.server.agents.busy(owner) if full_access else False,
                     },
                 )
+            if path == '/api/training/catalog':
+                return self.send(200, public_catalog())
+            match = re.fullmatch(r'/api/training/datasets/([a-f0-9]{32})/csv', path)
+            if match and self.server.training:
+                return self.send(
+                    200,
+                    self.server.training.prepared_csv(match[1], scope),
+                    'text/csv; charset=utf-8',
+                    f'dab-prepared-{match[1]}.csv',
+                )
+            match = re.fullmatch(r'/api/training/checks/([a-f0-9]{32})', path)
+            if match and self.server.training:
+                return self.send(200, checks.get(self.server.training, match[1], scope))
+            match = re.fullmatch(r'/api/training/compare/([a-f0-9]{32})/([a-f0-9]{32})', path)
+            if match and self.server.training:
+                return self.send(200, self.server.training.compare(match[1], match[2], scope))
+            match = re.fullmatch(r'/api/training/submissions/([a-f0-9]{32})', path)
+            if match and self.server.training:
+                return self.send(200, self.server.training.submission(match[1], scope))
             match = re.fullmatch(r'/api/training(?:/([a-f0-9]{32}))?', path)
             if match:
                 training = self.server.training
@@ -264,12 +284,12 @@ class Handler(BaseHTTPRequestHandler):
                 )
             match = re.fullmatch(r'/api/training/([a-f0-9]{32})/model', path)
             if match and self.server.training:
-                ident = match[1]
+                artifact, filename = self.server.training.artifact(match[1], scope, download=True)
                 return self.send(
                     200,
-                    self.server.training.artifact(ident, scope),
+                    artifact,
                     'application/octet-stream',
-                    'dab-' + ident + '.pt',
+                    filename,
                 )
             if not full_access:
                 return self.send(403, {'error': '当前账号或入口仅允许访问训练功能'})
@@ -301,6 +321,14 @@ class Handler(BaseHTTPRequestHandler):
             if len(parts) == 3 and parts[:2] == ['api', 'datasets']:
                 return self.send(200, public_dataset(s.get('datasets', parts[2]), True))
             if len(parts) >= 3 and parts[:2] == ['api', 'experiments']:
+                if len(parts) == 4 and parts[3] == 'progress':
+                    query = parse_qs(urlparse(self.path).query, max_num_fields=4)
+                    seen = query.get('seen', [None])[0]
+                    if seen is not None:
+                        if not re.fullmatch(r'[0-9]{1,10}', seen):
+                            raise ValueError('无效的结果位置')
+                        seen = int(seen)
+                    return self.send(200, trials.progress(parts[2], seen, query.get('logs') == ['1']))
                 if len(parts) == 4 and parts[3] == 'snapshot':
                     exp = s.get('experiments', parts[2], detail=False)
                     snapshot = public_experiment(exp, True)
@@ -327,35 +355,51 @@ class Handler(BaseHTTPRequestHandler):
                     if exp.get('grading_kind') == 'benchmark':
                         writer = csv.writer(out)
                         unit = '字符' if exp['config'].get('characters') else 'Token'
-                        writer.writerow(
-                            [
-                                '输入' + unit,
-                                '输出上限 Token',
-                                '并发数',
-                                '实际峰值',
-                                '计划请求数',
-                                '成功',
-                                '失败',
-                                '单请求平均耗时（秒）',
-                                '总耗时（秒）',
-                                '平均首 Token 延迟（秒）',
-                                '平均单请求输出（Token/秒）',
-                                '成功请求/秒',
-                                '总输出（Token/秒）',
-                                '累计输出 Token',
-                                '平均输出 Token',
-                                '失败原因',
-                                '成功率（%）',
-                                '耗时 P50（秒）',
-                                '耗时 P95（秒）',
-                                '耗时 P99（秒）',
-                                '首 Token P50（秒）',
-                                '首 Token P95（秒）',
-                                '首 Token P99（秒）',
-                                '档位状态',
+                        columns = [
+                            '输入' + unit,
+                            '输出上限 Token',
+                            '并发数',
+                            '实际峰值',
+                            '计划请求数',
+                            '成功',
+                            '失败',
+                            '单请求平均耗时（秒）',
+                            '总耗时（秒）',
+                            '平均首 Token 延迟（秒）',
+                            '平均单请求输出（Token/秒）',
+                            '成功请求/秒',
+                            '总输出（Token/秒）',
+                            '累计输出 Token',
+                            '平均输出 Token',
+                            '失败原因',
+                            '成功率（%）',
+                            '耗时 P50（秒）',
+                            '耗时 P95（秒）',
+                            '耗时 P99（秒）',
+                            '首 Token P50（秒）',
+                            '首 Token P95（秒）',
+                            '首 Token P99（秒）',
+                            '档位状态',
+                        ]
+                        writer.writerow([*columns, *benchmark.USAGE_FIELDS.values()])
+                        levels = {r.get('stage', i): r for i, r in enumerate(exp['results'], 1)}
+                        for usage in benchmark.request_usage(exp):
+                            amounts = [
+                                usage[k] if usage[k] is not None else '未知' for k in benchmark.USAGE_FIELDS
                             ]
-                        )
-                        for row in exp['results']:
+                            row = levels.get(usage['stage'])
+                            if row is None:
+                                writer.writerow(
+                                    [
+                                        usage['target'],
+                                        exp['config']['max_tokens'],
+                                        usage['concurrency'],
+                                        *([''] * (len(columns) - 4)),
+                                        '未完成',
+                                        *amounts,
+                                    ]
+                                )
+                                continue
                             stage = benchmark.with_distribution(row)
                             writer.writerow(
                                 [
@@ -398,6 +442,7 @@ class Handler(BaseHTTPRequestHandler):
                                         )
                                     ),
                                     stage['status'],
+                                    *amounts,
                                 ]
                             )
                         return self.send(
@@ -496,6 +541,10 @@ class Handler(BaseHTTPRequestHandler):
                     in (
                         '/api/training',
                         '/api/training/cancel',
+                        '/api/training/checks',
+                        '/api/training/workbench',
+                        '/api/training/prepared',
+                        '/api/training/evaluate',
                         '/api/training/delete',
                         '/api/training/datasets',
                         '/api/training/remove-dataset',
@@ -513,6 +562,10 @@ class Handler(BaseHTTPRequestHandler):
                 '/api/scenarios/restore': 10_000_000,
                 '/api/invoices/import': 48_000_000,
                 '/api/training': 23_000_000,
+                '/api/training/checks': 23_000_000,
+                '/api/training/workbench': 23_000_000,
+                '/api/training/prepared': 4096,
+                '/api/training/evaluate': 23_000_000,
                 '/api/training/datasets': 23_000_000,
                 '/api/invoices/labels': 3_000_000,
             }.get(path, 2_000_000)
@@ -526,6 +579,10 @@ class Handler(BaseHTTPRequestHandler):
             if path in (
                 '/api/training',
                 '/api/training/cancel',
+                '/api/training/checks',
+                '/api/training/workbench',
+                '/api/training/prepared',
+                '/api/training/evaluate',
                 '/api/training/delete',
                 '/api/training/datasets',
                 '/api/training/remove-dataset',
@@ -537,6 +594,14 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(503, {'error': '未启用训练服务'})
                 if path == '/api/training':
                     return self.send(202, training.submit(body, scope))
+                if path == '/api/training/checks':
+                    return self.send(202, training.preview(body, scope))
+                if path == '/api/training/workbench':
+                    return self.send(202, training.workbench(body, scope))
+                if path == '/api/training/prepared':
+                    return self.send(201, training.save_prepared(body, scope))
+                if path == '/api/training/evaluate':
+                    return self.send(202, training.evaluate(body, scope))
                 if path == '/api/training/datasets':
                     return self.send(201, training.save_dataset(body, scope))
                 if path == '/api/training/schedule':
@@ -595,10 +660,11 @@ class Handler(BaseHTTPRequestHandler):
 
                 handler = invoice_labels.read if path.endswith('/labels') else invoice_labels.template
                 return self.send(200, handler(body))
-            if path == '/api/invoices/import':
+            if path in ('/api/invoices/import', '/api/invoices/revise'):
                 from dab.datasets import custom_invoices
 
-                return self.send(201, public_dataset(custom_invoices.create(body)))
+                handler = custom_invoices.revise if path.endswith('/revise') else custom_invoices.create
+                return self.send(201, public_dataset(handler(body)))
             if path == '/api/datasets/import':
                 return self.send(200, catalog.import_json(body))
             if path == '/api/datasets/dab':
@@ -638,10 +704,14 @@ class Handler(BaseHTTPRequestHandler):
                 if path == '/api/reports/share':
                     summary = summary_report.build(report)
                     return self.send(200, {'html': summary_report.render(summary)})
+                if rows := retest.build(exps):
+                    report['retest'] = rows
                 return self.send(200, report)
             self.send(404, {'error': '接口不存在'})
         except auth.Denied as e:
             self.send(e.status, {'error': str(e), 'retry_after': e.retry_after}, retry_after=e.retry_after)
+        except verification.StaleVerification as e:
+            self.send(409, {'error': str(e)[:500], 'stale': True})
         except (ValueError, KeyError, TypeError) as e:
             self.send(
                 400,

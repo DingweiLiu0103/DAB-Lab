@@ -4,9 +4,31 @@ ENV PYTHONUTF8=1 PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /opt/dab
 RUN python -m pip install --no-cache-dir --only-binary=:all: numpy==2.4.4 Pillow==13.0.0 \
     && install -d -m 0700 -o 10001 -g 10001 /var/lib/dab-training
+RUN --mount=type=cache,target=/tmp/.cache/pip \
+    python -m pip install --timeout 120 --only-binary=:all: pip==25.3
 ARG TORCH_BUILD=cpu
-RUN python -m pip install --no-cache-dir --only-binary=:all: torch==2.12.0 \
-    --index-url https://download.pytorch.org/whl/${TORCH_BUILD} && python -m pip check
+RUN --mount=type=cache,target=/tmp/.cache/pip \
+    case "$TORCH_BUILD" in \
+      cpu|cu130) version=2.12.0 ;; \
+      cu124) version=2.6.0 ;; \
+      *) echo "Unsupported TORCH_BUILD: $TORCH_BUILD (cpu, cu130, cu124)" >&2; exit 1 ;; \
+    esac && python -m pip install --timeout 90 --resume-retries 12 --only-binary=:all: "torch==${version}+${TORCH_BUILD}" \
+    --index-url "https://download.pytorch.org/whl/${TORCH_BUILD}" && python -m pip check
+ENV OPENBLAS_NUM_THREADS=2 MKL_NUM_THREADS=2
+RUN --mount=type=cache,target=/tmp/.cache/pip \
+    python -m pip install --timeout 120 --resume-retries 6 --only-binary=:all: \
+        scikit-learn==1.8.0 scipy==1.18.1 skops==0.14.0 \
+    && python -m pip check
+RUN apt-get -o Acquire::Retries=3 update \
+    && apt-get install -y --no-install-recommends libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
+RUN --mount=type=cache,target=/tmp/.cache/pip \
+    python -m pip install --timeout 120 --resume-retries 6 --only-binary=:all: \
+        xgboost-cpu==3.4.1 lightgbm==4.7.0 \
+    && python -m pip check
+RUN --mount=type=cache,target=/tmp/.cache/pip \
+    python -m pip install --timeout 120 --resume-retries 6 --only-binary=:all: catboost==1.2.10 \
+    && python -m pip check
 RUN groupadd --gid 10001 trainer \
     && useradd --uid 10001 --gid trainer --no-create-home --home-dir /tmp --shell /usr/sbin/nologin trainer
 COPY dab/__init__.py dab/

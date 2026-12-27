@@ -30,9 +30,11 @@ def public_experiment(e, detail=False):
     if key == 'benchmark':
         if detail:
             e['results'] = [benchmark.with_distribution(r) for r in e.get('results', [])]
+            e['request_usage'] = benchmark.request_usage(e)
         else:
             e.pop('results', None)
             e.pop('manifest', None)
+        e.pop('calibration', None)
         return e
     if e['status'] == 'running':
         if detail:

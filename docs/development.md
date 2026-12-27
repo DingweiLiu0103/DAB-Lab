@@ -100,7 +100,20 @@ node tests/agents_smoke.cjs
 
 在项目根目录用已安装 Playwright 的测试环境运行 `node tests/docker_smoke.cjs`。需启动 Docker Desktop 或 Docker Engine。脚本随机生成独立 Compose 项目，使用动态本机端口，验证首次登录、示例、密钥保护和工作区持久化。脚本还检查项目和容器命名。重建后通过临时的容器内模拟接口运行 DSH 对话、工具调用、出题与双模型试验。结束时只清理本次测试项目和它创建的卷。
 
-在同一测试环境运行 `node tests/training_smoke.cjs` 检查[统一工作台](training.md)。脚本为临时 Compose 项目创建本机 HTTPS 代理和测试账号，检查共用导航、训练引导、成员隔离、数据集复用、暂停调度、验证报告和模型下载。三种算法均在 CPU 上实际训练。测试结束后移除该项目及测试卷，GPU 需另在目标主机验收。
+需要[恢复演练](../tests/restore.cjs)时，在临时 PowerShell 窗口设置 `$env:DAB_TEST_RESTORE='1'` 再执行 `node tests/docker_smoke.cjs`。需要 CPU 训练镜像。脚本停用测试项目后用内存中的 tar 归档恢复到独立空卷，另建一个缺少密钥卷内容的副本。核对用户、连接、草稿、合成票据、实验和模型下载后，清理这次创建的测试资源。
+
+在同一测试环境运行 `node tests/training_smoke.cjs` 检查[统一工作台](training.md)。脚本为临时 Compose 项目创建本机 HTTPS 代理和测试账号，检查共用导航、训练引导、成员隔离与停用、数据集复用、提交断线恢复、暂停调度、验证报告和模型下载。CPU 回归覆盖分类、回归、聚类、降维、异常检测、同批训练、交叉验证、独立测试集、整组重复识别、基线比较、成员配额和预检失败。可设置 `DAB_TEST_GPU=1` 追加[GPU 训练回归](training.md#运维与边界)，逐项核对 [PyTorch 配置](../tests/gpu_catalog.py)的显存分配和权重在 CPU 上的预测。[工作台回归](../tests/workbench_smoke.cjs)在同一临时项目里验证 CSV 和 Excel 分析、公式拒绝、处理配置复用、版本下载、跨账号拒绝、AutoML 分类和分组回归、参数范围、断线后查询、排行榜 CSV、逐项复训入口与窄屏深色模式。测试结束后移除该项目及测试卷。
+
+Web 进程不安装数值计算依赖。在仓库根目录用训练镜像运行 [训练与重载测试](../tests/test_model_lab.py)，覆盖算法中心的全部配置、独立测试集、CPU 预测、划分指纹和旧版可编辑网络。[数据处理测试](../tests/test_workbench.py)覆盖 CSV、Excel、行筛选、逐折拟合、类别平衡、模型重载和权限。[AutoML 测试](../tests/test_automl.py)覆盖所有表格候选、预算、错误隔离与排名。修改留出行后要求各折成绩与最佳配置保持一致。Excel 读取使用 Web 进程里的 openpyxl，留给主机单测。Windows PowerShell 示例只挂载只读测试代码，容器无网络，不挂工作卷。
+
+```powershell
+docker build -f Dockerfile.trainer -t dab-trainer-tests:cpu .
+docker run --rm --network none --read-only --tmpfs /tmp:mode=1777 --cpus=2 --memory 4g `
+    --mount "type=bind,src=$PWD/tests,dst=/opt/dab/tests,readonly" `
+    --entrypoint python dab-trainer-tests:cpu -m unittest tests.test_training tests.test_model_lab tests.test_workbench tests.test_automl -v
+```
+
+修改评测统计或轮询时，运行 `python -m tests.test_trial_progress` 测量 500、1,000、2,000 条合成试验的累计统计时间，以及 2,000 条带轨迹记录的读取行数和 JSON 字节数。常规单测逐步核对全量结果和断点恢复，不对本机运行速度设阈值。
 
 以下可选检查使用 Node.js 24，真实 MCP 客户端和 DeepSeek Harness 发布的插件。脚本启动临时工作区，用实际的 Cordis 上下文、原生工具注册表与 DSH MCP 插件调用工作台，并用通用客户端完成发布、对比和撤销测试。模型由本机 HTTP 服务模拟。若只验证通用 MCP SDK，省略 `DAB_TEST_DSH` 和插件安装即可。
 

@@ -155,4 +155,69 @@ module.exports=async ({page,base,shot,narrow,visible,el,click,has,submit})=>{
   assert.equal(await page.locator('.sc-card').count(),6);
   await click('#close-dialog');
   console.log('PASS synthetic data, local grades, export, fresh package import and built-in examples');
+
+  const draft=await page.evaluate(async()=>{
+    const sample=await scenarioApi('example',{kind:'text'});
+    const saved=await scenarioApi('edit',{...scenarioKey(sample),tasks:sample.tasks.slice(0,5)});
+    scenarioEditor(saved);
+    return saved.id;
+  });
+  const path='**/api/scenarios/verify',order=[];
+  let release;
+  const pending=new Promise(resolve=>{release=resolve;});
+  const verify=async route=>{
+    const body=route.request().postDataJSON();
+    assert.match(body.snapshot_id,/^[a-f0-9]{64}$/);
+    assert.ok(!('expected' in body));
+    order.push(body.task_id);
+    if(order.length===2)await pending;
+    if(order.length===6)return route.abort('connectionreset');
+    return route.fulfill({json:order.length===1?{status:'conflict',answer:'private-check-answer'}:{status:'match'}});
+  };
+  await page.route(path,verify);
+  try{
+    await click('#answer-check summary');
+    await click('[data-verify]');
+    await has('#answer-check [role=status]','正在验题 2 / 5');
+    await click('[data-verify]');
+    release();
+    await has('[data-verify]','剩余 3 题');
+    await has('[data-conflicts]','private-check-answer');
+    await el('#answer-check input').check();
+    assert.deepEqual(order,['case-01','case-02']);
+    await click('#close-dialog');
+    await page.reload();
+    await visible('[data-action=build-scenario]');
+    await page.evaluate(async id=>scenarioEditor(await scenarioApi(id)),draft);
+    await click('#answer-check summary');
+    await has('[data-verify]','剩余 3 题');
+    assert.equal(await el('#answer-check input').isChecked(),false);
+    assert.ok(await el('#sc-reviewed').isDisabled());
+    assert.ok(!await page.evaluate(()=>JSON.stringify(sessionStorage).includes('private-check-answer')));
+    assert.equal(order.length,2);
+    await click('[data-verify]');
+    await has('#answer-check [role=status]','一致 4 题 · 待复核 1 题');
+    assert.deepEqual(order,['case-01','case-02','case-03','case-04','case-05']);
+    const changed=await el('#answer-check select').evaluate(s=>s.options[s.selectedIndex===0?1:0].value);
+    await el('#answer-check select').selectOption(changed);
+    assert.equal(await page.locator('[data-conflicts] input').count(),0);
+    await click('[data-verify]');
+    await has('#answer-check [role=status]','结果未知 1 题 · 未验 4 题');
+    await click('[data-verify]');
+    await has('#answer-check [role=status]','结果未知 1 题 · 未验 0 题');
+    assert.deepEqual(order.slice(5),order.slice(0,5));
+    await click('#close-dialog');
+    await page.evaluate(async id=>{
+      const current=await scenarioApi(id);
+      scenarioEditor(await scenarioApi('edit',{...scenarioKey(current),title:'新版本验题'}));
+    },draft);
+    await click('#answer-check summary');
+    await has('[data-verify]','开始验题');
+    assert.equal(await page.locator('[data-conflicts] input').count(),0);
+    await click('#close-dialog');
+    console.log('PASS stop after two of five checks, tab restore, explicit resume, unknown requests and invalidation');
+  }finally{
+    release();
+    await page.unroute(path,verify);
+  }
 };

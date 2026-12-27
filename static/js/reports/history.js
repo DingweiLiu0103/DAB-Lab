@@ -35,6 +35,18 @@ function historyRow(c,i,chosen,promptMode=false) {
     <span title="${esc(archHelp[c.architecture])}">${esc(params)}<small class="${c.matched?'consistent':'different'}">${c.matched?'条件一致':(promptMode?'差异 · ':'仅供参考 · ')+esc(c.differences.join('、'))}</small></span>
     <span>${fmt(c.question_count)} 题</span></label>`;
 }
+function historyDatabases(data){
+  const rows=data.external_versions||[];
+  if(!rows.length)return '';
+  const missing=rows.some(r=>!r.instance);
+  const explanation=missing?'部分外部库未记录实例版本，请核对实际数据。':'实例版本由部署方声明，请核对实际数据。';
+  return `<details class="report-method" data-preserve="history-db" ${missing?'open':''}>
+    <summary>外部数据库版本 · ${explanation}</summary>
+    ${rows.map(r=>`<p>${esc(r.dataset)} · ${esc(r.engine)} · 实例版本 ${esc(r.instance||'未声明')}
+       · ${r.official?'题库提交号':'数据集版本'} ${esc(r.revision||'未记录')}</p>`).join('')}
+    <p>题库提交号和数据集版本无法证明实际恢复的实例内容。只有题目快照和版本依据相同的题目才会配对。</p>
+  </details>`;
+}
 function chooseHistory(promptMode=false){
   const {groups,baseline_id}=reportView.result;
   const initial=Boolean(route.history?.prompt_model_id)===promptMode?route.history:null;
@@ -110,7 +122,7 @@ function chooseHistory(promptMode=false){
         return;
       }
       if(!candidates.length){
-        list.innerHTML=empty(data.available_count?'没有其他型号的可用成绩':'当前范围还没有完整判分的题目',
+        list.innerHTML=historyDatabases(data)+empty(data.available_count?'没有其他型号的可用成绩':'当前范围还没有完整判分的题目',
           data.available_count?'只列出已完成、有同版共同题的其他型号或版本。可以换个数据集，或用同一配置测另一个模型。':'请在判分完成后再试。',
           data.available_count?action('按当前配置新建实验','history-replay',anchor.experiment_ids[0],'btn small'):'');
         return;
@@ -118,7 +130,7 @@ function chooseHistory(promptMode=false){
       const prior=group_index===initial?.group_index?initial.selections:[];
       const selected=c=>prior.some(p=>p.model_id===c.model_id && p.experiment_id===c.experiment_id);
       tools.hidden=false;
-      list.innerHTML=`<div class="history-labels"><span>模型 / 实验</span><span>评测条件</span><span>重合题数</span></div>
+      list.innerHTML=historyDatabases(data)+`<div class="history-labels"><span>模型 / 实验</span><span>评测条件</span><span>重合题数</span></div>
         <div class="history-options">${candidates.map((c,i)=>historyRow(c,i,selected(c),promptMode)).join('')}
         <div class="list-placeholder" hidden>没有符合筛选条件的记录</div></div>
         <p class="helper">当前已判分 ${data.available_count} / ${data.anchor_count} 题。只比较所有选项的共同题目，原报告保留。</p>`;
@@ -169,6 +181,7 @@ function historyPanel(){
     <span><strong>${esc(scope.length===1?scope[0]:scope.length+' 个数据集')}</strong> · 共同 ${data.common_count} / ${data.anchor_count} 题</span>
     ${!data.matched?'<span class="different">评测条件有差异，成绩仅供参考</span>':''}
     ${clear}</div>
+    ${historyDatabases(data)}
 
     ${isOcrReport({groups:[data.group]})?ocrChart({groups:[data.group],historical:true,matched:data.matched}):benchmarkChart({groups:[data.group],historical:true,matched:data.matched},[])}
     ${historyTable(data)}

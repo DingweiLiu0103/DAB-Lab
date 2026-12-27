@@ -103,6 +103,29 @@ class ScenarioTests(unittest.TestCase):
         with patch.object(client, 'api_call', side_effect=concurrent_edit), self.assertRaises(ValueError):
             verification.verify(body)
 
+    def test_connection_change_before_or_during_blind_check(self):
+        doc = self.seed()
+        model = s.get('models', 'candidate')
+        body = dict(
+            **key(doc),
+            model_id=model['id'],
+            model=model['model'],
+            base_url=model['base_url'],
+            snapshot_id=s.digest(model),
+            task_id='case-01',
+        )
+
+        def update(*args, **kwargs):
+            s.patch('models', 'candidate', {'version': 'changed'})
+            return {'content': 'private'}, USAGE
+
+        with patch.object(client, 'api_call', side_effect=update) as call:
+            for _ in range(2):
+                with self.assertRaises(verification.StaleVerification):
+                    verification.verify(body)
+            call.assert_called_once()
+        self.assertEqual(workshop.load(body), doc)
+
     def test_blind_check_uses_strict_grading_and_rejects_partial_answers(self):
         doc = self.seed(tasks=[dict(question='一加一', expected=2, validator='numeric')])
         model = s.get('models', 'default')

@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from dab import storage as s
-from dab.evaluation import experiments
+from dab.evaluation import engine, experiments, grading
 from dab.reports import analysis_report, demo
 from tests import test_auth
 from tests.fixtures import experiment
@@ -118,6 +118,19 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(float(line['首 Token P50（秒）']), 0.1)
         self.assertEqual(float(line['成功率（%）']), 75)
         self.assertEqual(saved, s.get('experiments', 'sweep'))
+        self.assertEqual(line['校准请求数'], '未知')
+        self.assertEqual(line['正式请求数'], '4')
+        self.assertEqual(line['正式输出 Token'], '未知')
+        probe = dict(probes=1, probe_input=79, probe_output=None, loads=0, target=128, concurrency=2)
+        s.put('experiments', dict(saved, status='failed', results=[], calibration={'1': probe}))
+        data = self.request(path + '/csv', cookie=cookie)[0].decode('utf-8-sig')
+        line = next(csv.DictReader(io.StringIO(data)))
+        self.assertEqual(line['校准请求数'], '1')
+        self.assertEqual(line['校准输入 Token'], '79')
+        self.assertEqual(line['校准输出 Token'], '未知')
+        self.assertEqual(line['正式请求数'], '0')
+        self.assertEqual(line['耗时 P99（秒）'], '')
+        self.assertEqual(line['档位状态'], '未完成')
 
     def test_scores_preserve_repeats_gaps_and_duplicate_signals(self):
         exp = experiment(models=('a',), sizes=(1,), repeats=6)
@@ -172,6 +185,46 @@ class ReviewTests(unittest.TestCase):
         fetch(400)
         s.put('experiments', {**exp, 'results': [dict(one, question='changed')]})
         fetch(400, repeat=0)
+
+    def test_progress_deltas_and_live_log_permissions(self):
+        exp = experiment('reading', ('a', 'b'), (1,), repeats=2)
+        rows = exp.pop('results')
+        for i, row in enumerate(rows):
+            row['id'] = str(i)
+        exp.update(status='running', results=rows[:1], stats=grading.stats(rows[:1]))
+        s.put('experiments', exp)
+        path = '/api/experiments/reading/progress'
+        self.request(path, status=401)
+        cookie = self.create()
+        for query in ('?seen=-1', '?seen=true', '?seen=99999999999'):
+            self.request(path + query, cookie=cookie, status=400)
+
+        def fetch(query=''):
+            return json.loads(self.request(path + query, cookie=cookie)[0])
+
+        initial = fetch()
+        self.assertNotIn('private-message', json.dumps(initial))
+        self.assertNotIn('private-key', json.dumps(initial))
+        s.save_trial(exp['id'], rows[1], grading.stats(rows[:2]))
+        update = fetch('?seen=1')
+        self.assertEqual(update['offset'], 1)
+        self.assertEqual([r['id'] for r in update['experiment']['results']], ['1'])
+        self.assertNotIn('trace', update['experiment']['results'][0])
+        self.assertEqual(update['comparison'], engine.compare(s.get('experiments', exp['id'])))
+        self.assertEqual(len(fetch('?seen=8')['experiment']['results']), 2)
+        live = {'a': {'id': 'live-id', 'request_active': True, 'trace': [{'content': 'live-message'}]}}
+        with patch.dict(engine._live, {exp['id']: live}):
+            unchanged = fetch('?seen=2')
+            self.assertNotIn('comparison', unchanged)
+            self.assertNotIn('results', unchanged['experiment'])
+            self.assertNotIn('manifest', unchanged['experiment'])
+            self.assertNotIn('live-message', json.dumps(unchanged))
+            self.assertTrue(unchanged['experiment']['live_trials'][0]['request_active'])
+            self.assertIn('live-message', json.dumps(fetch('?seen=2&logs=1')))
+        body = dict(experiment_id='reading', dataset_id='db0', task_id='0', model_id='a', repeat=1)
+        self.assertEqual(json.loads(self.request('/api/reports/trial', body, cookie)[0])['id'], '1')
+        complete = json.loads(self.request('/api/experiments/reading/export', cookie=cookie)[0])
+        self.assertTrue(all(row['trace'] for row in complete['results']))
 
     def test_diagnostic_cannot_change_source_or_expand_task_set(self):
         self.enterContext(patch.dict(os.environ, {'DAB_API_KEY': 'test-only'}))

@@ -11,6 +11,33 @@ function reportModel(m) {
   const label=modelLabel(m);
   return `<div class="report-model">${esc(label)}${baseline?' <span class="badge">基线</span>':''}</div>${m.model && m.model!==label?`<div class="subline">${esc(m.model)}</div>`:''}`;
 }
+function retestSummary(report,runs) {
+  if(!report.retest?.length)return '';
+  const notices=[],rows=[];
+  function score(item){
+    return item.questions?`<b>${pct(item.pass1)}</b><div class="subline">${fmt(item.scored)} / ${fmt(item.questions)} 题</div>`:'—';
+  }
+  for(const row of report.retest){
+    if(row.unavailable){
+      notices.push(row.dataset+' · 未能核对已发布的题集版本，无法拆分。');
+      continue;
+    }
+    const run=runs.find(e=>e.id===row.experiment_id);
+    const model=run?.models.find(m=>m.id===row.model_id);
+    const {same,changed,added}=row.groups,p=row.paired;
+    const label=`<b>${esc(model?modelLabel(model):row.model_id)}</b>
+      <div class="subline">${esc(row.dataset)} · ${esc(arch[run?.config.architecture]||'')}${run?thinkingSuffix(run.config):''}</div>
+      <div class="subline">${esc(row.original_revision)} → ${esc(row.revision)}</div>`;
+    const paired=p.reason?`<span class="subline">${esc(p.reason)}</span>`:
+      `<b>${deltaText(p.delta)} 个百分点</b><div class="subline">${fmt(p.questions)} 题 · ${pct(p.before)} → ${pct(p.after)}</div>
+      ${p.budget_changed?'<div class="subline">批次调用上限已调整</div>':''}`;
+    rows.push([label,score(same),score(changed),score(added),paired]);
+  }
+  const note='Pass@1 下方为完整判分题数 / 本次选题数。按题干匹配，其余同编号替换计入改题。分差只计算原实验与本次都完整判分的未变题。';
+  return `<section class="panel retest-summary"><div class="panel-head"><h2>补题复测 <small>原题与新题分开看</small></h2></div>
+    ${rows.length?reportTable(['模型与题集','未变题','改题','新增题','原题分差'],rows,note):''}
+    ${reportWarnings(notices)}</section>`;
+}
 function reportOverview(group) {
   const strict=group.grading_kind==='official-dab' && group.models.some(m=>m.strict_scored);
   const repeat=group.models.some(m=>m.stability!=null);

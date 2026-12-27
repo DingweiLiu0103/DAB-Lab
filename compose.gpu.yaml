@@ -2,7 +2,7 @@ services:
   trainer:
     build:
       args:
-        TORCH_BUILD: cu130
+        TORCH_BUILD: "${DAB_TORCH_BUILD:-cu130}"
     environment:
       DAB_REQUIRE_CUDA: "1"
     deploy:

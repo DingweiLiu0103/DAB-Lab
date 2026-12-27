@@ -14,7 +14,7 @@ from dab.paths import ROOT
 from dab.scenarios import questions
 
 from . import python_runtime
-from .grading import grade_result, stats
+from .grading import TrialProgress, grade_result, stats
 
 PROTOCOL = 'dab-lab-v3'
 SINGLE_SYSTEM = 'Produce one read-only SQL query to answer the question. Return ONLY JSON with keys database and query. The query result is the final answer; no repair round is allowed. A single cell becomes a scalar, a single column becomes a list, otherwise rows become objects.'
@@ -105,7 +105,7 @@ def db_fingerprints(datasets):
                     raise ValueError('表格内容与场景发布版本不一致')
                 result[ds['id'] + '/' + name] = h.hexdigest()
             else:
-                result[ds['id'] + '/' + name] = 'external-snapshot:' + ds.get('revision', 'unspecified')
+                result[ds['id'] + '/' + name] = databases.external_fingerprint(ds, cfg)
     return result
 
 
@@ -594,6 +594,7 @@ def run_block(exp, active, completed, results):
     block_id, block_start = s.uid(), time.perf_counter()
     limit = exp['config'].get('concurrency', 1)
     jobs = _jobs(exp, active, completed)
+    progress = TrialProgress(results)
     stop = threading.Event()
     pending = set()
     failure = None
@@ -664,7 +665,7 @@ def run_block(exp, active, completed, results):
                 try:
                     r = future.result()
                     results.append(r)
-                    s.save_trial(ident, r, stats(results))
+                    s.save_trial(ident, r, progress.add(r))
                     if r['status'] == 'cancelled':
                         raise Cancelled()
                     if r.get('budget_stop') == 'batch_calls':

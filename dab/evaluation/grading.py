@@ -2,6 +2,7 @@
 
 import json
 import math
+from fractions import Fraction
 
 from dab.datasets import invoice, official_dab
 
@@ -118,6 +119,63 @@ def stats(results):
         if results and all(r.get('cost') is not None for r in results)
         else None,
     }
+
+
+class TrialProgress:
+    """One writer per run block. Rebuild once from saved rows on resume."""
+
+    def __init__(self, results=()):
+        self.totals = stats([])
+        self.scores = self.totals.pop('by_dataset')
+        self.tasks = {}
+        self.sums = {}
+        self.seconds = Fraction()
+        self.cost = Fraction()
+        for row in results:
+            self._record(row)
+
+    def _record(self, row):
+        t = self.totals
+        t['completed'] += 1
+        t['official_scored'] += row.get('official_passed') is not None
+        t['validation_errors'] += bool(row.get('validation_error'))
+        t['tokens'] += row.get('tokens', 0)
+        t['usage_known'] &= bool(row.get('usage_known', True))
+        self.seconds += Fraction(row.get('seconds', 0))
+        if row.get('cost') is None:
+            self.cost = None
+        elif self.cost is not None:
+            self.cost += Fraction(row['cost'])
+        if row.get('passed') is None:
+            return
+        passed = int(row['passed'])
+        t['scored'] += 1
+        t['passed'] += passed
+        dataset, task = row['dataset_id'], row['task_id']
+        tasks = self.tasks.setdefault(dataset, {})
+        hits, count = tasks.get(task, (0, 0))
+        # Replace just this task's contribution. Sum the same rounded rates as
+        # stats(), avoiding drift from repeated floating point subtractions.
+        total = self.sums.get(dataset, 0)
+        if count:
+            total -= Fraction(hits / count)
+        hits, count = tasks[task] = (hits + passed, count + 1)
+        total += Fraction(hits / count)
+        self.sums[dataset] = total
+        self.scores[dataset] = float(total) / len(tasks)
+
+    def snapshot(self):
+        return {
+            **self.totals,
+            'by_dataset': self.scores.copy(),
+            'pass1': sum(self.scores.values()) / len(self.scores) if self.scores else None,
+            'seconds': float(self.seconds),
+            'cost': float(self.cost) if self.totals['completed'] and self.cost is not None else None,
+        }
+
+    def add(self, row):
+        self._record(row)
+        return self.snapshot()
 
 
 def strict_official(task, answer, status):

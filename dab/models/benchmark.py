@@ -264,6 +264,64 @@ def with_distribution(stage):
     }
 
 
+USAGE_FIELDS = {
+    'probes': '校准请求数',
+    'probe_input': '校准输入 Token',
+    'probe_output': '校准输出 Token',
+    'requests': '正式请求数',
+    'request_input': '正式输入 Token',
+    'request_output': '正式输出 Token',
+}
+
+
+def request_usage(exp):
+    """Account for calibration even if no level was saved. Never infer missing usage."""
+    ledger = exp.get('calibration', {})
+    results = {str(row.get('stage', i)): row for i, row in enumerate(exp.get('results', []), 1)}
+    current = exp.get('current') or {}
+    if exp['status'] == 'running' and current.get('stage'):
+        results.setdefault(str(current['stage']), current)
+    lines = []
+    for index in sorted(set(results) | set(ledger), key=int):
+        row = results.get(index, {})
+        item = ledger.get(index)
+        counts = item or row
+        attempts = item.get('loads', 0) if item else 0
+        count = (row['success'] + row['failed']) if row else 0
+        probes = counts.get('probes')
+        # A previous interrupted load may have sent additional requests. Only
+        # a fully recorded, single load gives a trustworthy aggregate.
+        incomplete = attempts > 1 or (attempts and (not row or row.get('status') == 'calibrating'))
+        if incomplete:
+            count = inputs = outputs = None
+        elif count:
+            inputs = row.get('request_input', row.get('input_tokens') if not row['failed'] else None)
+            outputs = row.get('request_output', row.get('output_tokens') if not row['failed'] else None)
+        else:
+            inputs = outputs = 0
+        lines.append(
+            dict(
+                stage=int(index),
+                target=counts.get('target'),
+                concurrency=counts.get('concurrency'),
+                probes=probes,
+                probe_input=counts.get('probe_input', 0 if probes == 0 else None),
+                probe_output=counts.get('probe_output', 0 if probes == 0 else None),
+                requests=count,
+                request_input=inputs,
+                request_output=outputs,
+                incomplete=bool(incomplete),
+            )
+        )
+    return lines
+
+
+def add_usage(total, result, key):
+    value = result.get(key) if isinstance(result, dict) else None
+    if total is not None and type(value) is int and value >= 0:
+        return total + value
+
+
 class Stage:
     """One fixed input length and concurrency. Only the coordinator publishes results."""
 
@@ -277,6 +335,11 @@ class Stage:
         self.total = stage_requests(exp['config'], width)
         self.limit = exp['config']['max_tokens']
         self.active = self.peak = self.probes = 0
+        self.request_input = self.request_output = 0
+        self.ledger = exp.setdefault('calibration', {}).setdefault(
+            str(index),
+            dict(target=target, concurrency=width, probes=0, probe_input=0, probe_output=0, loads=0),
+        )
         self.samples = []
         self.errors = Counter()
         self.lock = threading.Lock()
@@ -295,6 +358,8 @@ class Stage:
             'total': self.total,
             'peak': self.peak,
             'probes': self.probes,
+            'request_input': self.request_input,
+            'request_output': self.request_output,
             'status': status,
             'success': n,
             'failed': sum(self.errors.values()),
@@ -317,6 +382,7 @@ class Stage:
             self.ident,
             {
                 'current': current,
+                'calibration': self.exp['calibration'],
                 'stats': progress([*self.exp['results'], current]),
             },
         )
@@ -327,8 +393,16 @@ class Stage:
             if s.cancel_requested(self.ident):
                 return None
             self.probes += 1
+            prior_input, prior_output = self.ledger['probe_input'], self.ledger['probe_output']
+            self.ledger.update(probes=self.ledger['probes'] + 1, probe_input=None, probe_output=None)
+            # Persist the attempt before sending. On interruption its usage stays unknown.
             self.publish('calibrating')
             result = _request(http, self.model, _prompt(units, 'warmup'), 1)
+            self.ledger.update(
+                probe_input=add_usage(prior_input, result, 'input'),
+                probe_output=add_usage(prior_output, result, 'output'),
+            )
+            s.patch('experiments', self.ident, {'calibration': self.exp['calibration']})
             if isinstance(result, str):
                 raise ValueError(f'校准 {self.target} Token 失败，{result}')
             observed = result['input']
@@ -361,6 +435,8 @@ class Stage:
     def collect(self, result, number):
         if result is None:
             return
+        self.request_input = add_usage(self.request_input, result, 'input')
+        self.request_output = add_usage(self.request_output, result, 'output')
         if isinstance(result, str):
             self.errors[result] += 1
         elif result['input'] != self.target:
@@ -371,6 +447,7 @@ class Stage:
             self.samples.append(dict(result, index=number))
 
     def run(self, http, pool, units):
+        self.ledger['loads'] += 1
         self.publish('running')
         if self.stopped.is_set():
             return

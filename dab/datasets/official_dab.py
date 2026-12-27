@@ -15,6 +15,7 @@ from pathlib import Path
 from dab import storage as s
 from dab.paths import OFFICIAL
 
+from .databases import external_fingerprint
 from .validator_runner import PINNED_COMMIT, check_task, read_lock, verified_source
 
 OFFICIAL_ROOT = OFFICIAL
@@ -423,7 +424,7 @@ def pinned_fingerprints(ds):
     for name, cfg in ds['databases'].items():
         key = ds['id'] + '/' + name
         if cfg['type'] in _ENV:
-            fingerprints[key] = 'external-snapshot:' + ds['revision']
+            fingerprints[key] = external_fingerprint(ds, cfg)
         else:
             path = Path(cfg['path'])
             entry = entries[path]

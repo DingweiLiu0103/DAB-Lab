@@ -1,12 +1,15 @@
 """History comparison uses only disposable snapshots and a temporary local database."""
 
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 from dab import storage
+from dab.datasets import databases
+from dab.evaluation import engine
 from dab.reports import history_report
 from tests import test_auth
 from tests.fixtures import experiment
@@ -139,6 +142,54 @@ class HistoryComparisonTests(unittest.TestCase):
                 self.assertEqual(self.compare()['candidates'], [])
                 with self.assertRaises(ValueError):
                     self.compare(select('old', 'b'))
+
+    def test_external_instance_evidence_is_separate_from_official_commit(self):
+        self.current = experiment('now', ('a',), (2,), source='dab-official')
+        old = experiment('old', ('b',), (2,), source='dab-official')
+        for exp in (self.current, old):
+            ds = exp['manifest']['datasets'][0]
+            ds.update(revision='pinned-bank', databases={'sql': dict(type='postgres', dsn_env='PRIVATE_DSN')})
+            exp['manifest']['database_fingerprints'] = {'db0/sql': 'external-snapshot:pinned-bank'}
+        self.save(old)
+        result = self.compare(select('old', 'b'))
+        self.assertFalse(result['matched'])
+        self.assertFalse(result['candidates'][0]['matched'])
+        self.assertEqual(result['external_versions'][0]['revision'], 'pinned-bank')
+        self.assertIsNone(result['external_versions'][0]['instance'])
+        self.assertNotIn('PRIVATE_DSN', json.dumps(result))
+        self.assertIn('复核', str(result['warnings']))
+        for experiment_, version in ((self.current, 'restore-v2'), (old, 'restore-v1')):
+            with patch.dict(os.environ, {'DAB_POSTGRES_SNAPSHOT': version}):
+                experiment_['manifest']['database_fingerprints'] = engine.db_fingerprints(
+                    experiment_['manifest']['datasets']
+                )
+        self.save(old)
+        self.assertEqual(self.compare()['candidates'], [])
+        with self.assertRaises(ValueError):
+            self.compare(select('old', 'b'))
+        old['manifest']['database_fingerprints'] = self.current['manifest']['database_fingerprints']
+        self.save(old)
+        result = self.compare(select('old', 'b'))
+        self.assertTrue(result['matched'])
+        self.assertEqual(result['external_versions'][0]['instance'], 'restore-v2')
+        self.assertEqual(result['common_count'], 2)
+
+    def test_only_include_compatible_datasets_and_validate_public_label(self):
+        old = experiment('old', ('b',), (4, 2))
+        for exp, version in ((self.current, '2026-12'), (old, '2026-11')):
+            ds = exp['manifest']['datasets'][0]
+            ds['databases'] = {'mongo': dict(type='mongodb', snapshot_version=version)}
+            exp['manifest']['database_fingerprints'] = engine.db_fingerprints([ds])
+        self.save(old)
+        result = self.compare(select('old', 'b'))
+        self.assertEqual(result['common_count'], 2)
+        self.assertEqual(result['external_versions'], [])
+        self.assertEqual(self.compare(dataset_id='db0')['candidates'], [])
+        with self.assertRaises(ValueError):
+            databases.external_fingerprint({}, dict(type='mongodb', snapshot_version='mongodb://private'))
+        self.assertEqual(
+            databases.external_fingerprint({}, dict(type='mongodb')), 'external-snapshot:unspecified'
+        )
 
     def test_official_scoring_and_disjoint_selections(self):
         self.current = experiment('now', ('a',), (2,), source='dab-official')

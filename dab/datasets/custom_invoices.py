@@ -214,28 +214,68 @@ def create(body):
                     pages=pages,
                 )
             )
-        payload = json.dumps(record, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
-        (stage / 'labels.json').write_bytes(payload)
-        digest = _sha(payload)
+        return _publish(stage, record)
+
+
+def revise(body):
+    """Save human corrections to a new immutable bank using the verified original pages."""
+    ident = body.get('dataset_id')
+    if not isinstance(ident, str):
+        raise ValueError('请选择本地导入的票据题集')
+    digest = _digest(ident)
+    if body.get('reviewed') is not True:
+        raise ValueError('请对照原图核对所有修改')
+    edits = body.get('answers')
+    if not isinstance(edits, dict) or not edits:
+        raise ValueError('请填写要修订的票据标注')
+    with _IMPORT_LOCK:
+        saved = s.get('datasets', ident)
+        record = _read(digest)
         ds = _dataset(digest, record)
-        target = _store() / digest
-        existing = target.exists()
-        if existing:
-            fingerprints(ds)
-        with s.LOCK:
-            published = False
-            try:
-                with s.connect() as db:
-                    db.execute(
-                        "INSERT OR IGNORE INTO objects VALUES ('datasets',?,?)",
-                        (ds['id'], json.dumps({**ds, 'created_at': s.now()}, ensure_ascii=False)),
-                    )
-                    if not existing:
-                        stage.rename(target)
-                        published = True
-            except Exception:
-                # A failed SQLite commit must not leave this import's private pages behind.
-                if published:
-                    target.rename(stage)
-                raise
-        return s.get('datasets', ds['id'])
+        if any(saved.get(k) != v for k, v in ds.items()) or body.get('revision') != ds['revision']:
+            raise ValueError('票据版本不一致，请重新核对')
+        tasks = {t['id']: t for t in ds['tasks']}
+        if not edits.keys() <= tasks.keys():
+            raise ValueError('所选票据不在该版本内')
+        changes = {tasks[key]['filename']: value for key, value in edits.items()}
+        corrected = labels.answers_for(list(changes), record['fields'], changes)
+        if all(corrected[tasks[key]['filename']] == tasks[key]['expected'] for key in edits):
+            raise ValueError('规范化后标注没有变化')
+        with tempfile.TemporaryDirectory(dir=_store()) as tmp:
+            stage = Path(tmp) / 'pages'
+            stage.mkdir()
+            for n, (task, row) in enumerate(zip(ds['tasks'], record['documents'], strict=True), 1):
+                if row['filename'] in corrected:
+                    row['expected'] = corrected[row['filename']]
+                for page, key in enumerate(task['image_ids'], 1):
+                    (stage / f'{n}-{page}.png').write_bytes(image(key))
+            return _publish(stage, record)
+
+
+def _publish(stage, record):
+    """Publish a complete bank while holding the import lock. Identical corrections reuse it."""
+    payload = json.dumps(record, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+    (stage / 'labels.json').write_bytes(payload)
+    digest = _sha(payload)
+    ds = _dataset(digest, record)
+    target = _store() / digest
+    existing = target.exists()
+    if existing:
+        fingerprints(ds)
+    with s.LOCK:
+        published = False
+        try:
+            with s.connect() as db:
+                db.execute(
+                    "INSERT OR IGNORE INTO objects VALUES ('datasets',?,?)",
+                    (ds['id'], json.dumps({**ds, 'created_at': s.now()}, ensure_ascii=False)),
+                )
+                if not existing:
+                    stage.rename(target)
+                    published = True
+        except Exception:
+            # A failed SQLite commit must not leave this import's private pages behind.
+            if published:
+                target.rename(stage)
+            raise
+    return s.get('datasets', ds['id'])

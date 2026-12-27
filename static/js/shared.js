@@ -10,6 +10,7 @@ const secondsText = n => n==null ? '—' : secondsValue(n)+' s';
 const date = v => v ? new Date(v).toLocaleString('zh-CN', {month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit'}) : '—';
 const json = value => JSON.stringify(value, null, 2);
 const names = {
+  workbench:'数据处理工作台', automl:'AutoML 自动选模',
   home:'工作台首页', 'training-data':'数据集管理', algorithms:'算法中心', designer:'模型编辑工作台', training:'模型训练', jobs:'训练任务',
   registry:'模型管理', validation:'模型验证报告', experiments:'实验记录', assistant:'评测助手',
   report:'实验报告', datasets:'评测题集', models:'模型连接', reports:'评测报告', protocol:'评测说明',
@@ -43,7 +44,7 @@ async function api(url, body) {
     throw Error('会话已结束，请重新登录。');
   }
   const data = await response.json();
-  if (!response.ok) throw Object.assign(Error(data.error || '请求失败'),{retryAfter:data.retry_after,unknown:response.status>=500});
+  if (!response.ok) throw Object.assign(Error(data.error || '请求失败'),{retryAfter:data.retry_after,unknown:response.status>=500,stale:data.stale===true});
   return data;
 }
 // Keep file handles in this dialog. Only the authenticated local import endpoint receives bytes.
@@ -100,7 +101,11 @@ function readRoute() {
   const reportKey = page==='report' && id ? [id,comparisonIds,baseline,query].join('/') : '';
   const jobId=['jobs','validation'].includes(page)&&/^[a-f0-9]{32}$/.test(id)?id:'';
   const target=page==='report'&&!reportKey?'reports':Object.hasOwn(names,page)?page:'home';
+  const modelPair=page==='registry'&&id==='compare'&&[comparisonIds,baseline].every(k=>/^[a-f0-9]{32}$/.test(k))?
+    [comparisonIds,baseline]:null;
   return {page:target, id:page === 'experiments' && id ? id : null,
+          labOptions:['workbench','automl'].includes(page)?new URLSearchParams(query):null,
+          modelPair,
           jobId, trainingOptions:['training','designer'].includes(page)?new URLSearchParams(query):null,
           reportKey,history:reportKey?historyOptions(query):null,batchId:page==='report' && id!=='compare' ? id : '', ids:id==='compare' ? (comparisonIds||'').split(',') : [], baseline};
 }
@@ -142,7 +147,7 @@ function modal(title,body) {
   $('#close-dialog').focus({preventScroll:true});
 }
 function mayCloseDialog(){
-  return !modalBusy&&(!$('#sc-editor[data-dirty=true],.agent-revision[data-dirty=true]')||confirm('还有未保存的题目或修改。确定放弃本次修改并关闭吗？'));
+  return !modalBusy&&(!$('#sc-editor[data-dirty=true],.agent-revision[data-dirty=true],.ocr-relabel[data-dirty=true]')||confirm('还有未保存的题目或修改。确定放弃本次修改并关闭吗？'));
 }
 function closeModal() { if(mayCloseDialog()&&!returnFromModel())$('#dialog').close(); }
 function formActions(label,extra='') {

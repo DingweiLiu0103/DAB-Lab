@@ -73,6 +73,7 @@ def _snapshot(doc, tasks):
         authors=doc['authors'],
         synthetic=doc.get('synthesize', False),
         imported=doc.get('imported', False),
+        **({'retest_source': doc['retest_source']} if 'retest_source' in doc else {}),
     )
 
 

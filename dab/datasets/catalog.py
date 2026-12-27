@@ -11,7 +11,7 @@ INSTALL_LOCK = threading.RLock()
 
 
 def public_dataset(ds, detail=False):
-    result = {k: v for k, v in ds.items() if k not in ('databases', 'tasks')}
+    result = {k: v for k, v in ds.items() if k not in ('databases', 'tasks', 'retest_source')}
     result['task_ids'] = [t['id'] for t in ds['tasks']]
     result.update(
         snapshot_id=s.digest(ds),

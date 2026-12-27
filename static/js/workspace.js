@@ -206,6 +206,8 @@ function render(force = false) {
   if(Object.hasOwn(platformPages,route.page)){
     paint(platformPages[route.page](),force);
     if(route.trainingOptions)syncTrainingForm();
+    if(route.page==='workbench')syncWorkbench();
+    if(route.page==='automl')syncAutoML();
     return;
   }
   if(route.page==='assistant'){
@@ -215,6 +217,19 @@ function render(force = false) {
   }
   if (route.id) {if(detail?.id === route.id) paint(detailPage(detail,comparison),force);return;}
   paint(route.page === 'report' ? reportsPage() : route.page === 'models' ? modelsPage() : route.page === 'datasets' ? datasetsPage() : route.page === 'protocol' ? protocolPage() : experimentsPage(),force);
+}
+async function loadExperimentProgress(id){
+  const previous=detail?.id===id?detail:null;
+  const query=new URLSearchParams();
+  if(previous&&previous.grading_kind!=='benchmark')query.set('seen',previous.results.length);
+  if(ui.detailTab==='logs'&&!previous?.results.some(r=>r.id===ui.selectedLog))query.set('logs','1');
+  const response=await api('/api/experiments/'+encodeURIComponent(id)+'/progress?'+query);
+  const {experiment,offset}=response;
+  if(offset==null)return [experiment,response.comparison||null];
+  if(offset!==previous?.results.length)throw Error('结果位置已变化，请刷新实验。');
+  const {manifest,models,config,question_scope,performance}=previous;
+  const results=experiment.results?previous.results.concat(experiment.results):previous.results;
+  return [{manifest,models,config,question_scope,performance,...experiment,results},response.comparison??comparison];
 }
 async function refresh() {
   if (refreshing) { refreshPending=true; return; }
@@ -230,11 +245,7 @@ async function refresh() {
       return;
     }
     let result = null;
-    if (requested.id) {
-      const path='/api/experiments/'+requested.id;
-      const run=next.experiments.find(e=>e.id===requested.id);
-      result=await Promise.all([api(path),run?.grading_kind==='benchmark'?null:api(path+'/compare')]);
-    }
+    if (requested.id) result=await loadExperimentProgress(requested.id);
     if (requested.reportKey) await loadReport(next, requested);
     if (requested.page==='assistant'&&!assistantStream) await fetchAssistant();
     if (requested.page==='experiments'&&!requested.id)loadOcrList(next).then(updated=>{
@@ -277,11 +288,12 @@ function routeChanged() {
     listPosition={top:window.scrollY,href:active.closest('.home-table')?active.getAttribute('href'):null};
   }else if(!next.id && next.page!=='report' && !toList)listPosition=null;
   Object.assign(ocrState,{filter:'all',query:'',field:''});
-  if(next.id!==route.id){detail=null;comparison=null;ui.detailTab='results';ui.resultFilter='all';ui.resultSearch='';ui.selectedLog='';}
+  if(next.id!==route.id){detail=null;comparison=null;selectedTrace=null;ui.detailTab='results';ui.resultFilter='all';ui.resultSearch='';ui.selectedLog='';}
   if (next.reportKey!==route.reportKey) resetReport();
   if(route.page!==next.page)clearPlatformFilters();
   // Both routes use the same live form, including the file input. Never serialize it.
   const switchEditor=route.trainingOptions&&next.trainingOptions&&route.page!==next.page&&
+    trainingAlgorithms[$('#train-algorithm')?.value]?.editable&&
     (!next.trainingOptions.size||next.trainingOptions.toString()===$('#training-form')?.dataset.options);
   if(!switchEditor)lastView='';
   route=next;

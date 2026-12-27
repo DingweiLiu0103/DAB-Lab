@@ -247,7 +247,7 @@ function reportsPage() {
         <details class="report-method" data-preserve="ocr-notes"><summary>计分口径与实验详情</summary>
         <p>字段准确率按正确字段数除以已评分字段数计算。整票全对率要求所有评分字段均正确。每次重复独立计数，无效 JSON 计错，未评分不计入分母。</p>
         ${reportWarnings(warnings)}${metrics}${details}</details>
-        `:`${reportView.tab==='tags'&&!ocr?'<p class="helper">同一道题可有多个能力标签，各列题数不能直接相加。官方 DAB 的能力标签按题干关键词标注。</p>':''}${overview?benchmarkChart(report,families):''}${metrics}${details}
+        `:`${reportView.tab==='tags'&&!ocr?'<p class="helper">同一道题可有多个能力标签，各列题数不能直接相加。官方 DAB 的能力标签按题干关键词标注。</p>':''}${overview?retestSummary(report,runs)+benchmarkChart(report,families):''}${metrics}${details}
       <details class="report-method" data-preserve="report-method"><summary>指标说明与计算方法</summary>
         <p>${notes[reportView.tab]} ${route.demo?'':'<a href="#protocol">评测说明</a>'}</p>
         ${Object.entries(report.method||{}).map(([name,text])=>`<p>${methodLabels[name]||esc(name)} · ${esc(text)}</p>`).join('')}

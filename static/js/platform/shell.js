@@ -1,16 +1,19 @@
 // All modules use the same session, router, modal and background-task list.
 const platformPages={
+  workbench:workbenchPage, automl:autoMLPage,
   home:overviewPage, 'training-data':trainingDataPage, algorithms:algorithmPage, designer:trainingPage, training:trainingPage,
   jobs:jobsPage, registry:registryPage, validation:validationPage, reports:reportIndexPage,
   compute:computePage, scheduler:schedulerPage, users:usersPage, settings:platformSettingsPage
 };
 const workspaceGroups=[
-  ['模型开发',['training-data','algorithms','designer','training','jobs','registry']],
+  ['模型开发',['training-data','workbench','algorithms','designer','training','automl','jobs','registry']],
   ['模型评测',['experiments','assistant','datasets','models','reports','protocol']],
   ['算力中心',['compute','scheduler']],
   ['系统管理',['users','settings']]
 ];
 Object.assign(paths,{
+  workbench:'M3 4h18v6H3zM3 10h8v10H3zM15 14h6m-3-3v6m-3 3h6',
+  automl:'M3 19h18M5 15l5-5 4 3 6-8m-5 0h5v5M5 5v4M3 7h4',
   home:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
   data:'M4 6c0-4 16-4 16 0s-16 4-16 0v12c0 4 16 4 16 0V6M4 12c0 4 16 4 16 0',
   algorithms:'M4 3h5v5H4zM15 16h5v5h-5zM4 16h5v5H4zM15 3h5v5h-5zM6.5 8v8m3-10.5H15m2.5 3v7M9 18.5h6',
@@ -64,12 +67,16 @@ function activeTrainingJobs(){
 
 async function loadWorkspace(requested){
   const next=await api('/api/workspace');
+  await loadTrainingCatalog();
   if(state.username && (state.username!==next.username || state.can_evaluate!==next.can_evaluate)){
     lockView();
     return next;
   }
   const needDrafts=next.can_evaluate && (requested.page==='datasets'||requested.page==='experiments'&&!requested.id);
-  const trainingUrl='/api/training'+(requested.jobId?'/'+requested.jobId:'');
+  const from=requested.trainingOptions?.get('from');
+  const trial=requested.trainingOptions?.has('trial')&&/^[a-f0-9]{32}$/.test(from)?from:'';
+  const queryJob=requested.jobId||trial;
+  const trainingUrl='/api/training'+(queryJob?'/'+queryJob:'');
   const [training,drafts,users]=await Promise.all([
     next.training_enabled?api(trainingUrl).catch(()=>null):undefined,
     needDrafts?api('/api/scenarios').catch(()=>null):undefined,
@@ -81,12 +88,13 @@ async function loadWorkspace(requested){
   next.training=training || {...(training===null?state.training:null),enabled:next.training_enabled,
     worker:null,jobs:training===null?state.training?.jobs||[]:[],datasets:training===null?state.training?.datasets||[]:[],
     unavailable:training===null};
+  await loadModelComparison(next,requested);
   return next;
 }
 
-const platformFilters={text:'',status:'all',kind:'all'};
+const platformFilters={text:'',status:'all',kind:'all',engine:'all',baseline:''};
 function clearPlatformFilters(){
-  Object.assign(platformFilters,{text:'',status:'all',kind:'all'});
+  Object.assign(platformFilters,{text:'',status:'all',kind:'all',engine:'all',baseline:''});
 }
 function platformFilter(labels,placeholder){
   return `<div class="studio-filters">
@@ -125,9 +133,18 @@ function studioConfirm(title,description,submit,callback){
 async function studioAction(name,id,button){
   const training=state.training;
   const job=training.jobs.find(j=>j.id===id);
-  if(name==='filter'){
+  if(name==='reset-catalog'){
+    clearPlatformFilters();
+    render();
+  }else if(name==='filter'){
     platformFilters.status=id;render();
-  }else if(name==='new-user')createTrainingUser();
+  }else if(name==='baseline'){
+    platformFilters.baseline=platformFilters.baseline===id?'':id;
+    render();
+  }else if(name==='export-pair'&&state.modelComparison){
+    downloadLocalFile('model-comparison.json',new Blob([json(state.modelComparison)],{type:'application/json'}));
+  }else if(name==='limits'&&state.admin)quotaEditor();
+  else if(name==='new-user')createTrainingUser();
   else if(name==='disable'||name==='enable'){
     const active=name==='enable',verb=active?'启用':'停用';
     studioConfirm(verb+'成员',`确认${verb}账号「${esc(id)}」？${active?'':'此账号将立即退出登录，原有任务仍会继续。'}`,verb,()=>api('/api/users/active',{username:id,active}));
@@ -149,6 +166,10 @@ async function studioAction(name,id,button){
     await api('/api/training/schedule',{action:name,id});
     await refresh();
     toast({pause:'已暂停领取新任务，运行中的训练不受影响',resume:'已恢复调度',first:'已移至队首'}[name]);
+  }else if(name==='evaluate'&&job){
+    evaluateTrainedModel(job);
+  }else if(name==='automl-export'&&job){
+    exportAutoTrials(job);
   }else if(name==='export'&&job){
     downloadLocalFile('validation-'+id+'.json',new Blob([json(job)],{type:'application/json'}));
   }

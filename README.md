@@ -6,7 +6,7 @@
 </h1>
 <p align="center">
   模型开发与评测工作台<br>
-  训练表格和图像分类模型，或让大模型回答同一组题，逐题核对答案、工具调用、耗时和费用。<br>
+  在同一工作台训练和比较小模型，用统一题集评测大模型，核对答案、工具调用、耗时和费用。<br>
   <a href="https://github.com/ucbepic/DataAgentBench">DAB</a> 榜单题集 12 组 54 题 · 固定仓库全题集 17 组 104 题
 </p>
 <p align="center">
@@ -33,7 +33,7 @@
 
 | 工作区 | 可以做什么 |
 | --- | --- |
-| 模型开发 | 导入 CSV 或图片 ZIP，选择算法，查看训练曲线、验证报告和模型权重 |
+| 模型开发 | 处理 CSV 或 Excel 表格、导入图片 ZIP，手动训练或用 AutoML 选模，查看验证报告和下载模型 |
 | 模型评测 | 连接大模型，使用助手构建题集，对比不同模型在同一组题上的答案、耗时与费用 |
 | 算力中心 | 查看 CPU 和内存配额、GPU 利用率与显存，暂停调度或调整排队顺序 |
 | 系统管理 | 添加或停用训练成员，修改密码和当前浏览器的工作台外观 |
@@ -94,21 +94,28 @@ npm.cmd ci --prefix agent-runtime --omit=dev --ignore-scripts --no-fund --no-aud
 
 启动带训练服务的工作台后，可以用内置样例跑通流程，无需模型密钥、外部数据或 GPU。
 
-1. 在首页点「新建训练」，填写任务名，选择「机器学习 · 逻辑回归」和「内置样例 · 数值二分类」。
-2. 计算设备选 CPU，训练轮数设为 4，保留默认学习率，点击「提交训练」。
+1. 在首页点「新建训练」，填写任务名，选择「分类」下的「逻辑回归」和「内置样例 · 数值二分类」。
+2. 点「检查训练数据」核对样本分布。计算设备选 CPU，训练轮数设为 4，保留默认学习率，点击「提交训练」。
 3. 打开「训练任务」查看损失和验证准确率。内置样例共 600 条，按类别划分为 480 条训练样本和 120 条验证样本。
 4. 在「模型管理」下载最后一轮的 `.pt` 权重。点击「验证报告」查看各类别的精确率、召回率和 F1，点击「导出指标」保存含混淆矩阵的 JSON。[查看报告截图](docs/screenshots/training-validation.png)
 
+想尝试自动选模，可从「模型开发 → [数据处理工作台](docs/training.md#数据处理工作台)」选择内置客户流失示例，点「分析数据 → 清洗与特征 → 生成处理预览」。核对目标和字段，保存新版本并进入 [AutoML 自动选模](docs/training.md#automl-自动选模)。选择算法和指标，预览参数组合后再启动搜索。表格分类和回归各支持 28 种算法，按训练集内 3 折或 5 折得分选模。最终留出成绩单独展示。[查看排行榜](docs/screenshots/training-automl-results.png)
+
 打开「模型开发 → [模型编辑工作台](docs/training.md#编辑网络结构)」，在图上拖动组件、调整维度、创建并行分支，或把层右侧的「＋」拖到后续层创建跳连。切换「张量视图」查看每层输出尺寸和元素数。点击「配置训练」核对数据和设备后再提交。已有任务可从「复用配置 → 拖拽编辑」进入。
 
-| 任务 | 算法 | 自有数据格式 |
+「算法中心」提供 **100 个任务与算法组合**，可按任务、输入和框架筛选。分类 46 个，回归 35 个，聚类 7 个，降维 7 个，异常检测 5 个。同一种方法在分类和回归下分别计数。[算法清单与数据格式](docs/training.md#算法和输入格式)
+
+| 数据 | 可选方法举例 | 输入格式 |
 | --- | --- | --- |
-| 表格分类 | 逻辑回归、多层感知机（MLP） | UTF-8 CSV，首行列名，末列为类别，其余列为数值特征 |
-| 图像分类 | 卷积神经网络（CNN） | ZIP 根目录按类别建文件夹，如 `猫/001.jpg`、`狗/002.png` |
+| 表格分类或回归 | 线性模型、SVM、随机森林、投票与堆叠、XGBoost、LightGBM、CatBoost、MLP、表格残差网络、特征 Transformer | UTF-8 CSV，末列为类别或连续目标 |
+| 序列分类或回归 | RNN、LSTM、BiLSTM、GRU、一维卷积、TCN、Transformer | 每行一个窗口，按时间排列数值，末列为目标 |
+| 文本分类 | TF-IDF 配合朴素贝叶斯、线性 SVM 或逻辑回归，TextCNN、双向 GRU、Transformer | 两列 CSV，文本和类别 |
+| 图像分类 | CNN、残差网络、深度可分离卷积、ViT | ZIP，按类别建目录，如 `猫/001.jpg` |
+| 无标签表格 | K-Means、DBSCAN、高斯混合、PCA、自编码器、孤立森林、LOF、单类 SVM | CSV，仅保留特征列 |
 
-文件最大 16 MiB，支持 2–50 个类别，每类至少 5 个样本。「数据集管理」保存可复用的数据，临时上传的任务输入在结束后清除。当前单机一次运行一个任务，最多 5 个未结束任务，单次限时 30 分钟。[数据限制与权重加载示例](docs/training.md#训练与下载)
+「数据集管理」可保存 16 MiB 以内的文件。分类要求 2–50 类，每类至少 5 个样本。表格可以选择填补空值与编码类别。随机划分的分类与回归可以加做 3 折或 5 折交叉验证。可同批提交一个基线和最多两个候选，按同一份数据与划分比较。分类报告含逐类指标、混淆矩阵、ROC AUC 和平均精度 AP。也可在「验证报告」使用独立测试集评估，再[下载模型做离线预测](docs/training.md#复用权重)。模型文件可能包含训练特征，请妥善保管。
 
-「评测报告」可筛选「训练验证」和「评测实验」。前者统计留出样本上的分类表现，后者使用评测题集和判分规则。下载的分类权重可在 PyTorch 中加载，不能直接填入大模型 API 连接。
+「评测报告」分别显示小模型验证和大模型实验。大模型连接需要独立的 API 服务。
 
 ## 第一次评测
 
@@ -155,7 +162,7 @@ npm.cmd ci --prefix agent-runtime --omit=dev --ignore-scripts --no-fund --no-aud
 | 任务 | 可以比较什么 | 数据或接口要求 |
 | --- | --- | --- |
 | [官方 DAB](official/README.md) | 同一组题上，一次生成 SQL、多轮查询和先规划再执行的得分差异 | 可从[双库试跑 6 题](docs/usage.md#选择-dab-题集)开始，运行数据库按需接入 |
-| [中文发票 OCR](docs/usage.md#中文发票识别) | 整票通过率、逐字段错误、同模型两版提示词的差异 | 拖入 PDF 或图片，手填答案或读取 Excel / JSON，运行时将整份票据发给视觉模型 |
+| [中文发票 OCR](docs/usage.md#中文发票识别) | 整票通过率、逐字段错误、原图标注修订、同模型两版提示词的差异 | 拖入 PDF 或图片，手填答案或读取 Excel / JSON，运行时将整份票据发给视觉模型 |
 | [AI 场景题集](docs/scenarios.md) | 比较业务文本处理、结构化输出、表格查询和聚合能力 | 文字描述、CSV / XLSX 或虚构数据。可导出场景包给同事 |
 | [自定义数据](docs/usage.md#自定义数据) | 模型在自己业务数据上的表现 | 导入 JSON，可按精确匹配、数值或集合判分 |
 | [并发性能](docs/usage.md#并发性能测试) | 长短上下文下的 P50 / P95 / P99 延迟、成功率、吞吐量和并发建议 | 接口需支持流式 Chat Completions 和 `stream_options.include_usage` |
@@ -200,7 +207,7 @@ npm.cmd ci --prefix agent-runtime --omit=dev --ignore-scripts --no-fund --no-aud
 
 ## 开发与反馈
 
-单元测试使用临时目录和模拟模型。完整检查需要 **Node.js**，训练测试还需要 PyTorch。已安装 Docker 和 Playwright 时，可用 `node tests/training_smoke.cjs` 在隔离工作区验证三种算法的 CPU 训练、成员权限与模型下载。详见[集成测试](docs/development.md#docker-与-deepseek-harness-集成测试)。
+单元测试使用临时目录和模拟模型。完整检查需要 **Node.js**，全算法训练测试在训练容器内执行。已安装 Docker 和 Playwright 时，可用 `node tests/training_smoke.cjs` 在隔离工作区验证五类任务、成员配额、模型对比与下载。详见[集成测试](docs/development.md#docker-与-deepseek-harness-集成测试)。
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
@@ -213,7 +220,7 @@ npm.cmd ci --prefix agent-runtime --omit=dev --ignore-scripts --no-fund --no-aud
 | --- | --- |
 | [static/](static/) | 前端页面、样式和交互 |
 | [dab/web/](dab/web/) | HTTP 接口、登录和静态资源 |
-| [dab/training/](dab/training/) | 训练数据校验、任务队列、PyTorch 训练和设备监控 |
+| [dab/training/](dab/training/) | 训练数据校验、任务队列、模型训练、验证、离线预测和设备监控 |
 | [dab/evaluation/](dab/evaluation/) | 实验配置、并发调度和判分 |
 | [dab/models/](dab/models/) | 模型供应商、连接和思考参数 |
 | [dab/datasets/](dab/datasets/) | 题库、数据库查询和 OCR |

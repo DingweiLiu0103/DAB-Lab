@@ -1,0 +1,129 @@
+/* Dataset analysis, recipe editor and AutoML search. */
+@media screen {
+  .lab-tools :is(input,select){font-variant-numeric:tabular-nums}
+  .lab-tools :is(.studio-section,.studio-submit,.training-pair,.field,.lab-row,.auto-review)>*{min-width:0}
+  .lab-tools :is(.lab-status,.inline-error,#wb-notice,#auto-notice,#auto-output,#wb-formulas,#wb-filters):empty{display:none}
+  .lab-tools :is(.inline-error,.lab-status){margin:0;min-height:0;overflow-wrap:anywhere}
+  .lab-tools .lab-status{color:var(--secondary);padding:12px 16px;background:var(--surface);border-left:3px solid var(--accent)}
+  #workbench[aria-busy="false"] .lab-status{color:var(--red);border-color:currentColor}
+  .lab-row{display:flex;gap:16px;align-items:end;flex-wrap:wrap}
+  .lab-row .field{flex:1 1 240px}
+  .lab-row .btn{min-height:42px}
+  .lab-intro{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+  .lab-intro .studio-symbol{margin-bottom:12px}
+  .wb-source{gap:8px}
+  .lab-steps{display:flex;align-items:center;scroll-margin-top:80px;border-bottom:1px solid var(--line);gap:20px}
+  .lab-steps button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 8px 12px;color:var(--secondary);font-weight:550;background:none;border:none;border-bottom:2px solid transparent}
+  .lab-steps button span{display:grid;place-items:center;border-radius:50%;height:24px;min-width:24px;color:inherit;background:var(--track);font-size:.87rem}
+  .lab-steps button[aria-current],.lab-steps button:enabled:hover{color:var(--accent);border-color:currentColor}
+  .lab-steps button[aria-current] span{color:var(--on-primary);background:var(--primary)}
+  .lab-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:0}
+  .lab-metrics>div{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 20px}
+  .lab-metrics dd{margin:5px 0 0;color:var(--ink);font:600 1.62rem/1.28 var(--ui);font-variant-numeric:tabular-nums}
+  .lab-tools :is(th,td),.auto-board :is(th,td){padding:12px;text-align:left;font-variant-numeric:tabular-nums}
+  .lab-tools tbody th,.auto-board tbody th{background:transparent;white-space:normal;overflow-wrap:anywhere;min-width:6rem;color:var(--ink)}
+  .lab-tools .table-wrap{margin-bottom:10px;max-height:520px;overflow:auto;border:1px solid var(--line);isolation:isolate}
+  .lab-tools .table-wrap thead th{position:sticky;top:0;z-index:1}
+  .lab-tools .table-wrap td{min-width:5rem;max-width:18rem;white-space:normal;overflow-wrap:anywhere}
+  .wb-fields td small{max-width:none}
+  .wb-fields td:last-child{min-width:11rem}
+  .lab-details{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+  .lab-details summary,.auto-board summary{cursor:pointer;color:var(--accent);font-weight:500}
+  .lab-details[open] summary,.auto-board details[open] summary{margin-bottom:10px}
+  .lab-details .wb-heat :is(th,td){min-width:6rem;text-align:center}
+  .wb-heat tbody th{position:sticky;left:0;background:var(--surface)!important}
+  .wb-null,.studio .wb-flag{font-size:.86rem;color:var(--red)}
+  .studio .wb-flag.date{color:var(--muted)}
+  .lab-tools .wb-spark{display:inline-block;width:96px;height:30px;vertical-align:middle;fill:var(--accent);stroke:none;opacity:.8}
+  .lab-tools .wb-spark.category{fill:var(--green)}
+  .lab-tools .wb-fields{max-height:650px}
+  .wb-heat td{--shade:var(--accent);background:color-mix(in srgb,var(--shade) var(--amount,0%),var(--surface))}
+  .wb-heat .negative{--shade:var(--red)}
+  .wb-heat .wb-r1{--amount:6%}
+  .wb-heat .wb-r2{--amount:12%}
+  .wb-heat .wb-r3{--amount:18%}
+  .wb-heat .wb-r4{--amount:24%}
+  .wb-heat .wb-r5{--amount:30%}
+  .lab-check{display:flex;gap:9px;align-items:center;color:var(--secondary);cursor:pointer;min-width:0;overflow-wrap:anywhere}
+  .studio .lab-check input[type=checkbox]{min-height:17px;width:17px;height:17px;flex:none;accent-color:var(--accent);margin:0}
+  .wb-group-field:has(label[hidden]){display:none}
+  .wb-group-field{margin-top:16px}
+  .wb-list{max-height:430px;overflow:auto;margin:0 0 16px}
+  .wb-feature{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,.8fr) 145px;gap:14px;align-items:center;padding:9px 4px}
+  .wb-feature+.wb-feature{border-top:1px solid var(--line)}
+  .wb-feature select{min-height:34px;padding-block:4px;font-size:.9rem}
+  .wb-feature small{margin:0}
+  .wb-feature.is-target{background:var(--soft)}
+  .wb-feature.is-target .wb-flag{color:var(--accent)}
+  .wb-formula,.wb-filter{display:grid;align-items:end;gap:12px}
+  .wb-filter{grid-template-columns:1fr 1fr 1fr auto}
+  .wb-filter>button{min-height:42px}
+  .wb-formula{grid-template-columns:1fr 1.32fr 1fr 1fr auto}
+  .wb-formula>button{grid-column:5;min-height:42px}
+  #wb-formulas:not(:empty){margin-bottom:14px}
+  .lab-saved,.auto-leader{padding:14px 16px;margin:14px 0;background:var(--success-bg);border-radius:10px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .lab-saved>b{margin-right:auto}
+  .wb-lineage{margin:4px 0 0;border:none;padding:0;font-size:.87rem}
+  .wb-lineage dl{margin:0 0 10px}
+  .wb-lineage dl div{display:flex;gap:12px;padding:3px 0}
+  .wb-lineage dt{flex:0 0 6rem}
+  .wb-lineage dd{margin:0;min-width:0;overflow-wrap:anywhere}
+  .auto-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.32fr);gap:20px}
+  .auto-layout .studio-form{gap:14px}
+  .auto-layout .training-pair{gap:12px}
+  .auto-layout .field select{padding-inline-start:10px}
+  .auto-presets{gap:10px 15px}
+  .auto-group{padding:0;margin:18px 0 0;border:0;min-width:0}
+  .auto-group legend{font-size:.87rem;color:var(--muted);padding:0;margin-bottom:8px}
+  .auto-group>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  .auto-group .lab-check{border:1px solid var(--line);border-radius:8px;padding:9px 10px;font-size:.91rem;line-height:1.4}
+  .auto-group .lab-check:has(:checked){color:var(--accent);background:var(--soft);border-color:color-mix(in srgb,var(--accent) 40%,var(--surface))}
+  .auto-group .lab-check:hover{border-color:var(--accent)}
+  #auto-ranges .auto-group>div{display:flex;flex-wrap:wrap}
+  #auto-ranges .lab-check{padding:6px 10px}
+  #auto-spaces .lab-row{padding-block:6px 8px}
+  #auto-spaces .lab-row .btn{min-height:40px}
+  .auto-count{color:var(--accent);font-size:1.04rem;font-weight:600;line-height:1.65}
+  #auto-output{scroll-margin-top:80px}
+  #auto-output:not(:empty),.lab-tools #auto-pending,.lab-tools #auto-error{margin-bottom:16px}
+  .auto-review .table-wrap{margin:15px 0;max-height:370px}
+  .auto-review td:nth-child(3){min-width:12rem}
+  .auto-review td:first-child{min-width:2rem}
+  .auto-leader div:first-of-type{flex:1;min-width:10rem}
+  .auto-leader div:not(:first-of-type){margin-left:8px}
+  .auto-leader b,.auto-board .auto-best b{color:var(--green)}
+  .auto-board .table-wrap{margin:16px 0;max-height:540px;overflow:auto}
+  .auto-board details{min-width:10rem;max-width:28rem;white-space:normal}
+  .auto-board td{white-space:normal}
+  .auto-board .auto-best{background:var(--success-bg)}
+  .auto-board summary{overflow-wrap:anywhere}
+}
+@media screen and (max-width:1120px){
+  .auto-layout{grid-template-columns:minmax(0,1fr)}
+  .lab-intro,.lab-metrics{gap:10px}
+  .lab-metrics>div{padding:14px}
+  .wb-formula,.wb-filter{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .wb-formula>button{grid-column:auto;justify-self:start}
+}
+@media screen and (max-width:850px){
+  .lab-intro{grid-template-columns:minmax(0,1fr)}
+  .lab-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .lab-steps{gap:0;justify-content:space-between}
+  .lab-steps button{padding-inline:2px;font-size:.87rem}
+  .wb-feature{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:5px}
+  .wb-feature .wb-flag{grid-column:1}
+  .wb-feature select{grid-row:2;grid-column:2;width:100%;font-size:16px}
+  .wb-lineage dl div{display:block}
+  .lab-row{gap:10px}
+}
+@media screen and (max-width:560px){
+  .lab-steps button{flex-direction:column;gap:5px}
+  .lab-metrics dd{font-size:1.35rem}
+  .lab-metrics>div{padding:12px}
+  .lab-row .field{flex-basis:100%}
+  .auto-group>div,.wb-formula,.wb-filter{grid-template-columns:minmax(0,1fr)}
+  .auto-group .lab-check{min-height:42px}
+  .lab-tools .studio-submit .studio-actions,.lab-tools .studio-submit .btn{width:100%;justify-content:center}
+  .auto-leader div:first-of-type{flex-basis:100%}
+  .auto-leader div:not(:first-of-type){margin-left:0}
+}

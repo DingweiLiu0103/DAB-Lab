@@ -3,6 +3,8 @@
 import json
 
 from dab import storage as s
+from dab.evaluation import engine
+from dab.evaluation.experiments import public_experiment
 from dab.reports import analysis_report
 
 DETAIL = (
@@ -32,6 +34,60 @@ DETAIL = (
     'tool_errors',
     'tool_calls',
 )
+
+
+def progress(ident, seen=None, logs=False):
+    """Append-only trial rows and the completed counter share a transaction.
+
+    A browser that has the current count needs only live metadata. Otherwise
+    read one compact projection for both the comparison and the results table.
+    """
+    if seen is not None and (type(seen) is not int or seen < 0):
+        raise ValueError('无效的结果位置')
+    with s.connect() as db:
+        db.execute('BEGIN')
+        row = db.execute("SELECT payload FROM objects WHERE kind='experiments' AND id=?", (ident,)).fetchone()
+        if not row:
+            raise ValueError('记录不存在')
+        exp = json.loads(row[0])
+        if exp.get('grading_kind') == 'benchmark':
+            # A benchmark appends one row per level, not per completed call.
+            exp.setdefault('results', []).extend(
+                json.loads(r[0])
+                for r in db.execute('SELECT payload FROM trials WHERE experiment=? ORDER BY rowid', (ident,))
+            )
+            return {'experiment': public_experiment(exp, True)}
+        unchanged = seen is not None and exp.get('stats', {}).get('completed') == seen
+        inline = exp.pop('results', [])
+        rows = []
+        if not unchanged:
+            rows = [{k: v for k, v in trial.items() if k != 'trace'} for trial in inline]
+            rows.extend(
+                json.loads(r[0])
+                for r in db.execute(
+                    "SELECT json_remove(payload, '$.trace') FROM trials WHERE experiment=? ORDER BY rowid",
+                    (ident,),
+                )
+            )
+            exp['results'] = rows
+    public = public_experiment(exp, True)
+    # Live logs can be large too. Only a browser viewing that tab needs them.
+    public.pop('live_trace', None)
+    if not logs:
+        for item in public.get('live_trials', []):
+            item.pop('trace', None)
+    result = {'experiment': public}
+    if not unchanged:
+        result['comparison'] = engine.compare(exp)
+    else:
+        public.pop('performance', None)
+    if seen is not None and (unchanged or seen <= len(rows)):
+        result['offset'] = seen
+        for key in ('manifest', 'models', 'config', 'question_scope'):
+            public.pop(key, None)
+        if not unchanged:
+            public['results'] = rows[seen:]
+    return result
 
 
 def read(body):

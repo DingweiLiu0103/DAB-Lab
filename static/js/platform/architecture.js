@@ -212,7 +212,8 @@ function editTopology(layers,edit){
 
 function setupNetwork(form,prior){
   const root=$('#train-network'),choice=$('#train-algorithm');
-  const drafts={};
+  const drafts={},parameterDrafts={};
+  if(prior?.params)parameterDrafts[prior.algorithm]={...prior.params};
   if(prior?.layers)drafts[prior.algorithm]=structuredClone(prior.layers);
   let selected=0,designer=null,editing=null;
   const current=()=>drafts[choice.value]??=initialLayers(choice.value);
@@ -228,6 +229,7 @@ function setupNetwork(form,prior){
   function drop(type,from,slot,skip,mode){
     const layers=current();
     if(from!=null&&(slot===from||slot===from+1))return;
+    resetTrainingCheck(form);
     remember();
     editTopology(layers,()=>{
       const layer=from!=null?layers.splice(from,1)[0]:type==='merge'?{type,skip,mode}:{...layerDefaults[type]};
@@ -244,7 +246,14 @@ function setupNetwork(form,prior){
     designer.reveal();
   }
   function draw(rebuild=true){
-    const algorithm=choice.value,layers=current();
+    const algorithm=choice.value;
+    if(!trainingAlgorithms[algorithm].editable){
+      form.network.error='';
+      $('#layer-error').textContent='';
+      if(rebuild)root.innerHTML=trainingParameterControls(algorithm,parameterDrafts[algorithm]);
+      return;
+    }
+    const layers=current();
     const preview=networkPreview({algorithm,layers,source:$('#train-source').value});
     const {nodes,summary,error,invalidIndex}=preview;
     $('#layer-error').textContent=error;
@@ -315,6 +324,11 @@ function setupNetwork(form,prior){
   root.onfocusout=()=>{editing=null;};
   root.oninput=event=>{
     let control=event.target;
+    if(control.dataset.param){
+      const fields=parameterDrafts[choice.value]??={};
+      fields[control.dataset.param]=control.value;
+      return;
+    }
     if(control.type==='range'){
       const number=root.querySelector('[data-field=units],[data-field=channels]');
       number.value=control.value;
@@ -339,6 +353,7 @@ function setupNetwork(form,prior){
     const button=event.target.closest('[data-op],[data-layer],[data-jump]');
     if(!button||button.disabled)return;
     const layers=current(),{op,layer,jump}=button.dataset;
+    if(op)resetTrainingCheck(form);
     if(op==='undo'||op==='redo'){
       const stacks=historyForModel();
       if(!stacks[op].length)return;

@@ -69,7 +69,7 @@ function taskList(){
       <a href="${esc(href)}" data-action="task-visit">${live?'查看进度':'查看结果'}</a></div>`;
   });
   const agent=assistantWorking||assistantReady?'<div class="task-line"><span>评测助手 · '+(assistantWorking?'处理中':'本轮已结束')+'</span><a href="#assistant" data-action="task-visit">打开对话</a></div>':'';
-  const training=activeTrainingJobs().map(j=>`<div class="task-line"><span>${esc(j.config.name)} · ${j.status==='queued'?'训练排队中':'训练中 '+j.metrics.length+'/'+j.config.epochs}</span><a href="#jobs/${j.id}" data-action="task-visit">查看任务</a></div>`).join('');
+  const training=activeTrainingJobs().map(j=>`<div class="task-line"><span>${esc(j.config.name)} · ${j.status==='queued'?'训练排队中':'训练中 '+jobProgress(j)}</span><a href="#jobs/${j.id}" data-action="task-visit">查看任务</a></div>`).join('');
   const list=training+taskLinks()+agent+runs.join('');
   return list?list+(finishedRuns.length?action('清除已结束提醒','task-dismiss','','text-btn'):''):'暂无后台任务';
 }

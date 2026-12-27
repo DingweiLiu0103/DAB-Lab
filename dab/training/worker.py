@@ -3,10 +3,14 @@
 import os
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
 from pathlib import Path
 
+from . import automl
+from .catalog import CATALOG
+from .checks import PreviewRunner
 from .queue import configured
 
 
@@ -49,7 +53,12 @@ def resources(info):
 
 
 def probe():
+    import catboost
+    import lightgbm
+    import sklearn
+    import skops.io
     import torch
+    import xgboost
 
     gpu = None
     if torch.cuda.is_available():
@@ -64,7 +73,26 @@ def probe():
     optimizer.step()
     if not weight.item() < 1:
         raise RuntimeError('优化器自检失败')
-    return {'gpu': gpu, 'torch': str(torch.__version__), 'custom_layers': True, 'branches': True}
+    return dict(
+        gpu=gpu,
+        torch=str(torch.__version__),
+        sklearn=sklearn.__version__,
+        xgboost=xgboost.__version__,
+        lightgbm=lightgbm.__version__,
+        catboost=catboost.__version__,
+        skops=skops.__version__,
+        custom_layers=True,
+        branches=True,
+        algorithms=list(CATALOG),
+        previews=True,
+        custom_split=True,
+        cross_validation=True,
+        batches=True,
+        mixed_tables=True,
+        workbench=True,
+        automl_version=automl.VERSION,
+        evaluation=True,
+    )
 
 
 def supervise(queue, ident, beat):
@@ -86,14 +114,26 @@ def supervise(queue, ident, beat):
     queue.finish(ident, '训练进程异常退出，请检查内存、驱动和容器日志')
 
 
+def healthy(queue, marker):
+    # A restored database can still hold the *previous* trainer's unexpired heartbeat.
+    # Only the container that acquired the lease has a matching marker on its private tmpfs.
+    try:
+        token = marker.read_text(encoding='ascii')
+    except (OSError, UnicodeError):
+        return False
+    with queue.open() as db:
+        return queue.owns_lease(db, token)
+
+
 def main():
     os.umask(0o077)
     queue = configured()
     if not queue:
         raise SystemExit('请设置 DAB_TRAINING_DIR')
+    marker = Path(tempfile.gettempdir()) / 'dab-trainer.lease'
     if sys.argv[1:] == ['--health']:
-        with queue.open() as db:
-            raise SystemExit(0 if queue.online(db) else 1)
+        raise SystemExit(0 if healthy(queue, marker) else 1)
+    marker.unlink(missing_ok=True)
     info = probe()
     # A recently stopped container can leave a valid lease for up to 20 seconds.
     with queue.open() as db:
@@ -101,13 +141,18 @@ def main():
             time.sleep(1)
     token = uuid.uuid4().hex
     last = 0
+    previews = PreviewRunner(queue)
 
     def beat():
         nonlocal last
         if time.monotonic() - last >= 3 or not last:
             queue.heartbeat(token, resources(info))
             last = time.monotonic()
+        previews.tick()
 
+    beat()
+    with marker.open('x', encoding='ascii') as f:
+        f.write(token)
     while True:
         beat()
         ident = queue.claim(token)

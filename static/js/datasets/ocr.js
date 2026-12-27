@@ -6,6 +6,7 @@ function invoicePreview(d) {
   modal(d.name,`<div class="invoice-preview">
     <div class="invoice-controls"><select id="invoice-choice" aria-label="选择发票">${d.tasks.map((t,i)=>`<option value="${i}">${esc(t.filename)} · ${t.image_ids.length} 页</option>`).join('')}</select>
     <span>${d.tasks.length} 份票据 · ${d.tasks.reduce((n,t)=>n+t.image_ids.length,0)} 页</span></div>
+    ${d.id.startsWith('invoice-user-')?'<button type="button" id="invoice-relabel" class="btn small">修订标注</button>':''}
     <div id="invoice-sample"></div>
     <p class="helper">票号保留前导零，金额和日期按规范化后的值判分。所选字段全部正确才算整票通过。</p></div>`);
   const select=$('#invoice-choice');
@@ -14,6 +15,8 @@ function invoicePreview(d) {
     $('#invoice-sample').innerHTML=`<details><summary>参考答案</summary>${Object.entries(task.expected).map(([k,v])=>keyval(k,esc(v))).join('')}</details>`+task.image_ids.map(invoiceImage).join('');
   }
   select.addEventListener('change',display);
+  const revise=$('#invoice-relabel');
+  if(revise)revise.onclick=()=>reviseInvoices(d,d.tasks[Number(select.value)].id);
   display();
 }
 // OCR accuracy counts field decisions, not characters. Each repeat is a separate observation.
@@ -151,7 +154,22 @@ function reviewOcr(id){
       ${row.error?`<p class="note error">${esc(row.error)}</p>`:''}
       ${invoiceResult(row)}
       <details ${g.valid_json===false?'open':''}><summary>模型原始输出</summary><pre class="sample-code">${esc(row.answer||'—')}</pre></details>
-      ${action('运行记录','ocr-trace',row.id,'text-btn')}</div></div>`);
+      ${action('运行记录','ocr-trace',row.id,'text-btn')}
+      ${row.dataset_id?.startsWith('invoice-user-')?'<button type="button" id="invoice-relabel" class="btn small">修订标注</button>':''}
+      <div id="invoice-relabel-error" class="inline-error" role="alert"></div></div></div>`);
+  const revise=$('#invoice-relabel');
+  if(revise)revise.onclick=async()=>{
+    revise.disabled=true;
+    try{
+      const bank=await api('/api/datasets/'+encodeURIComponent(row.dataset_id));
+      if(!revise.isConnected)return;
+      const task=bank.tasks.find(t=>t.id===row.task_id);
+      if(!task||JSON.stringify(task.image_ids)!==JSON.stringify(pages))throw Error('原图版本不一致，请重新查看题集。');
+      reviseInvoices(bank,task.id);
+    }catch(error){
+      if(revise.isConnected){revise.disabled=false;$('#invoice-relabel-error').textContent=error.message;}
+    }
+  };
   const viewer=$('.ocr-sheet'), img=viewer.querySelector('img'), select=$('.ocr-picture-tools select'), zoom=$('.ocr-picture-tools button');
   const magnify=large=>{viewer.classList.toggle('large',large);zoom.textContent=large?'适应窗口':'放大';};
   select.onchange=()=>{
@@ -166,4 +184,74 @@ function reviewOcr(id){
     viewer.scrollLeft=img.width*x-viewer.clientWidth/2;viewer.scrollTop=img.height*y-viewer.clientHeight/2;
   };
   select.onchange();
+}
+
+// Keep edits only in this dialog. Never prefill a corrected label from model output.
+function reviseInvoices(bank,initial){
+  const fields=Object.keys(bank.fields),edits=new Map();
+  const kinds={text:'文本，保留前导零',money:'金额，最多两位小数',date:'日期，YYYY-MM-DD'};
+  modal('修订标注 · '+bank.name,`<form id="modal-form" class="ocr-relabel" autocomplete="off">
+    <p class="helper">从 ${esc(bank.revision)} 另存完整题集。原图、旧标注与已有成绩保留，不会发起模型请求。</p>
+    <div class="ocr-compare">
+      <div><label class="field">选择票据<select id="revise-invoice">${bank.tasks.map(t=>
+        `<option value="${esc(t.id)}" ${t.id===initial?'selected':''}>${esc(t.filename)} · ${fmt(t.image_ids.length)} 页</option>`).join('')}</select></label>
+        <div class="ocr-originals"></div>
+      </div>
+      <div><div class="ocr-labels"></div>
+        <div class="ocr-relabel-tools"><span id="revise-count" aria-live="polite"></span>
+          <button type="button" class="text-btn" id="revise-reset">还原这份票据</button></div>
+        <label class="check"><input type="checkbox" id="revise-reviewed" required> 已对照原图核对所有修改</label>
+        ${formActions('另存新版本')}
+      </div>
+    </div>
+  </form>`);
+  const form=$('#modal-form'),select=$('#revise-invoice'),reviewed=$('#revise-reviewed');
+  const original=form.querySelector('.ocr-originals'),box=form.querySelector('.ocr-labels');
+  const current=()=>bank.tasks.find(t=>t.id===select.value);
+  const count=()=>{
+    const edited=edits.size;
+    form.dataset.dirty=String(!!edited);
+    $('#revise-count').textContent='已修改 '+fmt(edited)+' / '+fmt(bank.tasks.length)+' 份';
+    $('#revise-reset').disabled=!edits.has(select.value);
+    form.querySelector('[type=submit]').disabled=!edited||!reviewed.checked;
+    for(const option of select.options){
+      const t=bank.tasks[option.index];
+      option.textContent=(edits.has(t.id)?'已改 · ':'')+t.filename+' · '+fmt(t.image_ids.length)+' 页';
+    }
+  };
+  const display=()=>{
+    const t=current(),values=edits.get(t.id)||t.expected;
+    original.innerHTML=t.image_ids.map(invoiceImage).join('');
+    original.scrollTop=0;
+    box.innerHTML=fields.map((name,i)=>`<label class="field">${esc(name)}
+      <input type="text" data-label-index="${i}" required maxlength="512">
+      <small>${esc(kinds[bank.fields[name]])} · 原值 ${esc(t.expected[name])}</small></label>`).join('');
+    for(const input of box.querySelectorAll('input'))input.value=values[fields[input.dataset.labelIndex]];
+    count();
+  };
+  box.oninput=()=>{
+    const t=current(),inputs=box.querySelectorAll('input');
+    const values=Object.fromEntries(fields.map((name,i)=>[name,inputs[i].value]));
+    if(fields.some(k=>values[k]!==t.expected[k]))edits.set(t.id,values);
+    else edits.delete(t.id);
+    reviewed.checked=false;
+    $('#form-error').textContent='';
+    count();
+  };
+  $('#revise-reset').onclick=()=>{
+    edits.delete(select.value);
+    reviewed.checked=false;
+    $('#form-error').textContent='';
+    display();
+  };
+  select.onchange=display;
+  reviewed.onchange=count;
+  display();
+  bindForm(async()=>{
+    const result=await api('/api/invoices/revise',{
+      dataset_id:bank.id,revision:bank.revision,answers:Object.fromEntries(edits),reviewed:reviewed.checked
+    });
+    form.dataset.dirty='false';
+    toast('已保存 '+result.revision+'，可在数据集中查看或发起评测。');
+  },()=>reviewed.checked&&edits.size>0);
 }

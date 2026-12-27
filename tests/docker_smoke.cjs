@@ -28,6 +28,46 @@ async function freePort(){
   await new Promise(resolve=>listener.close(resolve));
   return port;
 }
+function startModel(compose){
+  const run=(...args)=>compose('exec','-T','web',...args);
+  // A disposable OpenAI-compatible endpoint inside this one container exercises the full
+  // HTTP path without publishing a new port or contacting a provider.
+  compose('exec','-T','-d','web','python','-c',[
+    'from http.server import HTTPServer,BaseHTTPRequestHandler',
+    'from pathlib import Path',
+    'import json',
+    'class Model(BaseHTTPRequestHandler):',
+    ' def do_POST(self):',
+    '  assert self.headers.get("Authorization")=="Bearer fixture-only-container"',
+    '  data=json.loads(self.rfile.read(int(self.headers["Content-Length"])))',
+    '  assert "private-row" not in str(data)',
+    '  if "DAB_LAB_ASSISTANT" in data["messages"][0]["content"]:',
+    '   assert "DeepSeek Harness" in data["messages"][0]["content"]',
+    '   assert "lab_catalog" in [t["function"]["name"] for t in data["tools"]]',
+    '   if data["messages"][-1]["role"]=="tool":',
+    '    assert "offline-test" in data["messages"][-1]["content"]',
+    '    message={"content":"Container model available"}',
+    '   else:',
+    '    message={"tool_calls":[{"id":"c1","type":"function","function":{"name":"lab_catalog","arguments":"{}"}}]}',
+    '   self.send_response(200)',
+    '   self.end_headers()',
+    '   self.wfile.write(json.dumps({"choices":[{"message":message}]}).encode())',
+    '   return',
+    '  if "DAB_SCENARIO_AUTHOR" in data["messages"][0]["content"]:',
+    '   payload={"tasks":[{"question":"How many rows?","sql":"SELECT count(*) FROM records"}]}',
+    '  else:',
+    '   assert "SELECT count(*)" not in str(data)',
+    '   payload={"database":"main","query":"SELECT COUNT(*) FROM records" if data["model"]=="offline-test" else "SELECT 1"}',
+    '  self.send_response(200)',
+    '  self.end_headers()',
+    '  self.wfile.write(json.dumps({"choices":[{"message":{"content":json.dumps(payload)}}]}).encode())',
+    'server=HTTPServer(("127.0.0.1",9001),Model)',
+    'Path("/tmp/test-model-ready").touch()',
+    'server.serve_forever()'
+  ].join('\n'));
+  run('python','-c','import time,pathlib\nfor _ in range(100):\n if pathlib.Path("/tmp/test-model-ready").is_file(): break\n time.sleep(.05)\nelse: raise TimeoutError()');
+}
+
 async function test(){
   checkDefaults();
   const port=String(await freePort()), base='http://127.0.0.1:'+port;
@@ -113,42 +153,7 @@ async function test(){
       "assert not any(b'fixture-only-container' in f.read_bytes() for f in s.DATA.glob('state.sqlite*'))",
       "assert not any(Path(f).exists() for f in ['.env','.runtime','exports','tests','DAB-Lab-export'])"
     ].join('\n'));
-    // A disposable OpenAI-compatible endpoint inside this one container exercises the full
-    // HTTP path without publishing a new port or contacting a provider.
-    compose('exec','-T','-d','web','python','-c',[
-      'from http.server import HTTPServer,BaseHTTPRequestHandler',
-      'from pathlib import Path',
-      'import json',
-      'class Model(BaseHTTPRequestHandler):',
-      ' def do_POST(self):',
-      '  assert self.headers.get("Authorization")=="Bearer fixture-only-container"',
-      '  data=json.loads(self.rfile.read(int(self.headers["Content-Length"])))',
-      '  assert "private-row" not in str(data)',
-      '  if "DAB_LAB_ASSISTANT" in data["messages"][0]["content"]:',
-      '   assert "DeepSeek Harness" in data["messages"][0]["content"]',
-      '   assert "lab_catalog" in [t["function"]["name"] for t in data["tools"]]',
-      '   if data["messages"][-1]["role"]=="tool":',
-      '    assert "offline-test" in data["messages"][-1]["content"]',
-      '    message={"content":"Container model available"}',
-      '   else:',
-      '    message={"tool_calls":[{"id":"c1","type":"function","function":{"name":"lab_catalog","arguments":"{}"}}]}',
-      '   self.send_response(200)',
-      '   self.end_headers()',
-      '   self.wfile.write(json.dumps({"choices":[{"message":message}]}).encode())',
-      '   return',
-      '  if "DAB_SCENARIO_AUTHOR" in data["messages"][0]["content"]:',
-      '   payload={"tasks":[{"question":"How many rows?","sql":"SELECT count(*) FROM records"}]}',
-      '  else:',
-      '   assert "SELECT count(*)" not in str(data)',
-      '   payload={"database":"main","query":"SELECT COUNT(*) FROM records" if data["model"]=="offline-test" else "SELECT 1"}',
-      '  self.send_response(200)',
-      '  self.end_headers()',
-      '  self.wfile.write(json.dumps({"choices":[{"message":{"content":json.dumps(payload)}}]}).encode())',
-      'server=HTTPServer(("127.0.0.1",9001),Model)',
-      'Path("/tmp/test-model-ready").touch()',
-      'server.serve_forever()'
-    ].join('\n'));
-    run('python','-c','import time,pathlib\nfor _ in range(100):\n if pathlib.Path("/tmp/test-model-ready").is_file(): break\n time.sleep(.05)\nelse: raise TimeoutError()');
+    startModel(compose);
     await page.locator('.starter a[href="#assistant"]').click();
     await page.waitForFunction(()=>assistantView&&assistantState.data?.runtime.ready);
     await page.locator('#assistant-message').fill('查看可用模型');
@@ -185,8 +190,16 @@ async function test(){
     assert.deepEqual(issues,[]);
     console.log('PASS Docker CSV persistence, blind author call, local SQL grading and paired experiment');
     console.log('PASS Docker health, published loopback port, public data, sign-in, encrypted storage and recreation');
+    if(process.env.DAB_TEST_RESTORE==='1'){
+      await page.close();
+      await require('./restore.cjs')({project,port,browser,password,experiment,draft:draft.id,startModel});
+    }
   }finally{
-    try{await browser?.close();}finally{compose('down','--volumes','--rmi','local');}
+    try{await browser?.close();}finally{
+      if(process.env.DAB_TEST_RESTORE==='1'){
+        compose('-f','compose.training.yaml','down','--volumes','--rmi','local');
+      }else compose('down','--volumes','--rmi','local');
+    }
   }
 }
 test().catch(error=>{console.error(error);process.exitCode=1;});

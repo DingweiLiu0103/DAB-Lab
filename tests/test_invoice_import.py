@@ -96,6 +96,53 @@ class InvoiceImportTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, '清单校验'):
             invoice.fingerprints(ds)
 
+    def test_revise_multiple_pages_atomic_and_idempotent(self):
+        bank = custom_invoices.create(self.body)
+        pdf = next(t for t in bank['tasks'] if len(t['image_ids']) == 2)
+        single = next(t for t in bank['tasks'] if len(t['image_ids']) == 1)
+        values = {'票号': '000012', '总额': '￥1,235.4元', '日期': '2025年2月28日'}
+        edits = {pdf['id']: values, single['id']: dict(values, 票号='000013')}
+        body = dict(dataset_id=bank['id'], revision=bank['revision'], reviewed=True, answers=edits)
+        old_hashes = invoice.fingerprints(bank)
+        for change in (
+            dict(revision='stale'),
+            dict(reviewed=False),
+            dict(dataset_id=invoice.DATASET),
+            dict(answers={}),
+            dict(answers={'../bad': values}),
+            dict(answers={pdf['id']: pdf['expected']}),
+            dict(answers={**edits, pdf['id']: dict(values, 日期='2025-02-29')}),
+            dict(answers={**edits, pdf['id']: dict(values, 总额='3.123')}),
+            dict(answers={pdf['id']: {'票号': '0002'}}),
+        ):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                custom_invoices.revise({**body, **change})
+        self.assertEqual(len(list(custom_invoices._store().iterdir())), 1)
+        saved = custom_invoices.revise(body)
+        self.assertEqual(custom_invoices.revise(body), saved)
+        self.assertNotEqual(saved['id'], bank['id'])
+        self.assertEqual(s.get('datasets', bank['id']), bank)
+        self.assertEqual(list(invoice.fingerprints(saved).values()), list(old_hashes.values()))
+        revised = {t['id']: t['expected'] for t in saved['tasks']}
+        self.assertEqual(revised[pdf['id']], {'票号': '000012', '总额': '1235.40', '日期': '2025-02-28'})
+        self.assertEqual(revised[single['id']]['票号'], '000013')
+        for t in bank['tasks']:
+            if t['id'] not in edits:
+                self.assertEqual(revised[t['id']], t['expected'])
+        for item in self.body['files']:
+            if item['name'] == pdf['filename']:
+                self.body['answers'][item['name']] = values
+            if item['name'] == single['filename']:
+                self.body['answers'][item['name']] = edits[single['id']]
+        self.assertEqual(custom_invoices.create(self.body), saved)
+        # Even an unedited page must verify before publishing a correction.
+        path = custom_invoices._store() / bank['image_manifest_sha256'] / '1-1.png'
+        path.write_bytes(b'broken')
+        with self.assertRaisesRegex(ValueError, '图片校验失败'):
+            custom_invoices.revise(body)
+        self.assertEqual(len(list(custom_invoices._store().iterdir())), 2)
+        self.assertEqual(list(invoice.fingerprints(saved).values()), list(old_hashes.values()))
+
     def test_validation_does_not_publish_partial_sets(self):
         invalid = copy.deepcopy(self.body['files'])
         invalid[-1]['content'] = 'bm90LWEtcGljdHVyZQ=='
@@ -308,6 +355,31 @@ class InvoiceImportTests(unittest.TestCase):
         ]:
             with self.assertRaises(ValueError):
                 history_report.build([current], {**body, **options})
+        original = ds
+        changed = ds['tasks'][0]
+        ds = custom_invoices.revise(
+            dict(
+                dataset_id=ds['id'],
+                revision=ds['revision'],
+                reviewed=True,
+                answers={changed['id']: dict(changed['expected'], 票号='000005')},
+            )
+        )
+        config['dataset_ids'] = [ds['id']]
+        updated = run('新版', 'B')
+        revised = history_report.build([updated], {**body, 'dataset_id': ds['id']})
+        self.assertEqual(revised['common_count'], 2)
+        self.assertEqual(revised['group']['models'][0]['invoice_dataset_id'], original['id'])
+        self.assertTrue(any('跨版本' in note for note in revised['warnings']))
+        for model in revised['group']['models']:
+            self.assertTrue(
+                all(q['task_id'] != changed['id'] and q['dataset_id'] == ds['id'] for q in model['questions'])
+            )
+        self.assertEqual(s.get('experiments', old['id']), old)
+        other_task = ds['tasks'][1]
+        updated['manifest']['database_fingerprints'][ds['id'] + '/' + other_task['image_ids'][0]] = '0' * 64
+        updated['protocol_hash'] = s.digest(updated['manifest'])
+        self.assertEqual(history_report.build([updated], body)['common_count'], 1)
         old['results'][0]['grading']['fields']['票号']['expected'] = 'different'
         old['results'][-1]['status'] = 'failed'
         s.put('experiments', old)
@@ -322,7 +394,7 @@ class InvoiceEndpoints(unittest.TestCase):
     def test_private_import_and_image(self):
         body = sample()
         sheet = upload('answers.json', json.dumps(body['answers']).encode())
-        for path in ['labels', 'template', 'import']:
+        for path in ['labels', 'template', 'import', 'revise']:
             self.request('/api/invoices/' + path, {}, status=401)
         cookie = self.create()
         labels = json.loads(self.request('/api/invoices/labels', sheet, cookie)[0])
@@ -335,3 +407,13 @@ class InvoiceEndpoints(unittest.TestCase):
         self.request(url, status=401)
         self.assertTrue(self.request(url, cookie=cookie)[0].startswith(b'\x89PNG'))
         self.request('/api/invoices/import', {**body, 'files': []}, cookie, status=400)
+        payload = dict(
+            dataset_id=ds['id'],
+            revision=ds['revision'],
+            reviewed=True,
+            answers={'doc-01': {'票号': '0000008', '总额': '3.10', '日期': '2020-04-01'}},
+        )
+        self.request('/api/invoices/revise', dict(payload, reviewed=False), cookie, status=400)
+        reply = json.loads(self.request('/api/invoices/revise', payload, cookie, status=201)[0])
+        self.assertNotEqual(reply['id'], ds['id'])
+        self.assertNotIn('0000008', json.dumps(reply))
