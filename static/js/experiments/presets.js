@@ -8,7 +8,7 @@ function scopePicker(){
     </select>
     <span id="scope-note" role="status">榜单题集 54 题 · 仓库全题集 104 题</span>
     <button type="button" class="btn small" id="scope-use" hidden>选用</button>
-    <button type="button" class="text-btn" id="scope-manage" data-action="manage-bank" hidden>管理数据集</button>
+    <button type="button" class="text-btn" id="scope-manage" data-action="manage-bank" hidden>管理${names.datasets}</button>
   </div>`;
 }
 function scopeSize(n){
@@ -52,7 +52,7 @@ function bindScopePicker(rows,apply){
           result=next.official_dab.datasets.find(d=>d.name===dataset)?.install||{};
           if(result.status!=='running')break;
         }
-        if(result.status!=='completed'||!row.data.ready)throw Error(result.status==='failed'?result.message:'请在数据集页检查接入状态，确认已接入所选提示版本。');
+        if(result.status!=='completed'||!row.data.ready)throw Error(result.status==='failed'?result.message:'请在「'+names.datasets+'」检查接入状态，确认已接入所选提示版本。');
       }
       toast('题集已就绪，点击「选用」确认题目。');
     }catch(error){toast(error.message);}

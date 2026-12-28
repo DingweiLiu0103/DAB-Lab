@@ -69,7 +69,7 @@ function algorithmPage(){
     <td>${trainingInput(s)}</td>
     <td>${trainingEngines[s.engine]}<small>${s.engine==='torch'?'CPU / GPU':'CPU'}</small></td>
     <td>${studioLink('training?algorithm='+id,'使用此算法','arrow')}</td></tr>`).join('');
-  return heading('算法中心','',studioLink('training-data','管理数据集','right','btn'))+
+  return heading(names.algorithms,'',studioLink('training-data',names['training-data'],'right','btn'))+
     `<div class="studio">${filters}
       <div class="algorithm-summary"><b>${items.length} 种算法配置</b><div class="catalog-selects">
         ${select('kind','全部数据类型',trainingKinds)}${select('engine','全部框架',trainingEngines)}
@@ -84,18 +84,18 @@ function trainingDataPage(){
   const rows=t.datasets.map(d=>`<div class="studio-item">${icon(d.kind==='zip'?'vision':'data')}
     <div><b>${esc(d.name)}</b><small>${d.kind.toUpperCase()} · ${trainingSize(d.size)} · ${date(d.created*1000)}
     ${d.owner?' · '+esc(d.owner):''} · <span title="${esc(d.sha256)}">SHA-256 ${esc(d.sha256.slice(0,10))}</span></small>${d.workbench?wbLineage(d):''}</div>
-    ${d.kind==='csv'?studioLink('workbench?dataset='+d.id,'处理','workbench','text-btn'):''}
-    ${d.kind==='csv'&&d.workbench?.plan.task!=='unsupervised'?studioLink('automl?dataset='+d.id,'AutoML','automl','text-btn'):''}
-    ${studioLink('training?dataset='+d.id,'用于训练','arrow','btn small')}
+    ${d.kind==='csv'?studioLink('workbench?dataset='+d.id,names.workbench,'workbench','text-btn'):''}
+    ${d.kind==='csv'&&d.workbench?.plan.task!=='unsupervised'?studioLink('automl?dataset='+d.id,names.automl,'automl','text-btn'):''}
+    ${studioLink('training?dataset='+d.id,names.training,'arrow','btn small')}
     ${action('删除','studio-remove-data',d.id,'text-btn')}
   </div>`).join('');
   const samples=Object.entries(trainingSamples).map(([kind,sample])=>`<div class="studio-item">
     ${icon(kind==='image'?'vision':'data')}<div><b>${sample.name}</b><small>${sample.info}</small></div>
-    ${studioLink('training?algorithm='+sample.algorithm,'用于训练','arrow','btn small')}</div>`).join('');
+    ${studioLink('training?algorithm='+sample.algorithm,names.training,'arrow','btn small')}</div>`).join('');
   const add=t.enabled?action(icon('upload')+' 导入数据集','studio-save-data','','btn primary'):'';
-  return heading('数据集管理','上传数值表格、文本、序列窗口或分类图片，选择算法后可在训练前检查分布。',studioLink('workbench','数据处理工作台','workbench','btn')+add)+`<div class="studio">${trainingAlert()}
+  return heading(names['training-data'],'上传数值表格、文本、序列窗口或分类图片，选择算法后可在训练前检查分布。',studioLink('workbench',names.workbench,'workbench','btn')+add)+`<div class="studio">${trainingAlert()}
     ${studioSection('训练数据集',rows||studioBlank('尚未保存训练数据','导入后可反复用于训练。仅使用一次的文件可以在新建训练时临时上传。','','data'),
-      state.can_evaluate?studioLink('datasets','前往评测题集','right'):'')}
+      state.can_evaluate?studioLink('datasets','前往'+names.datasets,'right'):'')}
     ${studioSection('内置样例',samples)}
   </div>`;
 }
@@ -124,8 +124,8 @@ function uploadTrainingData(){
 
 // Keep the live form in the DOM across polling, including file handles and IME composition.
 function trainingHeading(designing){
-  return designing?heading(names.designer,'',studioLink('training','配置训练','arrow','btn primary')):
-    heading('模型训练','',action(icon('guide')+' 训练向导','guide-topic','training','btn')+studioLink('jobs','训练任务','right','btn'));
+  return designing?heading(names.designer,'',studioLink('training',names.training,'arrow','btn primary')):
+    heading(names.training,'',action(icon('guide')+' 训练向导','guide-topic','training','btn')+studioLink('jobs','训练任务','right','btn'));
 }
 function trainingPage(){
   const replay=route.trainingOptions?.has('trial');
@@ -184,11 +184,11 @@ function trainingPage(){
         <div class="studio-submit"><small>单次运行上限 30 分钟</small>
           <button class="btn primary" type="submit" id="train-submit" disabled>${icon('run')} 提交训练</button></div>
       </section>
-      ${studioSection('训练资源','<div id="train-resource"></div>',studioLink('scheduler','队列','right'))}
+      ${studioSection('训练资源','<div id="train-resource"></div>',studioLink('scheduler',names.scheduler,'right'))}
       </div>
       <div class="studio training-side">
         <section class="studio-section" id="train-network" aria-label="网络结构"></section>
-        ${studioSection('算法说明','<div id="train-description"></div>',studioLink('algorithms','算法中心','right'))}
+        ${studioSection('算法说明','<div id="train-description"></div>',studioLink('algorithms',names.algorithms,'right'))}
         ${studioSection('验证方式','<div id="train-method"></div>')}
       </div>
     </form>`;

@@ -75,7 +75,7 @@ async function loadModelComparison(next,requested){
   else next.modelComparison=await api('/api/training/compare/'+pair.join('/'));
 }
 function modelComparisonPage(){
-  const back=studioLink('registry','返回模型管理','','btn');
+  const back=studioLink('registry','返回'+names.registry,'','btn');
   const pair=state.modelComparison;
   if(!pair||pair.baseline.id!==route.modelPair[0]||pair.candidate.id!==route.modelPair[1])
     return heading('模型比较','',back)+(state.modelComparisonError?empty('暂时无法比较',state.modelComparisonError):'<div class="loading">正在核对验证集…</div>');

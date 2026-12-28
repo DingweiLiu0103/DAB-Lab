@@ -138,7 +138,7 @@ function protocolPage() {
       <li><b>Python 沙箱</b> ${state.capabilities?.python?'可在运行参数中启用，仅用于 ReAct 和 Plan-and-Execute。':'当前不可用。'} ${esc(state.capabilities?.python_runtime)}</li>
     </ul></div></details>
     <details data-preserve="protocol-runtime"><summary>复现与运行限制</summary><div class="protocol-content"><p>实验保留模型配置、提示、工具、参数、题目、评分答案及数据指纹。外部数据库需自行固定快照。温度为 0 也无法保证完全确定。</p><p>查询只读，最多返回 200 行。token 以接口返回值为准，未配置单价时不估算费用。服务重启后，可在中断实验的详情页继续运行。</p></div></details>
-    <details data-preserve="protocol-dab"><summary>官方 DAB 对齐范围</summary><div class="protocol-content"><p>官方题库锁定 GitHub 提交 <code>${esc(state.official_dab?.commit || '未知')}</code>。榜单题集为 12 组 54 题，仓库全题集为 17 组 104 题。可从双库 6 题或文件型 17 题试跑。含 Single-Pass SQL 时，榜单和仓库可选范围分别为 43 和 53 题。可用范围请查看<a href="#datasets">数据集</a>。</p><p>官方题目由固定版本的官方验证器评分，答案和验证器不进入模型提示。部分题目另做严格复核，结果仅供参考。严格复核只接受单值，附加说明、单位或输出对象可能导致分歧。自定义数据按数字容差、文本或集合匹配评分，与官方数据分开运行。</p><p>本工作台使用自定义 Agent 架构。部分题目和单次运行只说明对应样本的表现，不能直接与完整 DAB 榜单比较。Retail 仅用于自测。</p></div></details>
+    <details data-preserve="protocol-dab"><summary>官方 DAB 对齐范围</summary><div class="protocol-content"><p>官方题库锁定 GitHub 提交 <code>${esc(state.official_dab?.commit || '未知')}</code>。榜单题集为 12 组 54 题，仓库全题集为 17 组 104 题。可从双库 6 题或文件型 17 题试跑。含 Single-Pass SQL 时，榜单和仓库可选范围分别为 43 和 53 题。可用范围请查看<a href="#datasets">${names.datasets}</a>。</p><p>官方题目由固定版本的官方验证器评分，答案和验证器不进入模型提示。部分题目另做严格复核，结果仅供参考。严格复核只接受单值，附加说明、单位或输出对象可能导致分歧。自定义数据按数字容差、文本或集合匹配评分，与官方数据分开运行。</p><p>本工作台使用自定义 Agent 架构。部分题目和单次运行只说明对应样本的表现，不能直接与完整 DAB 榜单比较。Retail 仅用于自测。</p></div></details>
   </div>`;
 }
 

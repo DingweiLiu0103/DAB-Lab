@@ -156,13 +156,13 @@ function experimentStarter(){
   const start=!ready?action(icon('plus')+'配置第一个模型','add-model','','btn primary'):
     retail?action(icon('run')+'试跑一道示例题','quick-retail','','btn primary'):'';
   const cards=[
-    ['assistant','assistant','让助手出题','描述业务场景，生成可评分的题目'],
-    ['datasets','book','选择题集','导入表格、场景包或选用官方题库'],
-    ['models','model','管理模型',ready?`已配置 ${fmt(ready)} 个模型，可检查连接`:'配置接口、密钥和计费单价']
+    ['models','model',ready?`已配置 ${fmt(ready)} 个模型，可检查连接`:'配置接口、密钥和计费单价'],
+    ['datasets','book','导入表格、场景包或选用官方题库'],
+    ['assistant','assistant','描述业务场景，生成可评分的题目']
   ];
   return `<section class="panel starter">
     <header><section><h2>开始第一次评测</h2><p>${intro}</p></section>${start}</header>
-    <div>${cards.map(([id,symbol,title,desc])=>`<a href="#${id}">${icon(symbol)}<strong>${title}</strong><span>${desc}</span></a>`).join('')}</div>
+    <div>${cards.map(([id,symbol,desc])=>`<a href="#${id}">${icon(symbol)}<strong>${names[id]}</strong><span>${desc}</span></a>`).join('')}</div>
     <footer><span>无需密钥</span><a href="/demo" class="demo-link">查看示例报告 ${icon('arrow')}</a>
       ${action('创建示例草稿'+icon('arrow'),'sample-draft','','text-btn')}</footer>
   </section>`;

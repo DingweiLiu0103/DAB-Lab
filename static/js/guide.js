@@ -55,8 +55,8 @@ function welcomeNewUser(){
 function guideCenter(welcome=false){
   if(!state.can_evaluate){
     modal('使用引导',`<section class="guide-menu"><h3>从数据到模型</h3>
-      <p>在「数据集管理」保存表格或图片，也可以直接试用内置样例。</p>
-      <p>到「模型训练」选择算法和设备。提交后在「训练任务」查看进度，完成后到「模型管理」查看验证报告和下载权重。</p>
+      <p>在「${names['training-data']}」保存表格或图片，也可以直接试用内置样例。</p>
+      <p>到「${names.training}」选择算法和设备。提交后在「${names.jobs}」查看进度，完成后到「${names.registry}」查看验证报告和下载权重。</p>
       ${action('查看训练步骤','guide-topic','training','btn primary')}</section>`);
     markGuide();
     return;
@@ -138,10 +138,10 @@ function guideSteps(id){
   const steps={
     training:[
       ['#train-algorithm','选择训练算法','先确定分类、回归、聚类、降维或异常检测任务，再选择适合数据的算法。'],
-      ['#train-source','准备训练数据','可以选择内置样例，或在「数据处理工作台」整理表格。点击「检查训练数据」核对格式、样本分布与划分。'],
+      ['#train-source','准备训练数据','可以选择内置样例，或在「'+names.workbench+'」整理表格。点击「检查训练数据」核对格式、样本分布与划分。'],
       ['#train-network .studio-section-head','配置模型','检查算法参数。多层感知机分类和卷积网络还支持拖拽编辑网络结构。'],
       ['#train-device','选择计算设备','GPU 需要训练服务完成 CUDA 自检。当前不可用时可以选择 CPU。'],
-      ['#train-submit','检查后提交','引导不会提交任务。训练完成后，在模型管理中查看验证报告、下载权重。']
+      ['#train-submit','检查后提交','引导不会提交任务。训练完成后，在「'+names.registry+'」查看验证报告、下载权重。']
     ],
     workspace:[
       ['#rail [data-nav=models]','连接被测模型','在模型连接页添加模型、测试接口。点击高亮的入口可直接前往，或用下一步继续参观。'],

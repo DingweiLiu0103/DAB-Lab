@@ -69,6 +69,8 @@ async function exercise(page,base,code,images,checkWeights,excel,deviceId){
   await page.fill('#confirm',password);
   await click('#login-submit');
   await page.waitForSelector('.overview .device-status.online');
+  assert.deepEqual(await page.locator('#workspace-nav .nav-caption span').allTextContents(),
+    ['数据准备','小模型训练','大模型评测','算力与运维','系统管理']);
   await shot('overview-empty');
   assert.equal((await page.request.get(base+'/api/state')).status(),200);
   const shell=await page.locator('#rail').elementHandle();
@@ -116,6 +118,7 @@ async function exercise(page,base,code,images,checkWeights,excel,deviceId){
   await click('.confusion-report summary');
   assert.equal(await page.locator('.confusion-report tbody tr').count(),2);
   await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
+  assert.equal(await page.locator('#workspace-nav [aria-current=page]').getAttribute('data-nav'),'reports');
   await shot('validation');
   await navigate('reports');
   await page.waitForSelector('.activity-line[href^="#validation/"]');
@@ -469,6 +472,7 @@ async function exercise(page,base,code,images,checkWeights,excel,deviceId){
   assert.equal(await page.locator('.design-flow [data-kind=merge]').count(),2);
   await click('#tensor-toggle');
   assert.equal(await page.innerText('.show-tensors [data-node="1"] .tensor-size'),'16,384 个元素');
+  await shot('tensors');
   await click('#tensor-toggle');
   await click('.design-flow [data-layer="2"]');
   await page.fill('[data-field=channels]','12');
@@ -612,7 +616,14 @@ async function exercise(page,base,code,images,checkWeights,excel,deviceId){
   await page.fill('#password',secret);
   await click('#login-submit');
   await page.waitForSelector('.overview');
-  assert.equal(await page.locator('[data-nav=experiments],[data-nav=users]').count(),0);
+  assert.equal(await page.locator('#workspace-nav [data-nav]').count(),12);
+  assert.equal(await page.locator('#workspace-nav :is([data-nav=experiments],[data-nav=users],[data-nav=reports],'+
+    '[data-nav=etl],[data-nav=operations],[data-action=new],#agent-pending)').count(),0);
+  await page.goto(base+'/#reports');
+  await page.waitForURL(base+'/#home');
+  await page.goto(base+'/training');
+  await page.waitForSelector('[data-nav=training][aria-current=page]');
+  assert.equal(await page.innerText('#main h1'),'手动训练');
   assert.equal((await page.request.get(base+'/api/state')).status(),403);
   assert.equal((await page.request.get(base+'/api/training').then(r=>r.json())).jobs.length,0);
   assert.deepEqual(await page.request.get(base+'/api/training/submissions/'+submission).then(r=>r.json()),{});

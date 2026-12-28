@@ -334,7 +334,7 @@ function datasetsPage() {
   const error=state.official_dab?.error;
   const noMatch=datasetView.scope==='recent'&&!state.recent_dataset_ids?.length?'完成一次评测后，这里会显示最近使用的题集。':
     datasetView.scope==='mine'&&!rows.some(r=>publishedScenario(r.data))?'用 AI 构建题集，核对并发布后即可在这里评测。':'请调整筛选条件或搜索词。';
-  return heading('数据集','',action('AI 构建题集','build-scenario')+importMenu()+action(icon('plus')+'新建实验','new','','btn primary'))+
+  return heading(names.datasets,'',action('AI 构建题集','build-scenario')+importMenu()+action(icon('plus')+'新建实验','new','','btn primary'))+
     '<div class="task-links">'+taskLinks()+'</div>'+draftShelf()+`<section class="panel ds-panel">
       ${datasetControls(rows,visible)}
       ${state.invoice_warning?'<div class="note error" role="alert">'+esc(state.invoice_warning)+'</div>':''}

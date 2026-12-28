@@ -10,12 +10,12 @@ const secondsText = n => n==null ? '—' : secondsValue(n)+' s';
 const date = v => v ? new Date(v).toLocaleString('zh-CN', {month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit'}) : '—';
 const json = value => JSON.stringify(value, null, 2);
 const names = {
-  operations:'服务器运维', etl:'数据接入与 ETL',
-  workbench:'数据处理工作台', automl:'AutoML 自动选模',
-  home:'工作台首页', 'training-data':'数据集管理', algorithms:'算法中心', designer:'模型编辑工作台', training:'模型训练', jobs:'训练任务',
-  registry:'模型管理', validation:'模型验证报告', experiments:'实验记录', assistant:'评测助手',
-  report:'实验报告', datasets:'评测题集', models:'模型连接', reports:'评测报告', protocol:'评测说明',
-  compute:'GPU 监控', scheduler:'资源调度', users:'用户管理', settings:'系统设置'
+  operations:'服务器运维', etl:'ETL 工作流与批次',
+  workbench:'表格处理', automl:'自动选模',
+  home:'工作台首页', 'training-data':'训练数据集', algorithms:'算法库', designer:'网络结构设计', training:'手动训练', jobs:'训练任务',
+  registry:'已训练模型', validation:'模型验证报告', experiments:'实验记录', assistant:'评测助手',
+  report:'实验报告', datasets:'评测题集', models:'模型连接', reports:'报告中心', protocol:'评测说明',
+  compute:'算力监控', scheduler:'队列与配额', users:'用户管理', settings:'系统设置'
 };
 const thinkingNames={default:'接口默认',off:'关闭思考',on:'开启思考',compare:'开关对比'};
 const thinkingLabel=c=>c.thinking_mode==='level'?'思考等级 '+(c.thinking_level||'—'):thinkingNames[c.thinking_mode]||thinkingNames.default;

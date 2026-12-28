@@ -39,7 +39,7 @@ function autoMLPage(){
   const budget=`<div class="auto-count" id="auto-count" aria-live="polite"></div>
       <p>每组参数使用相同的训练集内分折。按各折均值排名，分数相同时优先选择波动较小的配置，再按试验顺序决定。仅对最佳配置做最终留出评估。</p>
       <small>搜索只占一个队列名额，只保存最佳模型。scikit-learn 和提升树使用 CPU，PyTorch 模型可选择 GPU。</small>`;
-  return heading(names.automl,'比较算法和参数，用交叉验证选择一个模型。',studioLink('workbench','数据处理工作台','workbench','btn'))+
+  return heading(names.automl,'AutoML 比较不同算法和参数，用交叉验证选择一个模型。',studioLink('workbench',names.workbench,'workbench','btn'))+
     `<form class="studio lab-tools" id="automl-form">
       <div id="auto-notice"></div>
       <div id="auto-settings" class="auto-layout">
@@ -294,12 +294,12 @@ function syncAutoML(){
     task.disabled=!!plan;
     $('#auto-split-hint').textContent=plan?.group?
       '按「'+plan.group+'」分组留出，每折同组样本不跨训练与验证。实际比例可能有偏差。':
-      '分类按类别分层随机划分，回归随机划分。实体有多条记录时可先去工作台设置分组列。时间序列请另备独立测试集。';
+      '分类按类别分层随机划分，回归随机划分。实体有多条记录时可先在「'+names.workbench+'」设置分组列。时间序列请另备独立测试集。';
     const next=plan?.task||prev?.task||task.value;
     if(next!==task.value||prev||!metric.options.length){task.value=next;setMethods(prev);}
     $('#auto-input-hint').textContent=plan?wbTrainingInfo(saved.workbench):
       !source.value?'原数据或搜索记录不可用，请重新选择。':source.value==='sample'?trainingSamples[task.value].info+' · 合成样例':
-      '首行为列名，末列为目标，其余为特征。按训练部分填补数值缺失并编码类别。UTF-8 CSV，最大 16 MiB。目标在中间请先使用数据处理工作台。';
+      '首行为列名，末列为目标，其余为特征。按训练部分填补数值缺失并编码类别。UTF-8 CSV，最大 16 MiB。目标列不在末尾时，请先到「'+names.workbench+'」指定目标列。';
     invalidate();
   }
   function sources(){

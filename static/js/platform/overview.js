@@ -73,7 +73,7 @@ function reportIndexPage(){
     .sort((a,b)=>b.time-a.time);
   const filters=platformFilter([['all','全部'],['evaluation','评测实验'],['validation','训练验证']],'搜索报告');
   const demo='<a class="btn" href="/demo">查看示例报告</a>';
-  return heading('评测报告','评测实验沿用题集评分，训练验证按留出样本统计。',demo)+`<div class="studio">${filters}
+  return heading(names.reports,'评测实验沿用题集评分，训练验证按留出样本统计。',demo)+`<div class="studio">${filters}
     ${rows.length?`<div class="studio-section compact">${rows.map(r=>`<a class="activity-line" href="${esc(r.href)}">
       ${icon(r.kind==='validation'?'training':'report')}<div><b>${esc(r.name)}</b>
       <small>${r.kind==='validation'?'训练验证':'评测实验'} · ${esc(r.info)} · ${date(r.time)}</small></div>

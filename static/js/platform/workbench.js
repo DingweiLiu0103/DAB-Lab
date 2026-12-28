@@ -8,7 +8,7 @@ const wbUnary=new Set(['square','log1p','year','month','weekday']);
 const wbChoices=(items,value)=>Object.entries(items).map(([id,title])=>
   `<option value="${esc(id)}" ${String(value)===id?'selected':''}>${esc(title)}</option>`).join('');
 function workbenchPage(){
-  return heading(names.workbench,'从原始表格准备训练数据，检查结果后另存新版本。',studioLink('training-data','数据集管理','right','btn'))+
+  return heading(names.workbench,'从原始表格准备训练数据，检查结果后另存新版本。',studioLink('training-data',names['training-data'],'right','btn'))+
     `<div class="studio lab-tools" id="workbench">
       <div id="wb-notice"></div>
       <section class="studio-section studio-form wb-source">
@@ -21,7 +21,7 @@ function workbenchPage(){
       </section>
       <div id="wb-status" class="lab-status" role="status"></div>
       <div id="wb-intro" class="lab-intro">
-        ${[['data','查看数据质量','识别空值、重复行与异常分布，查看数值列相关性。'],['workbench','准备特征','选择目标、保留列和派生字段。原表不会被更改。'],['automl','选择训练方式','预览新表，进入 AutoML 自动选模或手动配置训练。']].map(([glyph,title,body],i)=>
+        ${[['data','查看数据质量','识别空值、重复行与异常分布，查看数值列相关性。'],['workbench','准备特征','选择目标、保留列和派生字段。原表不会被更改。'],['automl','选择训练方式',`预览新表后，选择「${names.training}」或「${names.automl}」。`]].map(([glyph,title,body],i)=>
           `<section class="studio-section"><span class="studio-symbol">${icon(glyph)}</span><h2>${i+1}　${title}</h2><p>${body}</p></section>`).join('')}
       </div>
       <div id="wb-steps" hidden class="lab-steps" role="group" aria-label="数据处理步骤">
@@ -252,7 +252,7 @@ function wbTrainingInfo(lineage){
   if(p.outliers==='iqr')choices.push('IQR 裁剪');
   if(p.select_k)choices.push('最多 '+p.select_k+' 个编码特征');
   if(p.balance!=='none')choices.push(p.balance==='random'?'随机过采样':'SMOTE');
-  return '数据处理工作台 · '+wbTasks[p.task]+(p.target?' · 目标「'+p.target+'」':'')+(p.group?' · 按「'+p.group+'」分组':'')+' · '+choices.join('、');
+  return names.workbench+' · '+wbTasks[p.task]+(p.target?' · 目标「'+p.target+'」':'')+(p.group?' · 按「'+p.group+'」分组':'')+' · '+choices.join('、');
 }
 function wbPrepared(result,title){
   const {lineage:l,profile,table,target_copies}=result,p=l.plan;
@@ -262,7 +262,7 @@ function wbPrepared(result,title){
       <small>预览保留约 10 分钟。保存占一个数据集名额，不会自动训练。导出的 CSV 保留待训练时处理的空值和类别。</small>
       <div class="studio-submit"><button class="btn" type="button" data-wb-edit>修改方案</button><div class="studio-actions">
         <button class="btn ${p.task==='unsupervised'?'primary':''}" type="button" id="wb-save">保存新版本</button>
-        ${p.task!=='unsupervised'?`<button class="btn primary" type="button" id="wb-auto">保存并配置 AutoML ${icon('arrow')}</button>`:''}
+        ${p.task!=='unsupervised'?`<button class="btn primary" type="button" id="wb-auto">保存并进入${names.automl} ${icon('arrow')}</button>`:''}
       </div></div><div id="wb-save-error" class="inline-error" role="alert"></div>
     </div>`;
   return `<dl class="lab-metrics">${stats.map(([label,n])=>`<div><dt>${label}</dt><dd>${fmt(n)}</dd></div>`).join('')}</dl>
@@ -276,9 +276,9 @@ function wbPrepared(result,title){
 }
 
 function wbLinks(id,lineage){
-  const automl=lineage.plan.task!=='unsupervised'?studioLink('automl?dataset='+id,'配置 AutoML','arrow','btn primary small'):'';
+  const automl=lineage.plan.task!=='unsupervised'?studioLink('automl?dataset='+id,names.automl,'arrow','btn primary small'):'';
   const download=lineage.csv_export?`<a class="text-btn" href="/api/training/datasets/${esc(id)}/csv" download>下载 CSV</a>`:'<small>含疑似公式的内容，已停用 CSV 下载</small>';
-  return `<div class="studio-actions">${download}${studioLink('training?dataset='+id,'手动训练','arrow','btn small')}${automl}</div>`;
+  return `<div class="studio-actions">${download}${studioLink('training?dataset='+id,names.training,'arrow','btn small')}${automl}</div>`;
 }
 function wbLineage(d){
   const l=d.workbench,p=l.plan;

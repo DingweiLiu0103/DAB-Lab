@@ -70,7 +70,7 @@ function bankSummary(groups,total) {
   return {count:official?total:count,available,complete,official,mongo};
 }
 function datasetChoices(bank) {
-  const names={...sourceNames,plain:'官方 DAB · 无提示'};
+  const labels={...sourceNames,plain:'官方 DAB · 无提示'};
   const sources=[...new Set(bank.groups.map(d=>d.source))];
   const invoices=bank.groups.filter(d=>d.source==='invoice');
   const first=invoices.find(d=>d.initial)||invoices[0];
@@ -83,8 +83,8 @@ function datasetChoices(bank) {
     categories.push(...bank.groups.filter(g=>g.source==='plain').map(g=>({...g,source:'official'})));
   }
   return `<div class="form-section bank-heading"><span>数据集分类 <small>仅运行当前分类</small></span>
-    <select id="data-source" hidden aria-label="当前题库">${sources.map(key=>`<option value="${key}" ${key===bank.source?'selected':''}>${names[key]}</option>`).join('')}</select>
-    ${action('管理数据集','manage-bank','','text-btn')}</div>
+    <select id="data-source" hidden aria-label="当前题库">${sources.map(key=>`<option value="${key}" ${key===bank.source?'selected':''}>${labels[key]}</option>`).join('')}</select>
+    ${action('管理'+names.datasets,'manage-bank','','text-btn')}</div>
     ${categoryStrip(categories,bank.source==='plain'?'official':bank.source,true)}
     <div class="bank-controls">
       ${scopePicker()}
@@ -281,7 +281,7 @@ function bindQuestionBank(bank,onChange) {
     if(source.value==='table')limit.push('题目和表结构将发往所选接口。使用智能体时还会发送查询结果，请确认数据可共享。');
     if(source.value==='text')limit.push('待测模型只收到题目和输出格式。标准答案保存在工作区。');
     if(!totals.available)limit.push(totals.official&&!bank.diagnostic&&state.official_dab?.presets?.length?
-      '可在「题集预设」选择双库试跑，或到「管理数据集」接入其他数据。':'当前没有已就绪的数据集，请先在「管理数据集」中接入。');
+      '可在「题集预设」选择双库试跑，或到「'+names.datasets+'」接入其他数据。':'当前没有已就绪的数据集，请先在「'+names.datasets+'」中接入。');
     const available=filtered?availableMatches:usable;
     $('#bank-progress').innerHTML=`<span>${filtered?'筛选后可选':available<totals.count?'当前可选':'可选'} ${available} 题</span>${!count?'<b>已选 0 题</b>':''}`;
     $('#bank-instruction').textContent=filtered?'勾选只影响匹配题':source.value==='invoice'?'每份票据 1 题 · 一次识别 '+Object.keys(selectedInvoice()?.fields||{}).length+' 个字段':

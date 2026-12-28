@@ -144,6 +144,24 @@ async function run(){
     await visible('#dialog[open] #guide-welcome');
     await click('#close-dialog');
     await visible('.overview');
+    for(const [id,label] of Object.entries({
+      reports:'报告中心',etl:'ETL 工作流与批次','training-data':'训练数据集',
+      workbench:'表格处理',algorithms:'算法库',designer:'网络结构设计',
+      training:'手动训练',automl:'自动选模',registry:'已训练模型',
+      datasets:'评测题集',compute:'算力监控',scheduler:'队列与配额'
+    })){
+      const link=page.locator('#workspace-nav [data-nav="'+id+'"]');
+      assert.equal(await link.getAttribute('href'),'#'+id);
+      assert.equal(await link.getAttribute('aria-label'),label);
+      assert.equal(await link.getAttribute('title'),label);
+      assert.equal(await link.innerText(),label);
+      await link.click();
+      await page.locator('#workspace-nav [data-nav="'+id+'"][aria-current="page"]').waitFor();
+      assert.equal(await page.locator('#main h1').first().innerText(),label);
+      assert.ok((await page.title()).endsWith(' · '+label));
+    }
+    await click('[data-nav=home]');
+    await visible('.overview');
     await click('[data-nav=experiments]');
     await visible('.starter');
     await shot('starter');

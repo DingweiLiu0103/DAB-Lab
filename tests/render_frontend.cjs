@@ -173,7 +173,8 @@ vm.runInContext(`
   state={...state,can_evaluate:false,experiments:[]};
   const memberHome=overviewPage();
   assert.match(memberHome,/查看训练步骤/);
-  assert.doesNotMatch(memberHome,/新建实验|实验记录|评测报告|查看示例报告/);
+  assert.doesNotMatch(memberHome,/新建实验|实验记录|评测报告|报告中心|查看示例报告/);
+  assert.ok(!memberHome.includes('href="#reports"'));
   state=adminState;
   views.reportIndex=reportIndexPage();
   assert.ok(views.reportIndex.includes('#report/batch1'));

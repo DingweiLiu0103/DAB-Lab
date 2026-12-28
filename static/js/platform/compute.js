@@ -23,7 +23,7 @@ function computePage(){
     ${worker.vram?resourceMeter('显存',worker.vram_used,worker.vram):'<p>设备未报告显存使用量。</p>'}
     <p>显示分配给训练容器的 GPU 整卡读数，包含其他进程的占用。</p>`:
     studioBlank(worker?'未检测到可用 GPU':'暂无设备读数',worker?'当前可用 CPU 训练。启用 GPU 需要主机驱动、NVIDIA 容器支持和 GPU 版训练镜像。':'等待训练服务启动后自动检测。','','compute');
-  return heading('GPU 监控','',action(icon('replay')+' 刷新','refresh')+studioLink('scheduler','资源调度','right','btn'))+
+  return heading(names.compute,'',action(icon('replay')+' 刷新','refresh')+studioLink('scheduler',names.scheduler,'right','btn'))+
     `<div class="studio">
     ${t.enabled?trainingAlert():''}
     <div class="training-pair">
@@ -67,11 +67,11 @@ function schedulerPage(){
     <div><a href="#jobs/${job.id}" class="studio-title">${esc(job.config.name)}</a>
     <small>${algorithmName(job)} · ${job.config.device.toUpperCase()} · ${jobProgress(job)}</small></div>
     ${trainingBadge(job)}${manage&&job.position>1?action('移至队首','studio-first',job.id,'btn small'):''}</div>`).join('');
-  return heading('资源调度','',toggle+trainingLink())+`<div class="studio">
+  return heading(names.scheduler,'',toggle+trainingLink())+`<div class="studio">
     ${trainingAlert()}
     ${studioSection('训练队列',`<div class="queue-stats"><span>运行中 <b>${t.running?1:0} / 1</b></span><span>排队中 <b>${fmt(t.waiting)}</b></span>
       <span>任务容量 <b>${fmt((t.running?1:0)+(t.waiting||0))} / 5</b></span></div>
-      ${queue||studioBlank(state.admin?'队列为空':'你没有排队或运行中的任务','提交的任务将在这里显示。','','jobs')}`,studioLink('compute','GPU 监控','right'))}
+      ${queue||studioBlank(state.admin?'队列为空':'你没有排队或运行中的任务','提交的任务将在这里显示。','','jobs')}`,studioLink('compute',names.compute,'right'))}
     ${quotaSummary(t.capacity,manage)}
     ${studioSection('调度规则',`<p>当前工作区一次运行一个训练任务，每个任务最长 30 分钟。默认按提交时间排队。暂停调度只影响未开始的任务，已运行的任务会继续。</p>
       <p>${state.admin?'可以将等待中的任务移至队首，正在运行的任务不受影响。':'队列容量为全工作区统计，只列出自己的任务。'}</p>`)}

@@ -148,7 +148,7 @@ function newExperiment(clone,batch=[],datasetId=null,benchmark=null,options={}) 
   const firstReady=benchmark?.id||models.find(m=>m.has_key&&!sources.some(d=>authorMatch(d,m)))?.id||models.find(m=>m.has_key)?.id;
   if (!bank.groups.length) {
     const message='请先安装官方数据集或导入本地题目。';
-    modal('新建实验',experimentModes()+'<div>'+empty('准备实验',message,action('管理数据集','setup','datasets','btn primary'))+'</div>');
+    modal('新建实验',experimentModes()+'<div>'+empty('准备实验',message,action('管理'+names.datasets,'setup','datasets','btn primary'))+'</div>');
     return;
   }
   const cfg=options.retest?.config||clone?.config||(benchmark?.quickRetail||target?.source==='scenario-table'?{architecture:'single'}:{}), available=state.capabilities?.python;

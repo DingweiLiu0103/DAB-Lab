@@ -33,13 +33,13 @@
 | --- | --- | --- |
 | Investigate a tie between two models | Follow the [guided demo](http://127.0.0.1:8770/demo#guide) and compare their SQL | Any setup, no login or API key |
 | Train and download a classifier | Click **新建训练** and run the [binary classification sample](#train-your-first-classifier) for four epochs | Training worker on CPU |
-| Import a PostgreSQL batch | Open **数据接入与 ETL** and [run the synthetic orders workflow](docs/etl.md#demo). Use the verified snapshot for training or a question set draft | Full workspace administrator and optional ETL services |
+| Import a PostgreSQL batch | Open **数据准备 → ETL 工作流与批次** and [run the synthetic orders workflow](docs/etl.md#demo). Use the verified snapshot for training or a question set draft | Full workspace administrator and optional ETL services |
 | Select a model for a table | [Prepare the data and run AutoML](#try-automl-on-customer-churn) | Training worker and a sample, CSV or XLSX file |
 | Compare LLMs | [Try one question](#run-your-first-evaluation), then use [your own scenarios](#build-a-dataset-for-your-team) or [benchmark tasks](#evaluation-tasks) | A model endpoint, which may incur charges |
 
-Open **最近任务** for job details and evaluation results. **算力概览** shows hardware and queue status. **常用工具** links to the algorithm catalog, AutoML and guided tours. Training continues on the server after you close the browser.
+Open **最近任务** for job details and evaluation results. **算力概览** shows hardware and queue status. **常用工具** links to the algorithm catalog, AutoML, reports and guided tours. Training continues on the server after you close the browser.
 
-The administrator manages members, schedules training and runs evaluations. Training members share compute and can only access their own training data, jobs, models and validation reports.
+In the full workspace, the administrator manages members, schedules training and runs evaluations. Training members share compute and can only access their own training data, jobs, models and validation reports.
 
 ![Dashboard showing recent jobs, compute usage and shortcuts](docs/screenshots/platform.png)
 
@@ -105,13 +105,13 @@ With the worker enabled you can use the built-in sample without a model API key,
 1. Click **新建训练** on the dashboard, name the job and select **分类 → 逻辑回归** (logistic regression) and **内置样例 · 数值二分类** (binary classification).
 2. Click **检查训练数据** to inspect the split. Choose CPU, set the epoch count to 4, keep the default learning rate and click **提交训练**.
 3. Open **训练任务** to check loss and validation accuracy. The built-in sample has 480 training rows and 120 validation rows, split by class.
-4. Download the final epoch’s `.pt` weights under **模型管理**. The [validation report](docs/screenshots/training-validation.png) shows precision, recall and F1 by class. Click **导出指标** to export JSON with the confusion matrix.
+4. Download the final epoch’s `.pt` weights under **已训练模型**. The [validation report](docs/screenshots/training-validation.png) shows precision, recall and F1 by class. Click **导出指标** to export JSON with the confusion matrix.
 
 ### Try AutoML on customer churn
 
-1. In **模型开发 → [数据处理工作台](docs/training.md#数据处理工作台)**, choose **示例 · 客户流失分类** and click **分析数据**. The 303 rows include three duplicates and some missing spending amounts.
+1. In **数据准备 → [表格处理](docs/training.md#表格处理)**, choose **示例 · 客户流失分类** and click **分析数据**. The 303 rows include three duplicates and some missing spending amounts.
 2. Open **清洗与特征**. Set **客户流失** as the classification target and exclude the customer ID. To add average order value, use **添加特征** to divide spending by order count. Click **生成处理预览** and check the retained rows and columns.
-3. Click **保存并配置 AutoML** to save a new version and keep the source table intact. Name the job, select **宏平均 F1** (macro F1) and keep the recommended algorithms. Click **预览搜索计划** to review the budget and number of fits, then **开始自动选模** to start.
+3. Click **保存并进入自动选模** to save a new version and keep the source table intact. Name the job, select **宏平均 F1** (macro F1) and keep the recommended algorithms. Click **预览搜索计划** to review the budget and number of fits, then **开始自动选模** to start.
 4. Open **训练任务** to see the leaderboard. AutoML ranks configurations by their mean score across three or five folds of the training set and refits the winner on the full training set. **Only the winning model is evaluated on the final holdout.** [Search strategies and metrics](docs/training.md#automl-自动选模)
 
 | Inspect distributions and correlations | Compare cross-validation scores and the final holdout result |
@@ -122,7 +122,7 @@ AutoML supports 28 tabular classifiers and 28 tabular regressors. For Excel, the
 
 ### Choose an algorithm and input format
 
-Filter the [algorithm catalog](docs/screenshots/training-algorithms-text.png) (**算法中心**) by task, data type and framework. Check **运行环境** for CPU or GPU support, then click **使用此算法** to configure training. The catalog lists **100 task and estimator combinations** across classification (46), regression (35), clustering (7), dimensionality reduction (7) and anomaly detection (5). Methods available for both classification and regression count once per task. [Input formats and limits](docs/training.md#算法和输入格式)
+Filter the [algorithm catalog](docs/screenshots/training-algorithms-text.png) (**算法库**) by task, data type and framework. Check **运行环境** for CPU or GPU support, then click **使用此算法** to configure training. The catalog lists **100 task and estimator combinations** across classification (46), regression (35), clustering (7), dimensionality reduction (7) and anomaly detection (5). Methods available for both classification and regression count once per task. [Input formats and limits](docs/training.md#算法和输入格式)
 
 | Data | Examples | Format |
 | --- | --- | --- |
@@ -132,9 +132,9 @@ Filter the [algorithm catalog](docs/screenshots/training-algorithms-text.png) (*
 | Image classification | CNN, residual and separable convolutional networks, ViT | ZIP with one folder per class, e.g. `cat/001.jpg` |
 | Unlabeled tables | K-Means, DBSCAN, Gaussian mixtures, PCA, autoencoder, isolation forest, LOF, one-class SVM | CSV with no label column |
 
-Save CSV or ZIP files up to 16 MiB under **数据集管理**. Classification requires 2–50 classes with at least 5 samples per class. Tabular jobs support optional imputation and one-hot encoding. Randomly split classification and regression tasks can use three- or five-fold cross-validation inside the training partition.
+Save CSV or ZIP files up to 16 MiB under **训练数据集**. Classification requires 2–50 classes with at least 5 samples per class. Tabular jobs support optional imputation and one-hot encoding. Randomly split classification and regression tasks can use three- or five-fold cross-validation inside the training partition.
 
-Open **模型编辑工作台** (the [model editor](docs/training.md#编辑网络结构)) to build an MLP or CNN. Drag layers into the graph, edit dimensions, or create parallel branches. Drag **＋** to a later layer to add a skip connection. Switch to [张量视图](docs/screenshots/model-tensors.png) to inspect output shapes and element counts. Click **配置训练** to review the data and device before submitting. Use **复用配置** on a finished job to edit its architecture and train a new model.
+Open **小模型训练 → 网络结构设计** (the [model editor](docs/training.md#编辑网络结构)) to build an MLP or CNN. Drag layers into the graph, edit dimensions, or create parallel branches. Drag **＋** to a later layer to add a skip connection. Switch to [张量视图](docs/screenshots/model-tensors.png) to inspect output shapes and element counts. Click **手动训练** to review the data and device before submitting. Use **复用配置** on a finished job to edit its architecture and train a new model.
 
 ### Compare models and test on fresh data
 
@@ -142,7 +142,7 @@ Open **模型编辑工作台** (the [model editor](docs/training.md#编辑网络
 - **Independent testing** — Open **验证报告 → [独立测试集评估](docs/training.md#划分与验证)** and select a separate dataset. Verify feature order, the target column and sample provenance. Automatic checks can miss partial overlap or a mismatched target. Export the results within **10 minutes**.
 - **Offline prediction** — [Download the model for CPU inference](docs/training.md#复用权重). Treat model files as sensitive because they can retain training features.
 
-**评测报告** separates validation metrics from graded LLM experiments. LLM connections require a model API endpoint.
+**报告中心** (Reports), just below Home, separates validation metrics from graded LLM experiments. LLM connections require a model API endpoint.
 
 ## Run your first evaluation
 

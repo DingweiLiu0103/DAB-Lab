@@ -1,7 +1,7 @@
 // Keep ETL data in this visit only. Never auto-submit a start, stop or downstream import.
 function etlPage(){
   return heading(names.etl,'由 DolphinScheduler 调度 SeaTunnel 抽取数据。校验通过后，同一份快照可用于训练和出题。',
-    studioLink('workbench','数据处理工作台','right','btn'))+
+    studioLink('workbench',names.workbench,'right','btn'))+
     '<div class="studio" id="etl"><div class="loading">正在读取工作流…</div></div>';
 }
 
@@ -280,7 +280,7 @@ function syncEtl(){
       const actions={
         'etl-cancel':['cancel','停止任务',`向海豚申请停止 ${title} 的实例 #${run.instance}。本批次不再接收数据，请同步核对最终状态。`,'确认停止'],
         'etl-retry':['retry','重新运行',`为 ${title} 发起一次新的抽取，保留之前的记录。`,'确认重跑'],
-        'etl-training':['training','保存为训练集',note+'相同内容会复用管理员已有的数据集。保存后可进入数据处理工作台。','确认保存'],
+        'etl-training':['training','保存为训练集',note+'相同内容会复用管理员已有的数据集。保存后可进入「'+names.workbench+'」。','确认保存'],
         'etl-scenario':['scenario','创建题集草稿',note+'全部字段将写入本地表格草稿。默认关闭样例共享，不调用模型。','创建草稿']
       };
       if(!Object.hasOwn(actions,id))return;
