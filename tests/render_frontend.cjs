@@ -150,6 +150,26 @@ vm.runInContext(`
   assert.ok(views.workspaceHome.includes('href="#report/batch1"'));
   assert.ok(views.workspaceHome.includes('2 组配置'));
   const adminState=state;
+  {
+    const prepare='etl training-data workbench';
+    const train='algorithms designer training automl jobs registry';
+    const evaluate='models datasets experiments assistant protocol';
+    const manage='compute scheduler operations users settings';
+    const limited='home training-data workbench '+train+' compute scheduler settings';
+    for(const [admin,can_evaluate,training_enabled,order] of [
+      [true,true,true, ['home reports',prepare,train,evaluate,manage].join(' ')],
+      [true,true,false,['home reports',evaluate,prepare,train,manage].join(' ')],
+      [true,false,true,limited],
+      [false,false,true,limited]
+    ]){
+      const html=workspaceNavHtml({admin,can_evaluate,training_enabled});
+      const ids=Array.from(html.matchAll(/data-nav="([^"]+)"/g),m=>m[1]);
+      assert.equal(ids.join(' '),order);
+      assert.equal(new Set(ids).size,ids.length);
+      assert.equal((html.match(/data-action="new"/g)||[]).length,Number(can_evaluate));
+      assert.equal(html.includes('aria-label="大模型评测"'),can_evaluate);
+    }
+  }
   state={...state,can_evaluate:false,experiments:[]};
   const memberHome=overviewPage();
   assert.match(memberHome,/查看训练步骤/);

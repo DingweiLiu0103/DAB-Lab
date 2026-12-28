@@ -6,12 +6,22 @@ const platformPages={
   jobs:jobsPage, registry:registryPage, validation:validationPage, reports:reportIndexPage,
   compute:computePage, scheduler:schedulerPage, users:usersPage, settings:platformSettingsPage
 };
-const workspaceGroups=[
-  ['模型开发',['etl','training-data','workbench','algorithms','designer','training','automl','jobs','registry']],
-  ['模型评测',['experiments','assistant','datasets','models','reports','protocol']],
-  ['算力中心',['compute','operations','scheduler']],
-  ['系统管理',['users','settings']]
-];
+function workspaceNavHtml(workspace){
+  const data=['数据准备',['etl','training-data','workbench']];
+  const train=['小模型训练',['algorithms','designer','training','automl','jobs','registry']];
+  const evaluate=['大模型评测',['models','datasets','experiments','assistant','protocol']];
+  const groups=workspace.training_enabled?[data,train,evaluate]:[evaluate,data,train];
+  groups.push(['算力与运维',['compute','scheduler','operations']],['系统管理',['users','settings']]);
+  const allowed=page=>canVisit(page,workspace);
+  const top=['home','reports'].filter(allowed).map(workspaceLink).join('');
+  return top+groups.map(([title,items])=>{
+    const visible=items.filter(allowed);
+    if(!visible.length)return '';
+    const add=visible.includes('experiments')?`<button type="button" data-action="new" title="新建实验" aria-label="新建实验">${icon('plus')}</button>`:'';
+    return `<div class="nav-group" role="group" aria-label="${title}">
+      <div class="nav-caption"><span>${title}</span>${add}</div>${visible.map(workspaceLink).join('')}</div>`;
+  }).join('');
+}
 Object.assign(paths,{
   operations:'M3 4h18v16H3zM7 9l3 3-3 3m6 0h4',
   workbench:'M3 4h18v6H3zM3 10h8v10H3zM15 14h6m-3-3v6m-3 3h6',
@@ -47,15 +57,7 @@ function workspaceLink(page){
 }
 function syncWorkspaceNav(){
   const nav=$('#workspace-nav');
-  if(!nav.children.length){
-    nav.innerHTML=workspaceLink('home')+workspaceGroups.map(([title,items])=>{
-      const visible=items.filter(page=>canVisit(page,state));
-      if(!visible.length)return '';
-      const add=title==='模型评测'?`<button type="button" data-action="new" title="新建实验" aria-label="新建实验">${icon('plus')}</button>`:'';
-      return `<div class="nav-group" role="group" aria-label="${title}">
-        <div class="nav-caption"><span>${title}</span>${add}</div>${visible.map(workspaceLink).join('')}</div>`;
-    }).join('');
-  }
+  if(!nav.children.length)nav.innerHTML=workspaceNavHtml(state);
   $('.rail-history').hidden=!state.can_evaluate||!state.experiments.length;
   const pending=$('#job-pending'),total=activeTrainingJobs().length;
   pending.hidden=!total;
