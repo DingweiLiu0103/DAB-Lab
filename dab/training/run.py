@@ -191,7 +191,9 @@ def fit_torch(config, prepared, report, cv=None, search=None):
                 predicted = predicted.argmax(axis=1)
             if task == 'regression':
                 predicted = predicted[:, 0].astype('float64') * meta['target_scale'] + meta['target_mean']
-            metrics, extra = scores(task, expected, predicted, meta['classes'], evidence=evidence)
+            metrics, extra = scores(
+                task, expected, predicted, meta['classes'], evidence=evidence, validation=report is not None
+            )
         history.append(dict(epoch=epoch, loss=total / len(order), **metrics))
         if report:
             report(history)

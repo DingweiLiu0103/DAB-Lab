@@ -19,6 +19,7 @@
   <a href="#run-your-first-evaluation">Evaluate an LLM</a> ·
   <a href="#reading-a-comparison-report">Reports</a> ·
   <a href="docs/docker.md">Docker</a> ·
+  <a href="docs/etl.md">DolphinScheduler and SeaTunnel</a> ·
   <a href="docs/training.md">Linux and GPU training</a> ·
   <a href="docs/agents.md">Assistant and tool API</a> ·
   <a href="docs/usage.md">Usage guide</a> ·
@@ -32,6 +33,7 @@
 | --- | --- | --- |
 | Investigate a tie between two models | Follow the [guided demo](http://127.0.0.1:8770/demo#guide) and compare their SQL | Any setup, no login or API key |
 | Train and download a classifier | Click **新建训练** and run the [binary classification sample](#train-your-first-classifier) for four epochs | Training worker on CPU |
+| Import a PostgreSQL batch | Open **数据接入与 ETL** and [run the synthetic orders workflow](docs/etl.md#demo). Use the verified snapshot for training or a question set draft | Full workspace administrator and optional ETL services |
 | Select a model for a table | [Prepare the data and run AutoML](#try-automl-on-customer-churn) | Training worker and a sample, CSV or XLSX file |
 | Compare LLMs | [Try one question](#run-your-first-evaluation), then use [your own scenarios](#build-a-dataset-for-your-team) or [benchmark tasks](#evaluation-tasks) | A model endpoint, which may incur charges |
 

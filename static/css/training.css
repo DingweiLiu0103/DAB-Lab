@@ -62,7 +62,15 @@
 .epoch-log{margin-top:16px}
 .epoch-log summary{color:var(--accent);font-weight:500}
 .epoch-log .table-wrap{max-height:340px;margin-top:12px}
-#dialog:has(#test-report){width:min(980px,calc(100vw - 24px))}
+#assessment-center,#assessment-table,#assessment-samples{min-width:0;overflow-wrap:anywhere}
+#assessment-center select{max-width:100%}
+#assessment-table small{display:block;margin:4px 0}
+#assessment-table .studio-danger{margin-left:14px}
+#assessment-table .validation-table td{vertical-align:middle}
+#assessment-table .validation-table td:first-child{min-width:140px}
+#assessment-samples .table-wrap{margin-top:12px}
+#assessment-samples td{overflow-wrap:anywhere;white-space:normal}
+#dialog:has(#test-report,#assessment-center){width:min(980px,calc(100vw - 24px))}
 .validation-table td:first-child{overflow-wrap:anywhere;white-space:normal}
 .studio .validation-table :is(th,td):not(:first-child){text-align:right}
 .studio .validation-table{min-width:630px}

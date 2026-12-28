@@ -70,15 +70,38 @@ async function run(){
       assert.match(await page.textContent('#ops-host'),/lab@target/);
     };
     await connect();
-    await page.click('#ops-check');
-    await page.waitForSelector('#ops-results .ops-check');
-    assert.equal(await page.locator('#ops-results .ops-check').count(),8);
-    await page.waitForSelector('#ops-stats svg');
-    await shot('health');
-    await page.click('[data-ops-tab=monitor]');
-    await page.waitForSelector('#ops.ops-expanded #ops-stats svg');
-    assert.ok(await page.isHidden('#ops-health'));
-    await page.click('[data-ops-tab=files]');
+    const only=process.env.OPS_SFTP_ONLY==='1';
+    if(only){
+      assert.equal(await page.locator('[data-ops-tab]:visible').count(),1);
+      assert.ok(await page.isHidden('#ops-monitor'));
+    }else{
+      await page.click('#ops-check');
+      await page.waitForSelector('#ops-results .ops-check');
+      assert.equal(await page.locator('#ops-results .ops-check').count(),8);
+      await page.waitForSelector('#ops-stats svg');
+      await shot('health');
+      const identity=await page.evaluate(()=>{
+        const original=state.training;
+        const card='GPU-12345678-aaaa-bbbb-cccc-123456789000';
+        const metrics=opsMetrics();
+        try{
+          state.training={worker:{gpu_uuid:card}};
+          metrics({time:1,system:'test',gpus:[
+            {name:'A',index:'1',uuid:card,load:37,memory:[10,100]},
+            {name:'A',index:'0',uuid:card.slice(0,-1)+'1',load:null,memory:null},
+            {name:'B',index:'2',uuid:null,load:null,memory:null}
+          ]});
+          return document.querySelector('#ops-stats').textContent;
+        }finally{state.training=original;metrics(null);}
+      });
+      assert.match(identity,/训练容器同一设备/);
+      assert.match(identity,/与训练设备不同/);
+      assert.match(identity,/无法核对训练设备/);
+      await page.click('[data-ops-tab=monitor]');
+      await page.waitForSelector('#ops.ops-expanded #ops-stats svg');
+      assert.ok(await page.isHidden('#ops-health'));
+      await page.click('[data-ops-tab=files]');
+    }
     await page.waitForSelector('#ops-list .ops-item');
     const upload={name:'说明.txt',mimeType:'text/plain',buffer:Buffer.from('中文')};
     await page.setInputFiles('#ops-pick',upload);
@@ -102,6 +125,27 @@ async function run(){
     await page.locator('.ops-item').filter({hasText:upload.name}).getByText('下载').click();
     assert.equal((await dl).suggestedFilename(),upload.name);
     await shot('files');
+    if(only){
+      compose('exec','-T','-u','lab','target','sh','-c','cd /home/lab/work && ln -s /tmp link && ln README.txt hard');
+      const {session}=await (await op(me,'connect',{password:admin.password})).json();
+      const own=(action,path,extra={})=>op(me,action,{session,path,...extra});
+      for(const [action,path,extra] of [
+        ['open',''],['sample',''],['list','../'],['read','hard'],['write','link/test',{content:'YQ=='}],
+        ['delete','说明.txt'],['write','说明.txt',{content:'YQ=='}],
+        ['write','large',{content:Buffer.alloc(2097153).toString('base64')}]
+      ])assert.equal((await own(action,path,extra)).status(),400,action+path);
+      assert.equal((await own('mkdir','dir')).status(),200);
+      assert.equal((await own('rename','dir',{name:'renamed'})).status(),200);
+      assert.equal((await own('delete','renamed',{confirm:'renamed'})).status(),200);
+      compose('exec','-T','-u','lab','target','python','-c',
+        'import zipfile; zipfile.ZipFile("/home/lab/work/a.zip","w").writestr("a/b","ok"); zipfile.ZipFile("/home/lab/work/b.zip","w").writestr("../bad","no")');
+      assert.equal((await own('extract','a.zip')).status(),200);
+      assert.equal((await own('read','a.zip.unpacked/a/b')).status(),200);
+      assert.equal((await own('extract','b.zip')).status(),400);
+      assert.deepEqual(errors,[]);
+      console.log('PASS SFTP-only OpenSSH files, conflicts, paths, limits, ZIP, forbidden shell and probes');
+      return;
+    }
     await page.click('[data-ops-tab=shell]');
     await page.click('#ops-open');
     const frame=page.frameLocator('#ops-panes iframe').first();

@@ -10,6 +10,7 @@ import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+from dab import etl
 from dab import storage as s
 from dab.agents import transport, workspace
 from dab.datasets import catalog, databases, invoice, official_dab
@@ -28,7 +29,7 @@ from dab.evaluation.experiments import (
 from dab.models import benchmark, connections, providers
 from dab.reports import analysis_report, demo, history_report, retest, summary_report, trials
 from dab.scenarios import agent, bridge, exchange, verification, workshop
-from dab.training import checks, queue
+from dab.training import assessments, checks, queue
 from dab.training.catalog import public_catalog
 
 from . import assets, auth, operations
@@ -91,6 +92,7 @@ class Server(ThreadingHTTPServer):
         super().__init__(address, handler)
         self.accounts = auth.Accounts(s.DATA, self.server_port)
         self.operations = operations.Bridge()
+        self.etl = etl.configured(self.training) if not self.training_origin else None
         self.scenario_grants = bridge.Grants()
         self.agents = workspace.Hub(self.accounts)
 
@@ -263,6 +265,11 @@ class Handler(BaseHTTPRequestHandler):
                     'text/csv; charset=utf-8',
                     f'dab-prepared-{match[1]}.csv',
                 )
+            if path == '/api/training/assessments' and self.server.training:
+                return self.send(200, assessments.listing(self.server.training, scope))
+            match = re.fullmatch(r'/api/training/assessments/([a-f0-9]{32})', path)
+            if match and self.server.training:
+                return self.send(200, assessments.read(self.server.training, match[1], scope))
             match = re.fullmatch(r'/api/training/checks/([a-f0-9]{32})', path)
             if match and self.server.training:
                 return self.send(200, checks.get(self.server.training, match[1], scope))
@@ -300,6 +307,11 @@ class Handler(BaseHTTPRequestHandler):
                 )
             if not full_access:
                 return self.send(403, {'error': '当前账号或入口仅允许访问训练功能'})
+            if path == '/api/etl':
+                offset = parse_qs(urlparse(self.path).query).get('offset', ['0'])[0]
+                if not re.fullmatch('[0-9]{1,9}', offset):
+                    raise ValueError('无效的批次页码')
+                return self.send(200, self.server.etl.status(int(offset)))
             if path == '/api/users':
                 return self.send(200, accounts.users())
             if path.startswith('/api/agents/events/'):
@@ -552,6 +564,9 @@ class Handler(BaseHTTPRequestHandler):
                         '/api/training/workbench',
                         '/api/training/prepared',
                         '/api/training/evaluate',
+                        '/api/training/assessments',
+                        '/api/training/remove-assessment',
+                        '/api/training/threshold',
                         '/api/training/delete',
                         '/api/training/datasets',
                         '/api/training/remove-dataset',
@@ -560,7 +575,7 @@ class Handler(BaseHTTPRequestHandler):
             ):
                 return self.send(403, {'error': '需要管理员权限'})
             size = int(self.headers.get('Content-Length', '0'))
-            if path.startswith(('/api/auth/', '/api/users/')) and size > 4096:
+            if (path.startswith(('/api/auth/', '/api/users/')) or path == '/api/etl') and size > 4096:
                 return self.send(413, {'error': '请求过大。'})
             limit = {
                 '/api/operations': operations.LIMIT,
@@ -582,6 +597,17 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(size))
             if not isinstance(body, dict):
                 raise ValueError('请求需要 JSON 对象')
+            if path == '/api/etl':
+                if not self.headers.get('Origin') or self.server.training_origin or not admin:
+                    return self.send(403, {'error': '需要管理员同源浏览器会话'})
+
+                def authorize_etl():
+                    if accounts.principal(header) != (user, True):
+                        raise auth.Denied(403, '管理员会话已失效，请重新登录并同步原批次')
+
+                result = self.server.etl.dispatch(body, user, authorize_etl)
+                authorize_etl()
+                return self.send(200, result)
             if path == '/api/operations':
                 if not self.headers.get('Origin') or self.server.training_origin:
                     return self.send(403, {'error': '需要管理员同源浏览器会话'})
@@ -595,6 +621,9 @@ class Handler(BaseHTTPRequestHandler):
                 '/api/training/workbench',
                 '/api/training/prepared',
                 '/api/training/evaluate',
+                '/api/training/assessments',
+                '/api/training/remove-assessment',
+                '/api/training/threshold',
                 '/api/training/delete',
                 '/api/training/datasets',
                 '/api/training/remove-dataset',
@@ -612,6 +641,13 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(202, training.workbench(body, scope))
                 if path == '/api/training/prepared':
                     return self.send(201, training.save_prepared(body, scope))
+                if path == '/api/training/threshold':
+                    return self.send(200, assessments.lock(training, body, scope))
+                if path in ('/api/training/assessments', '/api/training/remove-assessment'):
+                    if set(body) != {'id'} or not isinstance(body['id'], str):
+                        raise ValueError('请选择测试报告')
+                    operation = assessments.save if path.endswith('/assessments') else assessments.remove
+                    return self.send(200, operation(training, body['id'], scope))
                 if path == '/api/training/evaluate':
                     return self.send(202, training.evaluate(body, scope))
                 if path == '/api/training/datasets':

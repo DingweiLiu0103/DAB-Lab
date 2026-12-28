@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import time
+import uuid
 from pathlib import Path
 
 
@@ -53,7 +54,8 @@ def sample(root):
             for row in Path('/proc/net/dev').read_text().splitlines()[2:]
             if row.split(':')[0].strip() != 'lo'
         ]
-        result['network'] = [sum(int(row[i]) for row in rows) for i in (0, 8)]
+        if rows:
+            result['network'] = [sum(int(row[i]) for row in rows) for i in (0, 8)]
     except (OSError, ValueError, IndexError, KeyError):
         pass
     try:
@@ -64,21 +66,26 @@ def sample(root):
         pass
     info = run(
         'nvidia-smi',
-        '--query-gpu=index,name,driver_version,utilization.gpu,memory.used,memory.total',
+        '--query-gpu=index,uuid,name,driver_version,utilization.gpu,memory.used,memory.total',
         '--format=csv,noheader,nounits',
     )
     for line in (info or '').splitlines()[:32]:
         fields = [part.strip() for part in line.split(',')]
-        if len(fields) == 6:
-            i, name, driver, load, used, total = fields
+        if len(fields) == 7:
+            i, device, name, driver, load, used, total = fields
+            try:
+                identity = 'GPU-' + str(uuid.UUID(device[4:])) if device.startswith('GPU-') else None
+            except ValueError:
+                identity = None
             result['gpus'].append(
                 dict(
                     index=i,
+                    uuid=identity,
                     name=name,
                     driver=driver,
-                    load=int(load) if load.isdigit() else None,
+                    load=int(load) if load.isdigit() and int(load) <= 100 else None,
                     memory=[int(used) * 1048576, int(total) * 1048576]
-                    if used.isdigit() and total.isdigit()
+                    if used.isdigit() and total.isdigit() and 0 < int(total) >= int(used)
                     else None,
                 )
             )

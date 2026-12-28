@@ -180,19 +180,28 @@ function evaluateTrainedModel(job){
     ['classification','regression'].includes(spec.task)?'按原列名和顺序放置特征，末列放真实目标。':'只放原始特征，列名与顺序须和训练时相同。';
   modal('独立测试集评估',`<form id="modal-form" class="studio studio-form">
     <p><b>${esc(job.config.name)}</b> · ${esc(spec.name)} · 仅使用 CPU</p>
+    ${state.training.threshold?`<p>已锁定 · ${thresholdLabel(state.training.threshold)}，同时保留原始成绩。</p>`:''}
     <label class="field">测试数据<select id="test-source">
       <option value="upload">临时上传 · ${spec.kind.toUpperCase()}</option>
       ${datasets.map(d=>`<option value="${d.id}">${esc(d.name)}${d.owner?' · '+esc(d.owner):''}</option>`).join('')}
     </select></label>
     <input type="file" id="test-file" required accept=".${spec.kind}" aria-label="上传测试数据">
-    <p>${instructions} 请使用未参与训练和调参的样本。新模型会检查原始数据、训练集和验证集的整组重复，仍需自行排除部分重叠。</p>
-    <p>沿用原模型与预处理，不重新训练。关闭窗口后如需保留报告，请先导出。临时文件在处理后清除。</p>
+    <p>${instructions} 请使用未参与训练和调参的样本。新模型会核对目标列名和重复输入。整组重复不能评分，部分重叠需确认。</p>
+    <p>沿用原模型与预处理，不重新训练。关闭前可保存或导出报告。临时文件在处理后清除。</p>
     <div role="status" id="test-state"></div>${formActions('开始测试')}
   </form>`);
   const form=$('#modal-form'),source=$('#test-source'),file=$('#test-file'),button=form.querySelector('[type=submit]');
   const info=$('#test-state'),error=$('#form-error');
   const current=()=>form.isConnected&&$('#dialog').open;
+  let review=null;
+  const resetReview=()=>{
+    review=null;
+    button.textContent='开始测试';
+    info.textContent='';
+  };
+  file.onchange=resetReview;
   source.onchange=()=>{
+    resetReview();
     file.value='';
     file.hidden=source.value!=='upload';
     file.required=!file.hidden;
@@ -207,23 +216,24 @@ function evaluateTrainedModel(job){
     try{
       const input=source.value==='upload'?{data:await encodeTrainingFile(file.files[0])}:{dataset_id:source.value};
       if(!current())return;
+      if(review)input.confirm_overlap=review;
+      resetReview();
+      info.textContent='正在检查测试数据…';
       const {id}=await api('/api/training/evaluate',{id:job.id,...input});
       const result=await waitForTrainingCheck(id,current,status=>{
         info.textContent=status==='queued'?'等待检查服务…':'正在使用已训练的模型评估…';
       });
       if(!result||!current())return;
       if(result.status==='failed')throw Error(result.error);
+      if(result.warning){
+        review=id;
+        info.textContent=result.warning.message+'。重复样本可能使成绩失真。请更换文件，或确认后继续评分。';
+        button.textContent='已核对重叠，继续评分';
+        return;
+      }
       const report=result.evaluation;
       if(report.job_id!==job.id)throw Error('测试报告与模型不匹配，请重新选择。');
-      modal('独立测试报告',`<div class="studio" id="test-report">
-        <p><b>${esc(job.config.name)}</b> · ${esc(spec.name)} · ${fmt(report.samples)} 个测试样本</p>
-        <small title="${esc(report.data_sha256)}">测试数据 ${esc(report.data_sha256.slice(0,12))} · 模型 ${esc(report.model_sha256.slice(0,12))}</small>
-        ${encodingSummary(report)}${modelIndicators(report.metrics,true)}${modelDiagnostic({validation:report},true)}${validationScores(report,true)}
-        <p>仅汇总本次测试，不改变原验证成绩。关闭前可下载报告。</p>
-        <div class="form-actions"><button class="btn" type="button" data-action="close">关闭</button>
-        <button class="btn primary" id="export-test" type="button">导出测试报告</button></div>
-      </div>`);
-      $('#export-test').onclick=()=>downloadLocalFile('test-'+job.id+'.json',new Blob([json(report)],{type:'application/json'}));
+      temporaryAssessment(job,report,id);
     }catch(exc){
       if(current()){error.textContent=exc.message;info.textContent='';}
     }finally{

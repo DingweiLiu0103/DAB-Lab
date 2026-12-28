@@ -505,7 +505,9 @@ class FittedWorkbench(unittest.TestCase):
     def test_grouped_holdout_and_inner_folds_for_each_task(self):
         import numpy as np
 
+        from dab.training.catalog import CATALOG
         from dab.training.data import inner_splits, prepare_partition, source_split
+        from dab.training.inference import inputs
         from dab.training.workbench import inspect_table
 
         for task, mixed in [('classification', False), ('classification', True), ('regression', False)]:
@@ -530,6 +532,24 @@ class FittedWorkbench(unittest.TestCase):
                 outer = source_split(config, data)
                 x, y, train, valid, meta = outer
                 self.assertEqual(x.shape, (120, 2))
+
+                external = recipes.csv_bytes(
+                    ['person', 'x', 'z', 'label'],
+                    [source[train[0]], source[valid[0]], ['user-0', 10000, 3, 0]],
+                )
+                summary = {}
+                inputs(
+                    external,
+                    CATALOG[config['algorithm']],
+                    prepare_partition(config, outer)[-1],
+                    True,
+                    summary,
+                )
+                check = summary['independence']
+                self.assertEqual(check['train']['rows'], 1)
+                self.assertEqual(check['validation']['rows'], 1)
+                self.assertIn('分组', check['message'])
+                self.assertNotIn('user-', json.dumps(summary))
                 self.assertEqual((train, valid), source_split(config, data)[2:4])
                 ids = np.arange(len(x)) // 3
                 self.assertFalse(set(ids[train]) & set(ids[valid]))

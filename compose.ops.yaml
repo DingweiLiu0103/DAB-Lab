@@ -13,6 +13,7 @@ services:
       OPS_HOST: "${OPS_HOST:-}"
       OPS_USER: "${OPS_USER:-}"
       OPS_PORT: "${OPS_PORT:-22}"
+      OPS_SFTP_ONLY: "${OPS_SFTP_ONLY:-0}"
       OPS_ROOT: "${OPS_ROOT:-}"
       OPS_PYTHON: "${OPS_PYTHON:-python3}"
       OPS_SCOPE: "${OPS_SCOPE:-host}"

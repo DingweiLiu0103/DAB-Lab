@@ -21,6 +21,7 @@ ACTIONS = {
     'connect',
     'disconnect',
     'sample',
+    'keepalive',
     'diagnose',
     'list',
     'mkdir',

@@ -40,7 +40,9 @@ def get(queue, ident, owner):
         ).fetchone()
         if not row:
             raise ValueError('数据检查不存在或已过期，请重新检查')
-        return dict(status=row[0], **(json.loads(row[1]) if row[1] else {}))
+        result = json.loads(row[1]) if row[1] else {}
+        result.pop('sample_rows', None)
+        return dict(status=row[0], **result)
 
 
 def finish(queue, ident, result, prepared=None):
@@ -74,11 +76,32 @@ def inspect(queue, ident):
 
             result = preview(config, row[1])
         elif 'evaluate' in config:
-            from .inference import run
+            import hashlib
+
+            from .inference import OverlapWarning, run
 
             raw = queue.artifact(config['evaluate'], row[2])
-            report = run(raw, row[1], evaluate=True, algorithm=config['algorithm'])
-            result = {'evaluation': dict(report, job_id=config['evaluate'])}
+            model_hash = hashlib.sha256(raw).hexdigest()
+            try:
+                rows = {}
+                report = run(
+                    raw,
+                    row[1],
+                    evaluate=True,
+                    rows=rows,
+                    threshold=config.get('threshold'),
+                    algorithm=config['algorithm'],
+                    confirm_overlap=config.get('confirmed_model') == model_hash,
+                )
+                report.update(job_id=config['evaluate'], dataset_id=config.get('dataset_id'))
+                result = dict(evaluation=report, sample_rows=rows)
+            except OverlapWarning as warning:
+                result = dict(
+                    warning=warning.summary,
+                    job_id=config['evaluate'],
+                    data_sha256=hashlib.sha256(row[1]).hexdigest(),
+                    model_sha256=model_hash,
+                )
         else:
             meta = prepare(config, row[1])[-1]
             result = {'profile': profile(meta)}

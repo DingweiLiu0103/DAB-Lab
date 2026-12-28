@@ -48,7 +48,31 @@ def _ranking(labels, evidence, curve):
     return result
 
 
-def scores(task, expected, predicted, classes, *, quantile=None, evidence=None):
+def validation_thresholds(expected, kind, positive):
+    # Fixed probability grid. Margins have no fixed range, so sample their validation distribution.
+    if kind == 'probability':
+        grid = np.arange(1, 100) / 100
+    else:
+        grid = np.unique(np.r_[0.0, np.quantile(positive, np.linspace(0, 1, 51))])
+    actual = expected == 1
+    count = int(actual.sum())
+    options = []
+    for value in grid:
+        selected = positive >= value
+        tp = int((selected & actual).sum())
+        predictions = int(selected.sum())
+        options.append(
+            dict(
+                value=float(value),
+                precision=tp / predictions if predictions else None,
+                recall=tp / count if count else None,
+                f1=2 * tp / (count + predictions) if count + predictions else None,
+            )
+        )
+    return options
+
+
+def scores(task, expected, predicted, classes, *, quantile=None, evidence=None, validation=False):
     if not np.isfinite(predicted).all():
         raise ValueError('预测值不是有限数，请检查特征或调整参数')
     if task == 'classification':
@@ -73,6 +97,8 @@ def scores(task, expected, predicted, classes, *, quantile=None, evidence=None):
             kind, values = evidence
             if values.shape != (len(expected), count) or not np.isfinite(values).all():
                 raise ValueError('分类分数无效，请检查数据和模型参数')
+            if validation and count == 2:
+                details['thresholds'] = validation_thresholds(expected, kind, values[:, 1])
             ranks = [_ranking(expected == i, values[:, i], count == 2) for i in range(count)]
             details['ranking'] = dict(kind=kind, classes=ranks)
             for key in ('auc', 'ap'):

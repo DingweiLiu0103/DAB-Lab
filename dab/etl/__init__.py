@@ -1,0 +1,237 @@
+"""Administrator-only, opt-in handoff to one approved SeaTunnel job at a time."""
+
+import base64
+import os
+import re
+import uuid
+from datetime import date
+
+from dab import storage as s
+from dab.scenarios import workshop
+from dab.training import recipes
+
+from . import config, dolphin, ledger, results
+
+ACTIVE = {'SUBMITTED_SUCCESS', 'RUNNING_EXECUTION', 'SERIAL_WAIT', 'READY_PAUSE', 'PAUSE', 'FAILOVER'}
+TERMINAL = {'failed', 'cancelled', 'discarded', 'ready'}
+ACTIONS = {
+    'check': {'workflow', 'version'},
+    'start': {'workflow', 'version', 'date'},
+    'refresh': {'id'},
+    'cancel': {'id'},
+    'retry': {'id'},
+    'preview': {'id'},
+    'training': {'id', 'sha256'},
+    'scenario': {'id', 'sha256'},
+}
+
+
+def configured(training):
+    return Integration(os.getenv('DAB_ETL_CONFIG'), os.getenv('DAB_ETL_LANDING'), training)
+
+
+class Integration:
+    def __init__(self, path, root, training):
+        self.training = training
+        self.client = None
+        self.error = '尚未接入海豚，请配置工作流和 SeaTunnel 结果目录'
+        if not path and not root:
+            return
+        try:
+            url, token, project, self.flows, self.root = config.load(path, root)
+        except (ValueError, TypeError, KeyError, AttributeError, OSError, RecursionError):
+            self.error = 'ETL 配置无效，请在服务端核对配置文件和结果目录'
+            return
+        self.origin = s.digest([url.geturl(), project])
+        self.client = dolphin.Client(url, token, project)
+        ledger.init()
+
+    def status(self, offset=0):
+        if not self.client:
+            return dict(enabled=False, message=self.error)
+        workflows = [{k: v for k, v in f.items() if k != 'code'} for f in self.flows]
+        return dict(enabled=True, workflows=workflows, training=bool(self.training), **ledger.listing(offset))
+
+    def _flow(self, ident, version):
+        if type(version) is int:
+            for flow in self.flows:
+                if flow['id'] == ident and flow['version'] == version:
+                    return flow
+        raise ValueError('请选择已配置的工作流版本')
+
+    def dispatch(self, body, actor, authorize=lambda: None):
+        if not self.client:
+            raise ValueError(self.error)
+        action = body.get('action')
+        if not isinstance(action, str) or action not in ACTIONS:
+            raise ValueError('未知的 ETL 操作')
+        fields = set(body) - {'action'}
+        candidate = None
+        if action == 'refresh' and 'instance' in fields:
+            candidate = body['instance']
+            if not config.positive(candidate):
+                raise ValueError('海豚实例编号无效')
+            fields.remove('instance')
+        if fields != ACTIONS[action]:
+            raise ValueError('请核对 ETL 参数')
+        if action in ('check', 'start'):
+            flow = self._flow(body['workflow'], body['version'])
+            if action == 'check':
+                self.client.check(flow)
+                return dict(ok=True)
+            day = body['date']
+            if not isinstance(day, str) or not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', day):
+                raise ValueError('请按 YYYY-MM-DD 填写业务日期')
+            try:
+                date.fromisoformat(day)
+            except ValueError:
+                raise ValueError('业务日期无效') from None
+            return self._start(flow, day, actor, authorize)
+
+        if not isinstance(body['id'], str) or not re.fullmatch('[a-f0-9]{32}', body['id']):
+            raise ValueError('批次编号无效')
+        run = ledger.load(body['id'])
+        if action in ('preview', 'training', 'scenario'):
+            return self._consume(action, run, body.get('sha256'), authorize)
+        flow = self._flow(run['workflow'], run['version'])
+        if s.digest([self.origin, flow]) != run['binding']:
+            raise ValueError('流程绑定已变化，请恢复批次创建时的配置后核对')
+        if action == 'retry':
+            if run['state'] not in ('failed', 'cancelled', 'discarded'):
+                raise ValueError('仅确认失败、已停止或已丢弃的批次可重新运行')
+            return self._start(flow, run['date'], actor, authorize, run)
+        if candidate and run.get('instance'):
+            raise ValueError('批次已有实例，不能更改')
+        if run['state'] in TERMINAL or (action == 'cancel' and run.get('stop_requested')):
+            return ledger.public(run)
+        instance, state = self.client.inspect(run, candidate)
+        authorize()
+        run['instance'] = instance
+        if action == 'cancel':
+            if state not in ('RUNNING_EXECUTION', 'SERIAL_WAIT', 'READY_PAUSE', 'PAUSE'):
+                raise ValueError('当前海豚状态不允许停止，请先同步进度')
+            run.update(state='stopping', stop_requested=True, message='已申请停止，请同步核对海豚最终状态')
+            ledger.update(run)
+            try:
+                self.client.stop(instance)
+            except dolphin.Unavailable:
+                run['message'] = '未收到停止回执，请到海豚核对并同步进度'
+                return ledger.update(run)
+            return ledger.public(run)
+        return self._sync(run, state, flow, authorize)
+
+    def _start(self, flow, day, actor, authorize, previous=None):
+        batch = s.digest([self.origin, flow['code'], flow['version'], day])
+        latest = ledger.latest(batch)
+        if latest and (not previous or latest['id'] != previous['id']):
+            return ledger.public(latest)
+        task, task_version = self.client.check(flow)
+        authorize()
+        now = s.now()
+        run = dict(
+            id=uuid.uuid4().hex,
+            actor=actor,
+            project=self.client.project,
+            created_at=now,
+            updated_at=now,
+            workflow=flow['id'],
+            name=flow['name'],
+            batch=batch,
+            binding=s.digest([self.origin, flow]),
+            date=day,
+            code=flow['code'],
+            version=flow['version'],
+            task=task,
+            task_version=task_version,
+            attempt=1 if not previous else previous['attempt'] + 1,
+            revision=1,
+            state='unknown',
+            message='尚未确认提交结果，请同步原批次，勿重复发起',
+        )
+        # Commit the intent before the one non-idempotent call, even on a crash or lost response.
+        if not ledger.reserve(run):
+            return ledger.public(ledger.latest(batch))
+        try:
+            instance = self.client.start(run)
+        except dolphin.Unavailable:
+            return ledger.public(run)
+        run.update(instance=instance, state='pending', message='海豚已接收任务')
+        return ledger.update(run)
+
+    def _sync(self, run, state, flow, authorize):
+        snapshot = None
+        if state in ('FAILURE', 'STOP'):
+            status, message = (
+                ('failed', '海豚执行失败，请在海豚核对实例日志')
+                if state == 'FAILURE'
+                else ('cancelled', '海豚已停止执行')
+            )
+        elif state == 'SUCCESS':
+            if run.get('stop_requested'):
+                status, message = 'discarded', '停止申请后海豚返回成功，本批次未接收结果'
+            elif not (task_instance := self.client.successful_task_id(run)):
+                status, message = 'invalid', '未核对到本流程成功的 SeaTunnel 节点'
+            else:
+                run['task_instance'] = task_instance
+                try:
+                    snapshot, metrics = results.receive(self.root, run['id'], flow)
+                except ValueError as exc:
+                    status, message = 'invalid', str(exc)
+                else:
+                    run.update(metrics)
+                    status, message = 'ready', '已校验并保存快照'
+        elif state == 'READY_STOP' or (
+            isinstance(state, str) and state in ACTIVE and run.get('stop_requested')
+        ):
+            status, message = 'stopping', '等待海豚确认停止'
+            run['stop_requested'] = True
+        elif isinstance(state, str) and state in ACTIVE:
+            status, message = {
+                'SUBMITTED_SUCCESS': ('pending', '海豚已接收任务'),
+                'PAUSE': ('paused', '海豚已暂停任务'),
+                'READY_PAUSE': ('paused', '海豚正在暂停'),
+                'SERIAL_WAIT': ('running', '等待海豚调度'),
+            }.get(state, ('running', '工作流执行中'))
+        else:
+            raise ValueError('无法确认海豚运行状态，请稍后同步')
+        authorize()
+        run.update(state=status, remote_state=state, message=message)
+        return ledger.update(run, snapshot=snapshot)
+
+    def _consume(self, action, run, sha256, authorize):
+        if run['state'] != 'ready':
+            raise ValueError('仅可使用已通过校验的快照')
+        if action == 'preview':
+            _, rows = recipes.read_csv(ledger.read(run))
+            return dict(sample=rows[:5], columns=run['columns'], sha256=run['sha256'])
+        if sha256 != run['sha256']:
+            raise ValueError('请重新核对快照指纹')
+        key = 'dataset_id' if action == 'training' else 'scenario_id'
+        if action == 'scenario' and run.get(key):
+            return ledger.public(run)
+        encoded = base64.b64encode(ledger.read(run)).decode('ascii')
+        title = f'{run["name"][:35]} · {run["date"]} · {run["id"][:8]}'
+        if action == 'training':
+            if not self.training:
+                raise ValueError('尚未启用训练工作台')
+            authorize()
+            item = self.training.save_dataset(
+                dict(name=title, kind='csv', data=encoded), owner='', reuse=True
+            )
+            if run.get(key) == item['id']:
+                return ledger.public(run)
+            run[key] = item['id']
+            return ledger.update(run)
+        draft = workshop.build_draft(
+            dict(
+                kind='table',
+                title=title,
+                quantity=5,
+                share_examples=False,
+                brief='根据这批业务记录设计可用本地 SQL 核对的问题。',
+                file=dict(name='result.csv', content=encoded),
+            )
+        )
+        authorize()
+        run[key] = draft['id']
+        return ledger.update(run, draft=draft)

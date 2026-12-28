@@ -96,6 +96,12 @@ node tests/agents_smoke.cjs
 
 [Windows 测试工作流](../.github/workflows/tests.yml) 可在 GitHub Actions 手动启动。它运行依赖检查、全套单元测试和默认的浏览器检查，使用本机模拟模型，无需供应商密钥。请勿上传个人运行库和真实模型快照。
 
+### 海豚与 SeaTunnel 集成测试
+
+在根目录运行 `python -m unittest tests.test_etl -v`，用本机 HTTP 模拟服务、临时 SQLite 和合成 CSV 验证接入边界。`tests.test_auth` 覆盖管理员、同源和仅训练入口。安装上述 Playwright 测试依赖后运行 `node tests/etl_smoke.cjs`。真实集成测试自行创建并清理独立 Compose 项目，首次构建需要联网下载发行包和镜像。
+
+浏览器检查 Docker 项目名提示、合成 PostgreSQL 订单、确认前不提交、刷新防重、运行中检测连接后继续同步、预览、训练分析、题集草稿、深色窄屏和远端停止。重启海豚和 Web 后复核实例、训练集 SHA-256 与草稿参考 SQL。部署和工作流约束见[接入指南](etl.md)。
+
 ### Docker 与 DeepSeek Harness 集成测试
 
 在项目根目录用已安装 Playwright 的测试环境运行 `node tests/docker_smoke.cjs`。需启动 Docker Desktop 或 Docker Engine。脚本随机生成独立 Compose 项目，使用动态本机端口，验证首次登录、示例、密钥保护和工作区持久化。脚本还检查项目和容器命名。重建后通过临时的容器内模拟接口运行 DSH 对话、工具调用、出题与双模型试验。结束时只清理本次测试项目和它创建的卷。

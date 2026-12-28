@@ -1,13 +1,13 @@
 // All modules use the same session, router, modal and background-task list.
 const platformPages={
-  operations:operationsPage,
+  operations:operationsPage, etl:etlPage,
   workbench:workbenchPage, automl:autoMLPage,
   home:overviewPage, 'training-data':trainingDataPage, algorithms:algorithmPage, designer:trainingPage, training:trainingPage,
   jobs:jobsPage, registry:registryPage, validation:validationPage, reports:reportIndexPage,
   compute:computePage, scheduler:schedulerPage, users:usersPage, settings:platformSettingsPage
 };
 const workspaceGroups=[
-  ['模型开发',['training-data','workbench','algorithms','designer','training','automl','jobs','registry']],
+  ['模型开发',['etl','training-data','workbench','algorithms','designer','training','automl','jobs','registry']],
   ['模型评测',['experiments','assistant','datasets','models','reports','protocol']],
   ['算力中心',['compute','operations','scheduler']],
   ['系统管理',['users','settings']]
@@ -34,9 +34,9 @@ Object.assign(paths,{
   upload:'M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4',
   activity:'M2 12h5l3-8 4 16 3-8h5'
 });
-const navGlyphs={'training-data':'data',registry:'model',datasets:'book',reports:'report'};
+const navGlyphs={etl:'plan','training-data':'data',registry:'model',datasets:'book',reports:'report'};
 function canVisit(page,workspace){
-  if(page==='operations')return !!(workspace.admin&&workspace.can_evaluate);
+  if(page==='operations'||page==='etl')return !!(workspace.admin&&workspace.can_evaluate);
   return workspace.can_evaluate || (Object.hasOwn(platformPages,page) && !['reports','users'].includes(page));
 }
 function workspaceLink(page){
@@ -160,7 +160,7 @@ async function studioAction(name,id,button){
     if(!job)return;
     const remove=name==='delete';
     studioConfirm(remove?'删除训练记录':'取消训练',`确认${remove?'永久删除':'停止'}「${esc(job.config.name)}」？`+
-      (remove&&job.status==='done'?'模型文件和验证报告将一并删除，无法恢复。':''),remove?'确认删除':'停止训练',async()=>{
+      (remove&&job.status==='done'?'模型文件和验证报告将一并删除，无法恢复。评估中心已保存的独立测试报告将保留。':''),remove?'确认删除':'停止训练',async()=>{
         await api('/api/training/'+name,{id});
         if(remove&&route.jobId===id)location.hash='jobs';
       });
@@ -169,6 +169,10 @@ async function studioAction(name,id,button){
     await api('/api/training/schedule',{action:name,id});
     await refresh();
     toast({pause:'已暂停领取新任务，运行中的训练不受影响',resume:'已恢复调度',first:'已移至队首'}[name]);
+  }else if(name==='assessments'){
+    await assessmentCenter();
+  }else if(name==='threshold'&&job){
+    thresholdDialog(job);
   }else if(name==='evaluate'&&job){
     evaluateTrainedModel(job);
   }else if(name==='automl-export'&&job){

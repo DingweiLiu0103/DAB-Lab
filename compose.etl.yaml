@@ -1,0 +1,19 @@
+# Existing DolphinScheduler cluster. Mount a private config directory and an exclusive landing root.
+services:
+  web:
+    environment:
+      DAB_ETL_CONFIG: /run/dab-etl/config.json
+      DAB_ETL_LANDING: /exchange
+    volumes:
+      - type: bind
+        source: ${DAB_ETL_CONFIG_DIR:?Set DAB_ETL_CONFIG_DIR to the directory containing config.json}
+        target: /run/dab-etl
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${DAB_ETL_LANDING:?Set DAB_ETL_LANDING to the shared SeaTunnel output directory}
+        target: /exchange
+        read_only: true
+        bind:
+          create_host_path: false

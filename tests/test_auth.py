@@ -76,6 +76,25 @@ class LoginTests(unittest.TestCase):
         self.assertFalse(self.accounts.code.exists())
         return cookie.split(';')[0]
 
+    def test_etl_requires_full_workspace_and_same_origin_browser(self):
+        cookie = self.create()
+        origin = {'Origin': f'http://127.0.0.1:{self.port}'}
+        self.request('/api/etl', status=401)
+        self.request('/api/etl', {'action': 'check'}, cookie, status=403)
+        self.request('/api/etl', {'action': 'check'}, cookie, {'Origin': 'https://other.invalid'}, status=403)
+        with patch.object(self.accounts, 'principal', return_value=('member', False)):
+            self.request('/api/etl', cookie=cookie, status=403)
+            self.request('/api/etl', {'action': 'check'}, cookie, origin, status=403)
+        with patch.object(self.server, 'training_origin', 'https://training.example'):
+            fields = {'Host': 'training.example', 'Origin': 'https://training.example'}
+            self.request('/api/etl', cookie=cookie, headers=fields, status=403)
+            self.request('/api/etl', {'action': 'check'}, cookie, fields, status=403)
+        with patch.object(self.server, 'etl', app.etl.Integration(None, None, None)):
+            status = json.loads(self.request('/api/etl', cookie=cookie)[0])
+            self.assertFalse(status['enabled'])
+            self.request('/api/etl', {'action': 'check'}, cookie, origin, status=400)
+            self.request('/api/etl', {'action': 'x' * 5000}, cookie, origin, status=413)
+
     def test_assets_are_limited_to_public_endpoints(self):
         for path, marker in [
             ("/app.js", b"function newExperiment("),

@@ -247,6 +247,7 @@ def fit_classic(config, split_data, report, cv=None, search=None):
                 predicted,
                 meta['classes'],
                 quantile=config.get('params', {}).get('quantile'),
+                validation=report is not None,
                 evidence=class_evidence(model, engine, sample) if task == 'classification' else None,
             )
         except (ValueError, FloatingPointError, np.linalg.LinAlgError, OverflowError):

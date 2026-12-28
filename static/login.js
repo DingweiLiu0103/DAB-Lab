@@ -26,7 +26,12 @@ async function initialize(){
   if(!response.ok)throw Error('无法连接登录服务。');
   const status=await response.json();
   $('.demo-link').hidden=status.training_only;
-  if(status.container)$('#reset-help code').textContent='docker compose exec -it web python start.py --reset-admin';
+  const projectHint='请将“项目名”换成启动时的名称（默认 dab-lab）。';
+  if(status.container){
+    const reset=$('#reset-help code');
+    reset.textContent='docker compose -p 项目名 exec -it web python start.py --reset-admin';
+    reset.previousSibling.textContent=projectHint+'请在本机应用目录运行 ';
+  }
   if(location.port==='8769' && !status.min_password && status.setup){
     $('h1').textContent='工作台已更新';
     const link=document.createElement('a');
@@ -39,7 +44,7 @@ async function initialize(){
   if(status.retry_after!=null)({waitToRetry}=await import('/retry.js'));
   setup=status.setup;
   if(setup&&status.container){
-    $('#initial small').textContent='在项目目录运行 docker compose exec web cat /var/lib/dab/setup-code.txt，粘贴输出的初始化码。';
+    $('#initial small').textContent=projectHint+'在项目目录运行 docker compose -p 项目名 exec -T web cat /var/lib/dab/setup-code.txt，粘贴初始化码。';
     if(status.training_only)$('#initial small').textContent='请从服务器当前工作区的 web 容器读取 /var/lib/dab/setup-code.txt，粘贴一次性初始化码。';
     $('#choose-code').hidden=true;
   }
@@ -99,7 +104,7 @@ form.addEventListener('submit',async event=>{
   if(submit.disabled)return;
   alertBox.textContent='';
   if(setup && !/^[a-zA-Z0-9_-]{32}$/.test($('#code').value.trim())){
-    return fieldError($('#code'),'初始化码应为 32 个字符，请直接选择 setup-code.txt 文件。');
+    return fieldError($('#code'),'请填入当前工作区 setup-code.txt 中的 32 位初始化码。');
   }
   if(setup && $('#password').value!==$('#confirm').value){
     return fieldError($('#confirm'),'两次输入的密码不一致。');
@@ -122,7 +127,7 @@ form.addEventListener('submit',async event=>{
       return;
     }
     if(response.status===429){
-      alertBox.textContent=setup?'请稍后再试，确认选择的是 official-v6 目录里的 setup-code.txt。':'连续登录失败，请稍后再试。';
+      alertBox.textContent=setup?'请核对当前工作区的 setup-code.txt，稍后再试。':'连续登录失败，请稍后再试。';
       submit.disabled=false;
       return;
     }

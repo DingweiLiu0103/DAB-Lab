@@ -39,7 +39,9 @@
     "js/platform/graph.js",
     "js/platform/designer.js",
     "js/platform/preview.js",
+    "js/platform/assessments.js",
     "js/platform/training.js",
+    "js/platform/etl.js",
     "js/platform/workbench.js",
     "js/platform/automl.js",
     "js/platform/comparison.js",
@@ -90,6 +92,7 @@
     "css/platform.css",
     "css/training.css",
     "css/workbench.css",
+    "css/etl.css",
     "css/operations.css",
     "css/architecture.css",
     "css/designer.css"

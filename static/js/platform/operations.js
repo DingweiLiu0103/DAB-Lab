@@ -141,10 +141,23 @@ function syncOperations(){
           t.setAttribute('aria-pressed',String(t===tab));
           if(t.dataset.opsTab!=='monitor')$('#ops-'+t.dataset.opsTab).hidden=t!==tab;
         }
-        root.classList.toggle('ops-expanded',tab.dataset.opsTab==='monitor');
+        root.classList.toggle('ops-expanded',tab.dataset.opsTab==='monitor'||!!host.sftp_only);
         if(tab.dataset.opsTab==='files')files.start();
         if(tab.dataset.opsTab==='shell')shell.fit();
       };
+      for(const tab of tabs)tab.hidden=!!host.sftp_only&&tab.dataset.opsTab!=='files';
+      $('#ops-monitor').hidden=!!host.sftp_only;
+      if(host.sftp_only){
+        $('#ops-system').textContent='仅 SFTP 文件管理';
+        Array.from(tabs).find(t=>t.dataset.opsTab==='files').click();
+        async function heartbeat(){
+          try{await call('keepalive');}
+          catch(e){warn(e);}
+          if(valid())timer=setTimeout(heartbeat,20000);
+        }
+        timer=setTimeout(heartbeat,20000);
+        return;
+      }
       tabs[0].click();
       const metrics=opsMetrics();
       async function sample(){
@@ -189,8 +202,19 @@ function opsMetrics(){
       const speed=previous?.network&&stats.network?delta('network',i)/(stats.time-previous.time):null;
       return chart(label,speed,bytes(speed)+'/s',false);
     };
+    const trainingId=state.training?.worker?.gpu_uuid;
+    const gpuCard=g=>{
+      const match=!trainingId||!g.uuid?'无法核对训练设备':trainingId===g.uuid?'训练容器同一设备':'与训练设备不同';
+      const last=previous?.gpus.find(card=>card.index===g.index);
+      if(last&&last.uuid!==g.uuid){
+        series.delete('GPU '+g.index);
+        series.delete('显存 '+g.index);
+      }
+      return '<b>'+esc(g.name)+'</b><small>'+match+'</small><small>'+esc(g.uuid||'UUID 未报告')+'</small>'+
+        chart('GPU '+g.index,g.load)+pair('显存 '+g.index,g.memory);
+    };
     $('#ops-stats').innerHTML=chart('CPU',cpu)+pair('内存',stats.memory)+pair('磁盘',stats.disk)+net('接收',0)+net('发送',1)+
-      (stats.gpus.length?stats.gpus.map(g=>`<b>${esc(g.name)}</b>`+chart('GPU '+g.index,g.load)+pair('显存 '+g.index,g.memory)).join(''):'<small>未检测到可用的 NVIDIA 设备</small>');
+      (stats.gpus.length?stats.gpus.map(gpuCard).join(''):'<small>未检测到可用的 NVIDIA 设备</small>');
     for(const label of series.keys())if(!updated.has(label))series.delete(label);
     previous=stats;
   };

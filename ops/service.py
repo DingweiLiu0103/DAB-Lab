@@ -23,6 +23,8 @@ COMMANDS = {
 }
 HOST = os.getenv('OPS_HOST', '')
 USER = os.getenv('OPS_USER', '')
+SFTP_ONLY = os.getenv('OPS_SFTP_ONLY', '0') == '1'
+SFTP_LOCK = asyncio.Lock()
 ROOT = os.getenv('OPS_ROOT', '')
 PORT = int(os.getenv('OPS_PORT', '22'))
 PYTHON = os.getenv('OPS_PYTHON', 'python3')
@@ -30,7 +32,7 @@ SCOPE = os.getenv('OPS_SCOPE', 'host')
 
 
 def audit(actor, action, ok):
-    if action not in ('exchange', 'sample'):
+    if action not in ('exchange', 'sample', 'keepalive'):
         print(
             json.dumps(
                 dict(
@@ -119,8 +121,13 @@ class Session:
 
     async def call(self, action, data):
         self.contact = time.monotonic()
-        if action not in ('sample', 'exchange') or (action == 'exchange' and data.get('input')):
+        if action not in ('sample', 'exchange', 'keepalive') or (action == 'exchange' and data.get('input')):
             self.active = self.contact
+        if action == 'keepalive':
+            return {}
+        if SFTP_ONLY:
+            if action not in FILES:
+                raise ValueError('目标仅开放 SFTP 文件管理')
         if action == 'open':
             if len(self.terminals) + self.opening >= 4:
                 raise ValueError('每次连接最多打开四个终端')
@@ -154,6 +161,14 @@ class Session:
             raise ValueError('上一项操作仍在进行，请稍后再试')
         self.busy.add(slot)
         try:
+            if SFTP_ONLY:
+                if __package__:
+                    from .sftp_files import operate
+                else:
+                    from sftp_files import operate
+
+                async with SFTP_LOCK, self.conn.start_sftp_client() as client:
+                    return await operate(client, ROOT, action, data)
             payload = json.dumps(dict(root=ROOT, action=action, data=data, python=PYTHON))
             response = await self.conn.run(COMMANDS[group], input=payload, timeout=20, encoding='utf-8')
             if response.exit_status != 0:
@@ -200,7 +215,16 @@ async def dispatch(owner, actor, action, data):
             CONNECTING.discard(owner)
         key = secrets.token_hex(24)
         SESSIONS[key] = Session(conn, owner, actor)
-        return dict(session=key, host=HOST, port=PORT, user=USER, root=ROOT, scope=SCOPE, python=PYTHON)
+        return dict(
+            session=key,
+            host=HOST,
+            port=PORT,
+            user=USER,
+            root=ROOT,
+            scope=SCOPE,
+            python=PYTHON,
+            sftp_only=SFTP_ONLY,
+        )
     key = data.pop('session', '')
     current = SESSIONS.get(key)
     if not current or current.owner != owner or current.expired():
@@ -208,7 +232,7 @@ async def dispatch(owner, actor, action, data):
     if action == 'disconnect':
         remove(key, 'closed')
         return {}
-    if action not in FILES | {'diagnose', 'sample', 'open', 'close', 'exchange'}:
+    if action not in FILES | {'keepalive', 'diagnose', 'sample', 'open', 'close', 'exchange'}:
         raise ValueError('不支持此操作')
     return await current.call(action, data)
 

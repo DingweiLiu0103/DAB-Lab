@@ -1,6 +1,7 @@
 """CPU evaluation of models generated here. No model import route or pickle fallback."""
 
 import argparse
+import base64
 import csv
 import hashlib
 import io
@@ -13,7 +14,7 @@ from PIL import Image
 
 from . import boosting, encoding, recipes
 from .catalog import CATALOG
-from .data import images, pixels, sample_fingerprints, table
+from .data import images, pixels, sample_fingerprints, sample_keys, table
 from .metrics import class_evidence, scores
 from .queue import MAX_BYTES
 from .text import encode, read_text
@@ -68,9 +69,45 @@ def restore(raw):
     return doc, network.eval()
 
 
+class OverlapWarning(ValueError):
+    def __init__(self, summary):
+        self.summary = summary
+        super().__init__(summary['message'])
+
+
+def independence(meta, x, labels, schema):
+    target = meta.get('target_column')
+    if target and schema.get('target_column') != target:
+        raise ValueError('测试集末列目标列名与训练时不一致，请核对目标列')
+    notes = []
+    result = {}
+    if 'target_column' in schema and not target:
+        notes.append('无法核验训练目标列名')
+    if 'row_keys' not in meta:
+        notes.append('旧模型无法核验逐行重叠')
+    else:
+        keys = [(a[:16], a[:16] + b[:16]) for a, b in sample_keys(x, labels)]
+        for name, title in [('train', '训练集'), ('validation', '验证集')]:
+            raw = base64.b64decode(meta['row_keys'][name], validate=True)
+            pairs = {raw[i : i + 32] for i in range(0, len(raw), 32)}
+            features = {pair[:16] for pair in pairs}
+            hits = sum(a in features for a, _ in keys)
+            changed = hits - sum(pair in pairs for _, pair in keys)
+            result[name] = dict(rows=hits, ratio=hits / len(x), changed_labels=changed)
+            detail = f'，其中 {changed} 行标签或目标不同' if len(labels) else ''
+            notes.append(f'与{title}输入重复 {hits}/{len(x)} 行（{hits / len(x):.2%}）{detail}')
+    if meta.get('groups'):
+        notes.append('按行比对，请另行核对分组是否交叉')
+    if meta.get('split', {}).get('method') == 'tail':
+        notes.append('按行比对，请另行核对时间窗口是否交叉')
+    result['message'] = '。'.join(notes)
+    return result
+
+
 def inputs(data, spec, meta, evaluate, summary=None):
     if not data or len(data) > MAX_BYTES:
         raise ValueError('请选择大小不超过 16 MiB 的非空文件')
+    schema = {}
     text = spec['sample'] == 'text'
     try:
         if spec['kind'] == 'zip':
@@ -100,7 +137,7 @@ def inputs(data, spec, meta, evaluate, summary=None):
                 elif header != prepared:
                     raise ValueError('请按工作台原表或处理版本的列名和顺序上传，核对目标列')
             x, labels, columns = table(
-                data, spec['task'] if evaluate else 'prediction', mixed='encoder' in meta
+                data, spec['task'] if evaluate else 'prediction', mixed='encoder' in meta, schema=schema
             )
     except (UnicodeError, csv.Error, OSError, zipfile.BadZipFile, RuntimeError, Image.DecompressionBombError):
         raise ValueError('请检查文件格式、完整性和 CSV 编码') from None
@@ -110,6 +147,10 @@ def inputs(data, spec, meta, evaluate, summary=None):
         raise ValueError('输入特征的列名或顺序与训练时不一致')
     if evaluate and meta.get('sample_sets') and sample_fingerprints(x, labels)[0] in meta['sample_sets']:
         raise ValueError('测试样本与原始数据、训练集或验证集整组重复，请改用独立样本')
+    if evaluate:
+        check = independence(meta, x, labels, schema)
+        if summary is not None:
+            summary['independence'] = check
     if 'encoder' in meta:
         x, counts = encoding.apply(x, meta['encoder'])
         if 'selected_indices' in meta:
@@ -158,7 +199,7 @@ def _outputs(fitted, spec, meta, x, reconstruct):
     return values, None
 
 
-def run(raw, data, *, evaluate, algorithm=None):
+def run(raw, data, *, evaluate, algorithm=None, confirm_overlap=False, rows=None, threshold=None):
     try:
         doc, fitted = restore(raw)
     except Exception:
@@ -175,6 +216,10 @@ def run(raw, data, *, evaluate, algorithm=None):
             raise ValueError('测试文件与训练文件完全相同，请使用另一份未参与训练的数据')
     description = {}
     x, expected = inputs(data, spec, meta, evaluate, description)
+    if evaluate and not confirm_overlap:
+        check = description['independence']
+        if any(check.get(name, {}).get('rows') for name in ('train', 'validation')):
+            raise OverlapWarning(check)
     try:
         values, inputs_for_scores = _outputs(fitted, spec, meta, x, evaluate)
         evidence = (
@@ -212,6 +257,30 @@ def run(raw, data, *, evaluate, algorithm=None):
         **description,
         **details,
     )
+    adjusted = None
+    if threshold is not None:
+        if (
+            len(meta['classes']) != 2
+            or evidence is None
+            or evidence[0] != threshold['kind']
+            or threshold['positive'] != meta['classes'][1]
+            or threshold['split_sha256'] != meta['split_sha256']
+        ):
+            raise ValueError('锁定阈值与模型不匹配')
+        adjusted = (evidence[1][:, 1] >= threshold['value']).astype(np.int64)
+        locked_metrics, locked_details = scores('classification', expected, adjusted, meta['classes'])
+        result['locked'] = dict(threshold=threshold, metrics=locked_metrics, **locked_details)
+    if rows is not None:
+        # Keep features, text and image names out of the queue. Array order is test sample order.
+        task = spec['task']
+        if task in ('classification', 'regression'):
+            rows['actual'] = expected.tolist()
+        if task == 'reduction':
+            rows['mse'] = np.mean((expected.astype(np.float64) - values) ** 2, axis=1).tolist()
+        else:
+            rows['predicted'] = values.tolist()
+        if adjusted is not None:
+            rows['adjusted'] = adjusted.tolist()
     return result
 
 
@@ -220,11 +289,17 @@ def main():
     parser.add_argument('model', type=Path)
     parser.add_argument('data', type=Path)
     parser.add_argument('--evaluate', action='store_true', help='使用带真值的测试集，输出汇总指标')
+    parser.add_argument('--confirm-overlap', action='store_true', help='已核对重复行，仍继续评分')
     args = parser.parse_args()
     try:
         if args.model.stat().st_size > 32 * 1024**2 or args.data.stat().st_size > MAX_BYTES:
             raise ValueError('文件过大，模型上限 32 MiB，数据上限 16 MiB')
-        result = run(args.model.read_bytes(), args.data.read_bytes(), evaluate=args.evaluate)
+        result = run(
+            args.model.read_bytes(),
+            args.data.read_bytes(),
+            evaluate=args.evaluate,
+            confirm_overlap=args.confirm_overlap,
+        )
     except (ValueError, OSError) as exc:
         parser.error(str(exc))
     print(json.dumps(result, ensure_ascii=False, allow_nan=False))

@@ -12,7 +12,7 @@ import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
-from dab.training import checks
+from dab.training import assessments, checks
 from dab.training.catalog import CATALOG, public_catalog
 from dab.training.queue import Queue, validate
 
@@ -424,7 +424,9 @@ class FittingTests(unittest.TestCase):
                 self.assertEqual(doc['meta']['encoder'], meta['encoder'])
                 columns = 'amount,city\n,甲\n60,新城\n'.encode()
                 self.assertEqual(len(run(raw, columns, evaluate=False)), 2)
-                independent = run(raw, 'amount,city,label\n,甲,0\n60,新城,1\n'.encode(), evaluate=True)
+                independent = run(
+                    raw, 'amount,city,label\n,甲,0\n60,新城,1\n'.encode(), evaluate=True, confirm_overlap=True
+                )
                 self.assertEqual((independent['missing_values'], independent['unknown_levels']), (1, 1))
                 self.assertNotIn('新城', json.dumps(independent, ensure_ascii=False))
                 with self.assertRaisesRegex(ValueError, '列名或顺序'):
@@ -629,8 +631,20 @@ class FittingTests(unittest.TestCase):
             matrix = np.column_stack([values, 1 - values, values / 2])[:, :size]
             pred = matrix.argmax(1)
             metrics, details = scores(
-                'classification', labels, pred, list(range(size)), evidence=('margin', matrix)
+                'classification',
+                labels,
+                pred,
+                list(range(size)),
+                evidence=('margin', matrix),
+                validation=True,
             )
+            if size == 2:
+                point = next(p for p in details['thresholds'] if p['value'] == 0)
+                self.assertEqual(point['recall'], 1)
+                self.assertAlmostEqual(point['precision'], labels.mean())
+                self.assertLessEqual(len(details['thresholds']), 52)
+            else:
+                self.assertNotIn('thresholds', details)
             self.assertAlmostEqual(metrics['balanced_accuracy'], balanced_accuracy_score(labels, pred))
             for key, ref in [('auc', roc_auc_score), ('ap', average_precision_score)]:
                 expected = [ref(labels == i, matrix[:, i]) for i in range(size)]
@@ -757,6 +771,23 @@ class FittingTests(unittest.TestCase):
 
         verify_file('cnn', pictures(range(12), 'old'), pictures)
 
+    def test_time_window_overlap_and_legacy_evidence(self):
+        from dab.training.data import prepare
+        from dab.training.inference import inputs
+
+        config, data = validate(request('ridge', split={'method': 'tail'}, **upload(CSV)))
+        meta = prepare(config, data)[-1]
+        summary = {}
+        test = b'value,label\n31,1\n32,0\n40,1\n'
+        inputs(test, CATALOG['ridge'], meta, True, summary)
+        check = summary['independence']
+        self.assertEqual(check['train']['rows'], 1)
+        self.assertEqual(check['validation']['rows'], 1)
+        self.assertIn('时间窗口', check['message'])
+        del meta['row_keys'], meta['target_column']
+        inputs(test, CATALOG['ridge'], meta, True, summary)
+        self.assertIn('无法核验', summary['independence']['message'])
+
     def test_constant_decimal_targets_have_no_r2(self):
         import numpy as np
 
@@ -770,6 +801,67 @@ class FittingTests(unittest.TestCase):
         data = ('x,target\n' + ''.join(f'{i},0.1\n' for i in range(12))).encode()
         meta = prepare(*validate(request('ridge', **upload(data))))[-1]
         self.assertEqual((meta['target_mean'], meta['target_scale']), (0.1, 1.0))
+
+    def test_assessment_snapshots_and_validation_lock(self):
+        from dab.training.run import train
+
+        root = self.enterContext(tempfile.TemporaryDirectory())
+        q = Queue(root)
+        q.heartbeat('one', dict(gpu=None, algorithms=list(CATALOG), evaluation=True, assessment=True))
+        test = b'value,label\n41,0\n42,1\n43,1'
+        dataset = q.save_dataset(dict(name='test', kind='csv', data=upload(test)['data']), 'alice')['id']
+        for algorithm in ('logistic', 'random_forest'):
+            job = q.submit(request(algorithm, **upload(CSV)), 'alice')['id']
+            self.assertEqual(q.claim('one'), job)
+            raw, validation = train(*q.inputs(job), lambda metrics: q.progress(job, metrics))
+            q.finish(job, 'ok', raw, validation)
+            choice = dict(id=job, index=98)
+            for owner, args in [
+                ('bob', choice),
+                ('alice', dict(choice, index=-1)),
+                ('alice', dict(choice, value=1)),
+            ]:
+                with self.assertRaises(ValueError):
+                    assessments.lock(q, args, owner)
+            point = assessments.lock(q, choice, 'alice')
+            self.assertEqual(point['value'], 0.99)
+            self.assertEqual(Queue(root).state('alice', job)['threshold'], point)
+            with self.assertRaises(ValueError):
+                assessments.lock(q, dict(choice, index=0), 'alice')
+            key = q.evaluate(dict(id=job, dataset_id=dataset), 'alice')['id']
+            with q.open(True) as db:
+                db.execute("UPDATE previews SET status='running' WHERE id=?", (key,))
+            checks.inspect(q, key)
+            temporary = checks.get(q, key, 'alice')
+            self.assertNotIn('sample_rows', temporary)
+            self.assertNotIn('thresholds', temporary['evaluation'])
+            self.assertFalse(assessments.listing(q, 'bob')['reports'])
+            with self.assertRaises(ValueError):
+                assessments.save(q, key, 'bob')
+            for _ in range(2):
+                assessments.save(q, key, 'alice')
+            saved = assessments.read(q, key, 'alice')
+            self.assertEqual(saved['report'], temporary['evaluation'])
+            self.assertEqual(saved['report']['dataset_id'], dataset)
+            self.assertEqual(saved['rows']['actual'], [0, 1, 1])
+            self.assertEqual(saved['rows']['adjusted'], [0, 0, 0])
+            self.assertAlmostEqual(saved['report']['locked']['metrics']['accuracy'], 1 / 3)
+            self.assertEqual(q.state('alice', job)['jobs'][0]['validation'], validation)
+            for operation in (assessments.read, assessments.remove):
+                with self.assertRaises(ValueError):
+                    operation(q, key, 'bob')
+            q.change(job, 'delete', 'alice')
+        with q.open(True) as db:
+            db.execute('DELETE FROM previews')
+        q = Queue(root)
+        reports = assessments.listing(q, '')['reports']
+        self.assertEqual(len(reports), 2)
+        self.assertEqual(len({r['model_sha256'] for r in reports}), 2)
+        self.assertEqual({r['data_sha256'] for r in reports}, {hashlib.sha256(test).hexdigest()})
+        self.assertEqual(assessments.read(q, key, ''), saved)
+        assessments.remove(q, key, 'alice')
+        with self.assertRaises(ValueError):
+            assessments.save(q, key, 'alice')
 
     def test_external_data_uses_saved_transform_and_permissions(self):
         from dab.training.data import prepare
@@ -802,6 +894,39 @@ class FittingTests(unittest.TestCase):
             run(raw, b'other,label\n1,1', evaluate=True)
         with self.assertRaises(ValueError):
             run(raw, CSV, evaluate=True)
+        from dab.training.inference import OverlapWarning
+
+        _, _, train_ids, valid_ids, _ = prepare(config, data)
+        partial = ('value,label\n' + ''.join(f'{i},99\n' for i in train_ids[:19]) + '123,0\n').encode()
+        with self.assertRaisesRegex(ValueError, '目标列'):
+            run(raw, partial.replace(b'label', b'price'), evaluate=True)
+        with self.assertRaises(OverlapWarning) as exc:
+            run(raw, partial, evaluate=True)
+        self.assertEqual(exc.exception.summary['train'], dict(rows=19, ratio=0.95, changed_labels=19))
+        mixed = partial + f'{valid_ids[0]},{valid_ids[0] % 2}\n'.encode()
+        upload_body = dict(id=job, data=upload(mixed)['data'])
+
+        def evaluate(args):
+            key = q.evaluate(args, 'alice')['id']
+            with q.open(True) as db:
+                db.execute("UPDATE previews SET status='running' WHERE id=?", (key,))
+            checks.inspect(q, key)
+            return key, checks.get(q, key, 'alice')
+
+        token, pending = evaluate(upload_body)
+        self.assertNotIn('evaluation', pending)
+        with self.assertRaises(ValueError):
+            assessments.save(q, token, 'alice')
+        self.assertEqual(pending['warning']['validation']['rows'], 1)
+        with self.assertRaisesRegex(ValueError, '确认已失效'):
+            q.evaluate(dict(body, confirm_overlap=token), 'alice')
+        confirmed = dict(upload_body, confirm_overlap=token)
+        expired, scored = evaluate(confirmed)
+        self.assertEqual(scored['evaluation']['independence'], pending['warning'])
+        with patch('dab.training.assessments.time.time', return_value=10**11), self.assertRaises(ValueError):
+            assessments.save(q, expired, 'alice')
+        with self.assertRaisesRegex(ValueError, '确认已失效'):
+            q.evaluate(confirmed, 'alice')
         ident = q.evaluate(body, 'alice')['id']
         with q.open(True) as db:
             db.execute("UPDATE previews SET status='running' WHERE id=?", (ident,))
@@ -810,6 +935,11 @@ class FittingTests(unittest.TestCase):
             checks.get(q, ident, 'bob')
         result = checks.get(q, ident, 'alice')
         self.assertEqual(result['evaluation']['samples'], 2)
+        assessments.save(q, ident, 'alice')
+        rows = assessments.read(q, ident, 'alice')['rows']
+        self.assertEqual(rows['actual'], [0, 1])
+        mae = sum(abs(a - b) for a, b in zip(rows['actual'], rows['predicted'], strict=True)) / 2
+        self.assertAlmostEqual(mae, result['evaluation']['metrics']['mae'])
         self.assertEqual(q.state('alice', job)['jobs'][0]['validation'], validation)
         with q.open() as db:
             self.assertIsNone(db.execute('SELECT input FROM previews WHERE id=?', (ident,)).fetchone()[0])

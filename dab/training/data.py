@@ -1,5 +1,6 @@
 """Fixed data formats. Never extract an archive or accept uploaded executable objects."""
 
+import base64
 import csv
 import hashlib
 import io
@@ -16,7 +17,7 @@ from .catalog import CATALOG, parameters, partition
 from .text import example_text, prepare_text, read_text
 
 
-def table(data, task='classification', *, mixed=False):
+def table(data, task='classification', *, mixed=False, schema=None):
     supervised = task in ('classification', 'regression')
     reader = csv.reader(io.StringIO(data.decode('utf-8-sig'), newline=''), strict=True)
     header = [field.strip() for field in next(reader, [])]
@@ -26,6 +27,8 @@ def table(data, task='classification', *, mixed=False):
         or any(not field or not field.isprintable() or len(field) > 80 for field in header)
     ):
         raise ValueError('CSV 需含唯一非空列名和 1–128 个数值特征' + ('，另加末列目标' if supervised else ''))
+    if supervised and schema is not None:
+        schema['target_column'] = header[-1]
     features, labels = [], []
     for i, row in enumerate(reader, 2):
         if len(features) >= 20000:
@@ -153,9 +156,7 @@ def example(key):
     return x.astype(np.float32), y, ['x1', 'x2', 'x3', 'x4']
 
 
-def sample_fingerprints(x, labels, *partitions):
-    """Hash multisets of parsed examples. Persist only one digest per partition."""
-    rows = []
+def sample_keys(x, labels):
     for i, sample in enumerate(x):
         if isinstance(sample, str):
             content = sample.encode('utf-8')
@@ -164,14 +165,25 @@ def sample_fingerprints(x, labels, *partitions):
         else:
             content = (sample + np.float32(0)).astype('<f4', copy=False).tobytes()
         digest = hashlib.sha256(content).digest()
+        feature = digest
         if len(labels):
             label = labels[i]
             if not isinstance(label, str):
                 label = float(label) or 0.0
             digest = hashlib.sha256(digest + json.dumps(label).encode('utf-8')).digest()
-        rows.append(digest)
+        yield feature, digest
+
+
+def sample_fingerprints(x, labels, *partitions, evidence=None):
+    rows = list(sample_keys(x, labels))
+    if evidence is not None:
+        # Keep compact input and labeled keys in the artifact only, never in profile().
+        evidence['row_keys'] = {
+            name: base64.b64encode(b''.join(rows[i][0][:16] + rows[i][1][:16] for i in ids)).decode()
+            for name, ids in zip(('train', 'validation'), partitions, strict=True)
+        }
     return [
-        hashlib.sha256(b''.join(sorted(rows[i] for i in ids))).hexdigest()
+        hashlib.sha256(b''.join(sorted(rows[i][1] for i in ids))).hexdigest()
         for ids in (range(len(x)), *partitions)
     ]
 
@@ -209,6 +221,7 @@ def source_split(config, data):
 
 
 def raw_split(algorithm, data, policy=None, *, mixed=False, group=None):
+    evidence = {}
     group_ids = None
     spec = CATALOG[algorithm]
     task, vision = spec['task'], spec['kind'] == 'zip'
@@ -228,7 +241,9 @@ def raw_split(algorithm, data, policy=None, *, mixed=False, group=None):
             if text:
                 x, labels, columns = read_text(data)
             else:
-                x, labels, columns = images(data) if vision else table(data, task, mixed=mixed)
+                x, labels, columns = (
+                    images(data) if vision else table(data, task, mixed=mixed, schema=evidence)
+                )
         except (
             UnicodeError,
             csv.Error,
@@ -294,7 +309,8 @@ def raw_split(algorithm, data, policy=None, *, mixed=False, group=None):
             columns=columns,
             split=policy,
             data_sha256=digest,
-            sample_sets=sample_fingerprints(x, labels, train, valid),
+            sample_sets=sample_fingerprints(x, labels, train, valid, evidence=evidence),
+            **evidence,
         ),
     )
 

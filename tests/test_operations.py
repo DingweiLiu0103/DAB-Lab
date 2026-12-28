@@ -138,13 +138,35 @@ class Target(unittest.TestCase):
         self.assertTrue(all(not c['ok'] and c['advice'] for c in checks))
         self.assertEqual(list(self.root.iterdir()), [])
 
+    def test_training_device_identity(self):
+        from dab.training.worker import resources
+
+        card = 'GPU-12345678-aaaa-bbbb-cccc-123456789000'
+        torch = MagicMock()
+        torch.cuda.mem_get_info.return_value = (512, 2048)
+        with patch.dict(sys.modules, torch=torch), patch('subprocess.check_output') as smi:
+            smi.return_value = card + ', 73'
+            reading = resources(dict(gpu='Test'))
+            self.assertEqual((reading['gpu_uuid'], reading['utilization']), (card, 73))
+            smi.return_value = card + ', N/A'
+            self.assertNotIn('utilization', resources(dict(gpu='Test')))
+            smi.return_value = card + ', 11\n' + card + ', 90'
+            self.assertNotIn('gpu_uuid', resources(dict(gpu='Test')))
+
     def test_metrics(self):
         with patch.object(
-            self.probe, 'run', return_value='0, Test, 1, 73, 256, 2048\n1, Other, 2, N/A, N/A, 1024'
+            self.probe,
+            'run',
+            return_value=(
+                '0, GPU-12345678-aaaa-bbbb-cccc-123456789000, Test, 1, 73, 256, 2048\n'
+                '1, N/A, Other, 2, N/A, N/A, 1024'
+            ),
         ):
             stats = self.probe.sample(self.root)
         self.assertEqual(stats['disk'][1], shutil.disk_usage(self.root).total)
         self.assertGreater(stats['memory'][1], 0)
+        self.assertEqual(stats['gpus'][0]['uuid'], 'GPU-12345678-aaaa-bbbb-cccc-123456789000')
+        self.assertIsNone(stats['gpus'][1]['uuid'])
         self.assertEqual(stats['gpus'][0]['memory'][0], 256 * 1024**2)
         self.assertIsNone(stats['gpus'][1]['load'])
         self.assertIsNone(stats['gpus'][1]['memory'])
@@ -152,6 +174,20 @@ class Target(unittest.TestCase):
 
 @unittest.skipUnless(importlib.util.find_spec('asyncssh'), 'operations container dependency')
 class Leases(unittest.IsolatedAsyncioTestCase):
+    async def test_interrupted_sftp_upload_never_replaces_original(self):
+        from unittest.mock import AsyncMock
+
+        from ops import sftp_files
+
+        client = AsyncMock()
+        with patch.object(sftp_files, 'create', side_effect=ConnectionResetError):
+            with self.assertRaises(ConnectionResetError):
+                await sftp_files.publish(client, '/work', '/work/original', b'new', 'version')
+        client.posix_rename.assert_not_called()
+        client.rename.assert_not_called()
+        client.remove.assert_awaited_once()
+        self.assertTrue(client.remove.await_args.args[0].startswith('/work/.dab-'))
+
     async def test_expiry(self):
         from ops import service
 

@@ -98,33 +98,39 @@ def rename(fd, name, new):
         raise OSError(err, os.strerror(err))
 
 
-def extract(fd, name):
-    dest = name + '.unpacked'
-    temp = '.dab-' + secrets.token_hex(16)
-    with zipfile.ZipFile(io.BytesIO(content(fd, name))) as z:
+def archive_entries(raw):
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
         entries = z.infolist()
         if not entries or len(entries) > 128 or sum(v.file_size for v in entries) > 8 * MAX:
             raise ValueError('解压上限为 128 项、16 MiB')
-        os.mkdir(temp, 0o700, dir_fd=fd)
-        try:
-            with folder(fd, [temp]) as target:
-                for entry in entries:
-                    names = parts(entry.filename.rstrip('/'))
-                    kind = stat.S_IFMT(entry.external_attr >> 16)
-                    if (
-                        kind not in (0, stat.S_IFREG, stat.S_IFDIR)
-                        or entry.file_size > MAX
-                        or entry.compress_type not in (0, 8)
-                        or entry.flag_bits & 1
-                    ):
-                        raise ValueError('压缩包含链接、加密文件、超限文件或不支持的格式')
-                    with folder(target, names if entry.is_dir() else names[:-1], True) as parent:
-                        if not entry.is_dir():
-                            publish(parent, names[-1], z.read(entry))
-            rename(fd, temp, dest)
-        except Exception:
-            shutil.rmtree(temp, dir_fd=fd)
-            raise
+        for entry in entries:
+            names = parts(entry.filename.rstrip('/'))
+            kind = stat.S_IFMT(entry.external_attr >> 16)
+            if (
+                kind not in (0, stat.S_IFREG, stat.S_IFDIR)
+                or entry.file_size > MAX
+                or entry.compress_type not in (0, 8)
+                or entry.flag_bits & 1
+            ):
+                raise ValueError('压缩包含链接、加密文件、超限文件或不支持的格式')
+            yield names, None if entry.is_dir() else z.read(entry)
+
+
+def extract(fd, name):
+    dest = name + '.unpacked'
+    temp = '.dab-' + secrets.token_hex(16)
+    raw = content(fd, name)
+    os.mkdir(temp, 0o700, dir_fd=fd)
+    try:
+        with folder(fd, [temp]) as target:
+            for names, body in archive_entries(raw):
+                with folder(target, names if body is None else names[:-1], True) as parent:
+                    if body is not None:
+                        publish(parent, names[-1], body)
+        rename(fd, temp, dest)
+    except BaseException:
+        shutil.rmtree(temp, dir_fd=fd)
+        raise
     return {'directory': dest}
 
 

@@ -39,12 +39,17 @@ def resources(info):
         try:
             # Compose exposes one card. Never attribute a different card's load to this worker.
             output = subprocess.check_output(
-                ['nvidia-smi', '--query-gpu=utilization.gpu', '--format=csv,noheader,nounits'],
+                ['nvidia-smi', '--query-gpu=uuid,utilization.gpu', '--format=csv,noheader,nounits'],
                 timeout=2,
                 text=True,
                 stderr=subprocess.DEVNULL,
             )
-            utilization = int(output.strip())
+            # A device index can change between host and container. Reject ambiguous output.
+            (line,) = output.strip().splitlines()
+            device, load = (field.strip() for field in line.split(','))
+            if device.startswith('GPU-'):
+                readings['gpu_uuid'] = 'GPU-' + str(uuid.UUID(device[4:]))
+            utilization = int(load)
             if 0 <= utilization <= 100:
                 readings['utilization'] = utilization
         except (OSError, ValueError, subprocess.SubprocessError):
@@ -92,6 +97,7 @@ def probe():
         workbench=True,
         automl_version=automl.VERSION,
         evaluation=True,
+        assessment=True,
     )
 
 

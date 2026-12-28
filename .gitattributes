@@ -10,3 +10,4 @@
 /static/dsh-chat.js text eol=lf linguist-generated=true
 /static/dsh-LICENSES.txt text eol=lf linguist-generated=true
 /ops/target.sh text eol=lf
+/provision/etl-demo/** text eol=lf

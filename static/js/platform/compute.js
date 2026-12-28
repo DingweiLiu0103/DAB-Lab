@@ -17,6 +17,7 @@ function resourceMeter(label,used,total){
 function computePage(){
   const t=state.training,worker=t.worker;
   const gpu=worker?.gpu?`<h3>${esc(worker.gpu)}</h3>
+    <small>${esc(worker.gpu_uuid||'设备 UUID 未报告')}</small>
     <div class="hardware-stat"><span>GPU 利用率</span><b>${worker.utilization==null?'未报告':worker.utilization+'%'}</b></div>
     ${worker.utilization!=null?`<progress aria-label="GPU 利用率" max="100" value="${worker.utilization}"></progress>`:''}
     ${worker.vram?resourceMeter('显存',worker.vram_used,worker.vram):'<p>设备未报告显存使用量。</p>'}

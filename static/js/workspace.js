@@ -163,6 +163,7 @@ function paint(html, force = false) {
   if(main.querySelector('.assistant-panel'))disposeAssistant();
   main.querySelector('#training-form')?.network?.dispose();
   main.querySelector('#ops')?.dispose?.();
+  main.querySelector('#etl')?.dispose?.();
   main.innerHTML = html; lastView = html;
   if(route.page==='datasets')draftFilter();
   const search=main.querySelector('#ds-search')||main.querySelector('input[type=search]');
@@ -208,6 +209,7 @@ function render(force = false) {
     paint(platformPages[route.page](),force);
     if(route.trainingOptions)syncTrainingForm();
     if(route.page==='workbench')syncWorkbench();
+    if(route.page==='etl')syncEtl();
     if(route.page==='automl')syncAutoML();
     if(route.page==='operations')syncOperations();
     return;

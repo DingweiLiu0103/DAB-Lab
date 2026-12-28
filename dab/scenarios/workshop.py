@@ -28,6 +28,11 @@ def _settings(body):
 
 
 def create(body):
+    return s.put('scenarios', build_draft(body))
+
+
+def build_draft(body):
+    """Prepare a verified draft before the caller commits it to the workspace."""
     kind = body.get('kind')
     if kind not in ('text', 'table'):
         raise ValueError('请选择文本或表格场景')
@@ -43,7 +48,7 @@ def create(body):
         doc['table'] = tables.prepare(body.get('file'))
     else:
         doc['share_examples'] = False
-    return s.put('scenarios', doc)
+    return doc
 
 
 def summaries():

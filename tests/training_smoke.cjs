@@ -11,7 +11,7 @@ const {chromium}=require('playwright');
 const gpu=process.env.DAB_TEST_GPU==='1';
 
 
-async function exercise(page,base,code,images,checkWeights,excel){
+async function exercise(page,base,code,images,checkWeights,excel,deviceId){
   const errors=[];
   page.setDefaultTimeout(14000);
   page.on('pageerror',err=>errors.push(err.message));
@@ -82,6 +82,7 @@ async function exercise(page,base,code,images,checkWeights,excel){
   if(gpu){
     const {worker}=await page.request.get(base+'/api/training').then(r=>r.json());
     assert.ok(worker.gpu&&worker.vram>0);
+    assert.equal(worker.gpu_uuid,deviceId);
     assert.ok(worker.torch.endsWith('+'+(process.env.DAB_TORCH_BUILD||'cu130')));
     await navigate('compute');
     await page.getByRole('heading',{name:worker.gpu}).waitFor();
@@ -248,18 +249,26 @@ async function exercise(page,base,code,images,checkWeights,excel){
   await click('a[href^="#validation/"]');
   await page.waitForSelector('[data-action=studio-evaluate]');
   const originalMetrics=await page.innerText('#main .model-indicators');
+  await click('[data-action=studio-threshold]');
+  await page.selectOption('#threshold-choice','98');
+  await click('#lock-threshold');
+  await page.locator('[data-action=studio-threshold]').filter({hasText:'查看锁定阈值'}).waitFor();
   await click('[data-action=studio-evaluate]');
   const reordered='x,y\r\n'+Array.from({length:10},(_,i)=>(39-i)+','+((39-i)%2)).join('\r\n');
   await page.setInputFiles('#test-file',{name:'old.csv',mimeType:'text/csv',buffer:Buffer.from(reordered)});
   await click('#modal-form [type=submit]');
   await page.locator('#form-error').filter({hasText:'整组重复'}).waitFor({timeout:40000});
   assert.equal(await page.innerText('#main .model-indicators'),originalMetrics);
+  await page.setInputFiles('#test-file',{name:'partial.csv',mimeType:'text/csv',buffer:Buffer.from('x,y\n0,1\n57,1\n58,0\n')});
+  await click('#modal-form [type=submit]');
+  await page.locator('#test-state').filter({hasText:'1/3 行'}).waitFor({timeout:40000});
+  assert.equal(await page.locator('#test-report').count(),0);
   await page.setInputFiles('#test-file',{name:'new.csv',mimeType:'text/csv',buffer:Buffer.from('x,y\n56,0\n57,1\n58,0\n')});
   await click('#modal-form [type=submit]');
   await page.waitForSelector('#test-report',{timeout:40000});
   assert.match(await page.innerText('#test-report'),/3 个测试样本/);
-  assert.match(await page.innerText('#test-report .model-indicators'),/测试准确率/);
-  assert.ok(await page.locator('#test-report .table-wrap:has(> .validation-table)').evaluate(node=>node.scrollWidth<=node.clientWidth));
+  assert.match(await page.locator('#test-report .model-indicators').first().innerText(),/测试准确率/);
+  assert.ok(await page.locator('#test-report .table-wrap:has(> .validation-table):visible').first().evaluate(node=>node.scrollWidth<=node.clientWidth));
   assert.equal(await page.locator('#test-report .ranking-plot:visible').count(),2);
   await shot('independent-test');
   const testDownload=page.waitForEvent('download');
@@ -268,8 +277,38 @@ async function exercise(page,base,code,images,checkWeights,excel){
   assert.equal(report.samples,3);
   assert.ok(report.training_sha256!==report.data_sha256);
   assert.ok(!report.predictions);
-  await click('#test-report [data-action=close]');
+  assert.equal(report.locked.threshold.value,0.99);
+  await click('#save-test');
+  await page.locator('#save-test').filter({hasText:'已保存'}).click();
+  await page.waitForSelector('#assessment-table [data-open]');
+  await shot('assessment-center');
+  await click('#assessment-table [data-open]');
+  await page.waitForSelector('#assessment-samples tbody tr');
+  assert.equal(await page.locator('#assessment-samples tbody tr').count(),3);
+  await page.selectOption('#sample-filter','adjusted');
+  assert.equal(await page.locator('#assessment-samples tbody tr').count(),1);
+  await click('#back-assessments');
+  await page.waitForSelector('#assessment-table [data-open]');
+  await click('#close-dialog');
   assert.equal(await page.innerText('#main .model-indicators'),originalMetrics);
+  const forestValidation=page.url();
+  const saveTest=async csv=>{
+    await click('[data-action=studio-evaluate]');
+    await page.setInputFiles('#test-file',{name:'test.csv',mimeType:'text/csv',buffer:Buffer.from(csv)});
+    await click('#modal-form [type=submit]');
+    await page.waitForSelector('#save-test',{timeout:40000});
+    await click('#save-test');
+    await page.locator('#save-test').filter({hasText:'已保存'}).click();
+    await page.waitForSelector('#assessment-table [data-open]');
+  };
+  await page.goto(base+'/#validation/'+mlpId);
+  await page.waitForSelector('[data-action=studio-evaluate][data-id="'+mlpId+'"]');
+  await saveTest('x,y\n56,0\n57,1\n58,0\n');
+  assert.equal(await page.locator('#assessment-table [data-open]').count(),2);
+  await shot('assessment-pair');
+  await click('#close-dialog');
+  await page.goto(forestValidation);
+  await page.waitForSelector('[data-action=studio-evaluate][data-id="'+report.job_id+'"]');
   await click('a[href^="#training?from="]');
   assert.equal(await page.inputValue('[data-param=n_estimators]'),'12');
   assert.equal(await page.inputValue('#train-split'),'tail');
@@ -287,6 +326,15 @@ async function exercise(page,base,code,images,checkWeights,excel){
     assert.equal(await page.inputValue('#train-source'),'sample');
     await fit(algorithm,metric);
     assert.doesNotMatch(await page.innerText('.model-indicators'),/准确率/);
+    if(task==='regression'){
+      await click('a[href^="#validation/"]');
+      await saveTest('x1,x2,x3,x4,y\n1,2,3,4,0\n4,5,6,7,900\n');
+      assert.equal(await page.locator('#assessment-version option').count(),2);
+      await click('#assessment-table [data-open]');
+      await page.selectOption('#sample-filter','residual');
+      assert.equal(await page.innerText('#assessment-samples tbody th'),'2');
+      await click('#close-dialog');
+    }
     if(task!=='anomaly')await navigate('training');
   }
   await navigate('training');
@@ -492,6 +540,13 @@ async function exercise(page,base,code,images,checkWeights,excel){
   await page.setViewportSize({width:320,height:700});
   for(const key of ['registry','jobs','reports','scheduler','algorithms','training-data','home']){
     await navigate(key);
+    if(key==='registry'){
+      await click('[data-action=studio-assessments]');
+      await page.waitForSelector('#assessment-table [data-open]');
+      assert.ok(await page.locator('#dialog').evaluate(el=>el.scrollWidth<=el.clientWidth));
+      await shot('assessment-mobile');
+      await click('#close-dialog');
+    }
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),key+' overflow');
   }
   await shot('mobile-history');
@@ -523,6 +578,15 @@ async function exercise(page,base,code,images,checkWeights,excel){
   const member={username:'second-member',password:randomUUID()};
   assert.ok((await post(page.request,'/api/users/create',member)).ok());
   assert.ok((await post(other.request,'/api/auth/login',member)).ok());
+  const center=base+'/api/training/assessments';
+  const {reports}=await (await page.request.get(center)).json();
+  assert.equal(reports.length,3);
+  assert.deepEqual((await (await other.request.get(center)).json()).reports,[]);
+  const savedId=reports[0].id;
+  assert.equal((await other.request.get(center+'/'+savedId)).status(),400);
+  assert.equal((await post(other.request,'/api/training/remove-assessment',{id:savedId})).status(),400);
+  assert.equal((await post(page.request,'/api/training/remove-assessment',{id:savedId})).status(),200);
+  assert.ok(!(await page.request.get(center+'/'+savedId)).ok());
   assert.ok(!(await other.request.get(prepared.url)).ok());
   assert.equal((await post(other.request,'/api/training/workbench',{source:'dataset',dataset_id:prepared.id})).status(),400);
   assert.equal((await post(other.request,'/api/training/schedule',{action:'limits',limits:{active:1,jobs:1,datasets:1}})).status(),403);
@@ -573,13 +637,24 @@ async function main(){
   if(gpu)files.push('-f','compose.gpu.yaml');
   const compose=(...args)=>execFileSync('docker',[...files,...args],{encoding:'utf8',windowsHide:true,
     env:{...process.env,DAB_PORT:port,DAB_TRAINING_ORIGIN:'',DAB_PLATFORM_ORIGIN:origin},stdio:['ignore','pipe','inherit']}).trim();
-  let browser, proxy;
+  let browser, proxy, deviceId;
   try{
     compose('up','-d','--build','--wait','--wait-timeout','120');
     if(gpu){
       const query=['--query-gpu=uuid,name,driver_version','--format=csv,noheader'];
       const actual=compose('exec','-T','trainer','nvidia-smi',...query);
       assert.equal(actual.split('\n').length,1);
+      deviceId=actual.split(',')[0].trim();
+      const probe=require('node:fs').readFileSync('ops/probe.py','utf8');
+      const stats=JSON.parse(compose('exec','-T','trainer','python','-c',
+        "__name__='probe'\n"+probe+"\nprint(json.dumps(sample('/tmp')))"));
+      assert.equal(stats.gpus.length,1);
+      assert.equal(stats.gpus[0].uuid,deviceId);
+      const [load,used,total]=compose('exec','-T','trainer','nvidia-smi','-i',deviceId,
+        '--query-gpu=utilization.gpu,memory.used,memory.total','--format=csv,noheader,nounits').split(',').map(Number);
+      assert.equal(stats.gpus[0].memory[1],total*1048576);
+      assert.ok(Number.isFinite(stats.gpus[0].load)&&Number.isFinite(load)&&Number.isFinite(used));
+      console.log('GPU probe / nvidia-smi samples (% and MiB)',stats.gpus[0].load,load,stats.gpus[0].memory[0]/1048576,used);
       if(process.env.DAB_TEST_GPU_HOST==='1'){
         const host=execFileSync('nvidia-smi',['-i',process.env.DAB_GPU_ID||'0',...query],{encoding:'utf8',windowsHide:true});
         assert.equal(actual.trim(),host.trim(),'The worker must see the selected host device');
@@ -661,7 +736,7 @@ pred = run(raw, buf.getvalue(), evaluate=False, algorithm='cnn')
 assert len(pred) == 1 and pred[0] in checkpoint['meta']['classes']
 `],{input,windowsHide:true});
     await exercise(await browser.newPage({ignoreHTTPSErrors:true}),origin,
-      compose('exec','-T','web','cat','/var/lib/dab/setup-code.txt'),Buffer.from(fixture.images,'base64'),checkWeights,fixture.excel);
+      compose('exec','-T','web','cat','/var/lib/dab/setup-code.txt'),Buffer.from(fixture.images,'base64'),checkWeights,fixture.excel,deviceId);
   }finally{
     await browser?.close();
     proxy?.close();

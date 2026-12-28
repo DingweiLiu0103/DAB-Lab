@@ -32,6 +32,7 @@ Docker 默认项目 `dab-lab`、服务 `web`、容器 `dab-lab-web-1`。保留 C
 
 | 任务 | 入口 | 核对重点 |
 | --- | --- | --- |
+| 海豚与 SeaTunnel | `dab/etl/`、`static/js/platform/etl.js`、[接入说明](docs/etl.md) | 仅完整管理员入口，服务端绑定已上线的单节点流程。先保存意图再提交，断线只核对原实例。使用 `tests/test_etl.py` 和 `node tests/etl_smoke.cjs` 验证合成订单、两路复用、重启与远端停止 |
 | 小模型训练和验证 | `dab/training/`、`static/js/platform/`、`Dockerfile.trainer` | 注册表只依赖标准库，数值依赖限训练容器。核对成员权限、配额、训练集预处理、划分指纹和 CPU 重载，禁止上传可执行模型 |
 | 服务、登录和配置 | `start.py`、`dab/web/`、`dab/paths.py`、`dab/storage.py` | 路径在模块导入前选定。保留 Host、Origin、会话和写请求校验 |
 | 模型连接 | `dab/models/` | API Key 留在服务端。思考内容仅在供应商要求的短期会话中回传 |
@@ -68,6 +69,11 @@ Docker 默认项目 `dab-lab`、服务 `web`、容器 `dab-lab-web-1`。保留 C
 3. 涉及发布、计费评测或取消时，通过 `Grant.request` 创建待确认操作。在 `Hub.decide` 消费一次性请求，并核对草稿版本或模型与数据集快照。智能体令牌不能批准自己的请求。
 4. 保持 DSH 的内存会话、原生工具白名单、限额和独立子进程。该进程无需平台密钥、终端或任意文件工具。更新依赖时核对锁文件、运行时版本、许可声明和 Docker 构建。
 5. 同步工具文档和测试，覆盖允许、拒绝、失效及重放。影响评测协议的文件要登记到 `engine.PROTOCOL_FILES`，同时核对 `.dockerignore`、`Dockerfile` 与 `.gitattributes`。
+
+## 同步待办
+
+- 每完成一项任务，立即更新根目录 [TODO.md](TODO.md)，勾选对应编号，记录实际验证结果，并同步总数、分组统计与下一步建议。不要等整批任务结束再补记。
+- 只完成部分工作或仍缺目标环境验收时，保留未勾选状态，写清已验证范围、剩余步骤和阻塞原因。
 
 ## 验证和交付
 

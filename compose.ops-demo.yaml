@@ -4,6 +4,8 @@ services:
     build:
       context: .
       dockerfile: ops/target.Dockerfile
+    environment:
+      OPS_SFTP_ONLY: "${OPS_SFTP_ONLY:-0}"
     networks: [sandbox]
     volumes:
       - demo-keys:/keys

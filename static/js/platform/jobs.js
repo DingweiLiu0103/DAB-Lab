@@ -42,7 +42,7 @@ function registryPage(){
   const results=jobs.filter(j=>(platformFilters.status==='all'||trainingAlgorithms[j.config.algorithm].task===platformFilters.status)&&jobMatches(j));
   const notice=baseline?`<div class="note">已选基线「${esc(baseline.config.name)}」 · 请选择另一份模型进行比较。
     ${action('取消选择','studio-baseline',baseline.id,'text-btn')}</div>`:'';
-  return heading('模型管理','选择基线模型，比较验证结果和训练耗时。',trainingLink())+
+  return heading('模型管理','选择基线模型，比较验证结果和训练耗时。',action('模型评估中心','studio-assessments')+trainingLink())+
     `<div class="studio">${trainingAlert()}${filters}${notice}${studioSection('已训练模型 · '+results.length,
       results.map(j=>jobRow(j,true,baseline?.id)).join('')||studioBlank(jobs.length?'没有匹配的模型':'还没有训练完成的模型',
       jobs.length?'请尝试其他算法或关键词。':'提交训练后，可在这里下载模型和查看验证报告。',studioLink('jobs','查看训练任务'),'model'))}</div>`;
@@ -207,6 +207,8 @@ function jobDetails(validation){
       ${status==='failed'&&state.admin&&state.can_evaluate&&state.ops_enabled?studioLink('operations?job='+job.id,'检查服务器环境','operations','btn'):''}
       <div class="studio-actions">
         ${validation&&done&&job.validation?.data_sha256&&state.training.worker?.evaluation?action('独立测试集评估','studio-evaluate',id,'btn'):''}
+        ${validation&&done&&job.validation?.thresholds?.length?action(state.training.threshold?'查看锁定阈值':'选择分类阈值','studio-threshold',id):''}
+        ${validation&&done?action('模型评估中心','studio-assessments'):''}
         ${validation&&done?action(icon('download')+' 导出指标','studio-export',id):''}${jobButtons(job)}</div>
       ${done&&(!iterative||spec.sample==='text'||config.preprocessing==='mixed')?'<small>模型可能保留训练特征、类别值、支持向量或文本词表，请按原数据的权限保管下载文件。</small>':''}
       ${autoMLBoard(job)}${batchResults(job)}

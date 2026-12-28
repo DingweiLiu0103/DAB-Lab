@@ -11,7 +11,7 @@ import uuid
 from contextlib import closing, contextmanager
 from pathlib import Path
 
-from . import automl, checks, comparison, recipes
+from . import assessments, automl, checks, comparison, recipes
 from .architecture import DEFAULTS, default_layers, plan
 from .catalog import CATALOG, parameters, partition
 
@@ -218,6 +218,7 @@ class Queue:
                 BEGIN IMMEDIATE;
                 """
                 + checks.SCHEMA
+                + assessments.SCHEMA
                 + """
                 CREATE TABLE IF NOT EXISTS member_limits (
                     id INTEGER PRIMARY KEY CHECK(id=1), active INTEGER, jobs INTEGER, datasets INTEGER);
@@ -297,6 +298,7 @@ class Queue:
                 )
             ]
             return dict(
+                threshold=assessments.locked(db, detail_id, owner) if detail_id else None,
                 worker=self.online(db),
                 capacity=dict(used=usage(db, owner), limits=member_limits(db), workspace=WORKSPACE),
                 jobs=jobs,
@@ -306,7 +308,7 @@ class Queue:
                 running=bool(db.execute("SELECT 1 FROM jobs WHERE status='running'").fetchone()),
             )
 
-    def save_dataset(self, body, owner=''):
+    def save_dataset(self, body, owner='', *, reuse=False):
         name = clean_name(body.get('name'))
         kind = body.get('kind')
         if kind not in ('csv', 'zip') or set(body) - {'name', 'kind', 'data'}:
@@ -315,6 +317,13 @@ class Queue:
         digest = hashlib.sha256(data).hexdigest()
         ident = uuid.uuid4().hex
         with self.open(True) as db:
+            if reuse:
+                # ETL may resume between committing this database and recording its receipt.
+                existing = db.execute(
+                    'SELECT id FROM datasets WHERE owner=? AND kind=? AND sha256=?', (owner, kind, digest)
+                ).fetchone()
+                if existing:
+                    return {'id': existing['id']}
             if db.execute(
                 "SELECT 1 FROM datasets WHERE owner=? AND (name=? OR sha256=?)", (owner, name, digest)
             ).fetchone():
@@ -513,10 +522,13 @@ class Queue:
 
     def evaluate(self, body, owner=''):
         ident = body.get('id')
-        if set(body) not in ({'id', 'data'}, {'id', 'dataset_id'}) or not isinstance(ident, str):
+        if set(body) - {'confirm_overlap'} not in ({'id', 'data'}, {'id', 'dataset_id'}) or not isinstance(
+            ident, str
+        ):
             raise ValueError('请选择已完成的模型和一份测试集')
         with self.open(True) as db:
-            if not (self.online(db) or {}).get('evaluation'):
+            worker = self.online(db) or {}
+            if not worker.get('evaluation'):
                 raise ValueError('独立测试需要新版训练服务在线')
             row = db.execute(
                 "SELECT config,validation FROM jobs WHERE id=? AND status='done' AND (?='' OR owner=?)",
@@ -525,7 +537,7 @@ class Queue:
             if not row:
                 raise ValueError('找不到可用的已训练模型')
             original = json.loads(row[0])
-            check_capabilities(self.online(db) or {}, original)
+            check_capabilities(worker, original)
             algorithm = original['algorithm']
             validation = json.loads(row[1] or 'null') or {}
             if not validation.get('data_sha256'):
@@ -544,7 +556,32 @@ class Queue:
                 raise ValueError('测试文件与训练文件完全相同，请使用独立测试集')
             # The worker looks up a server-generated artifact again under this
             # identity. Neither the request nor the preview row contains model bytes.
-            return checks.enqueue(db, owner, dict(evaluate=ident, algorithm=algorithm), data)
+            config = dict(evaluate=ident, algorithm=algorithm, dataset_id=body.get('dataset_id'))
+            threshold = assessments.locked(db, ident, owner)
+            if threshold:
+                if not worker.get('assessment'):
+                    raise ValueError('应用锁定阈值需要新版训练服务')
+                config['threshold'] = threshold
+            if 'confirm_overlap' in body:
+                token = body['confirm_overlap']
+                prior = (
+                    db.execute(
+                        "SELECT result FROM previews WHERE id=? AND owner=? AND status='done' AND created>?",
+                        (token, owner, time.time() - checks.RETENTION),
+                    ).fetchone()
+                    if isinstance(token, str)
+                    else None
+                )
+                review = json.loads(prior[0]) if prior else {}
+                if (
+                    not review.get('warning')
+                    or review.get('job_id') != ident
+                    or review.get('data_sha256') != hashlib.sha256(data).hexdigest()
+                ):
+                    raise ValueError('重叠确认已失效，请重新检查模型与测试文件')
+                config['confirmed_model'] = review['model_sha256']
+                db.execute('DELETE FROM previews WHERE id=?', (token,))
+            return checks.enqueue(db, owner, config, data)
 
     def preview(self, body, owner=''):
         configs, data = training_plan(dict(body, name='数据检查', device='cpu'))
@@ -609,6 +646,8 @@ class Queue:
                     "DELETE FROM jobs WHERE id=? AND finished IS NOT NULL AND (?='' OR owner=?)",
                     (ident, owner, owner),
                 )
+                if changed.rowcount:
+                    db.execute('DELETE FROM thresholds WHERE job=?', (ident,))
             elif action == 'remove-dataset':
                 changed = db.execute(
                     "DELETE FROM datasets WHERE id=? AND (?='' OR owner=?)", (ident, owner, owner)
