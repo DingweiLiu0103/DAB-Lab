@@ -183,7 +183,7 @@ function experimentsPage() {
   const pending=pendingRunIds().map(id=>`<div class="note warn">提交 ${id.slice(-8)} 尚未确认。
     ${action('查询原提交','lookup-run',id,'btn small')}
     ${action('隐藏提示','dismiss-run',id,'text-btn')}</div>`).join('');
-  const headingHtml=heading('实验记录','',controls)+pending+homeShortcuts(!groups.length)+'<div class="task-links">'+taskLinks()+'</div>';
+  const headingHtml=heading('实验记录',controls)+pending+homeShortcuts(!groups.length)+'<div class="task-links">'+taskLinks()+'</div>';
   if(!groups.length)return headingHtml+experimentStarter();
   const timeColumn=matches.some(g=>g.rows.length>1 && openGroups.has(g.id))?'创建 / 耗时':'创建时间';
   const labels=[['all','全部 '+groups.length],['active','进行中'],['completed','已完成'],['failed','有失败项']];

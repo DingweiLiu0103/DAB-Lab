@@ -38,7 +38,7 @@ function bindOcrPrompt(defaults,clone){
     zeros:'发票号码按字符串逐位抄录。输出前再从右向左核对位数，特别检查开头、末尾和中间连续的 0 的数量，不要增减任何一位，也不要将数字 0 写成字母 O。'
   };
   function validate(input){
-    input.setCustomValidity(!input.value.trim()?'请填写提示词':input.value.length>input.maxLength?'提示词超过长度限制':'');
+    input.setCustomValidity(uiText(!input.value.trim()?'请填写提示词':input.value.length>input.maxLength?'提示词超过长度限制':''));
   }
   for(const input of [user,system]){
     input.oninput=()=>validate(input);

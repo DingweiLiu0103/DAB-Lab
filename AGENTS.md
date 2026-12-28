@@ -28,11 +28,13 @@ $env:DAB_DATA_DIR = Join-Path (Get-Location) '.runtime/dev'
 
 Docker 默认项目 `dab-lab`、服务 `web`、容器 `dab-lab-web-1`。保留 Compose 自动命名。测试或并行部署时同时换项目名和端口，例如设置 `$env:DAB_PORT = '8772'` 后运行 `docker compose -p dab-lab-dev up -d --build --wait`。后续管理命令沿用同一项目名。工作区和模型密钥分别存放在两个命名卷。切勿删除正在使用的卷。[部署和备份](docs/docker.md)
 
+本机日常部署默认只更新 [8773 海豚演示工作台](http://127.0.0.1:8773/)，沿用 Compose 项目 `dab-etl-demo`、画布端口 8775 和现有命名卷。按顺序加载 `compose.yaml`、`compose.training.yaml`、`compose.etl-demo.yaml`、`compose.dolphin.yaml`。除非用户另有指定，保留 8772 工作台现状。
+
 ## 改动入口
 
 | 任务 | 入口 | 核对重点 |
 | --- | --- | --- |
-| 海豚与 SeaTunnel | `dab/etl/`、`static/js/platform/etl.js`、[接入说明](docs/etl.md) | 仅完整管理员入口，服务端绑定已上线的单节点流程。先保存意图再提交，断线只核对原实例。使用 `tests/test_etl.py` 和 `node tests/etl_smoke.cjs` 验证合成订单、两路复用、重启与远端停止 |
+| 海豚与 SeaTunnel | `dab/etl/`、`static/js/platform/etl.js`、[接入说明](docs/etl.md) | 仅完整管理员入口。批次绑定已上线的单节点流程。可选原生画布由 `dab/web/dolphin_ui.py` 提供，限隔离 Worker，设置 `DAB_TEST_DOLPHIN=1` 验证。先保存意图再提交，断线只核对原实例。使用 `tests/test_etl.py` 和 `node tests/etl_smoke.cjs` 验证合成订单、两路复用、重启与远端停止 |
 | 小模型训练和验证 | `dab/training/`、`static/js/platform/`、`Dockerfile.trainer` | 注册表只依赖标准库，数值依赖限训练容器。核对成员权限、配额、训练集预处理、划分指纹和 CPU 重载，禁止上传可执行模型 |
 | 服务、登录和配置 | `start.py`、`dab/web/`、`dab/paths.py`、`dab/storage.py` | 路径在模块导入前选定。保留 Host、Origin、会话和写请求校验 |
 | 模型连接 | `dab/models/` | API Key 留在服务端。思考内容仅在供应商要求的短期会话中回传 |

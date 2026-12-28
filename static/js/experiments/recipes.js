@@ -136,10 +136,10 @@ function bindRecipes(form,picker,chooseMode,update,options){
       const i=index-drafts.length,item=rows[index];
       if(!item)return;
       if(b.dataset.recipe!=null){
-        if(!confirm('用所选配置替换当前表单吗？请核对模型、题目和预算后再运行。'))return;
+        if(!uiConfirm('用所选配置替换当前表单吗？请核对模型、题目和预算后再运行。'))return;
         apply(item);
         opener.focus();
-      }else if(confirm('确定删除这份'+(i<0?'暂存配置':'模板')+'吗？已运行的实验不受影响。')){
+      }else if(uiConfirm('确定删除这份'+(i<0?'暂存配置':'模板')+'吗？已运行的实验不受影响。')){
         if(i<0){discard(item.draftId);draw();}
         else save(items.filter((_,n)=>n!==i));
         name.focus();
@@ -159,7 +159,7 @@ function bindRecipes(form,picker,chooseMode,update,options){
     if(!item.sets.length||!item.models.length||form.querySelector('[type=submit]').disabled||!form.reportValidity()){
       feedback.textContent='请先选择可用模型和题集，并检查运行参数。';return;
     }
-    if(items.some(r=>r.label===label)&&!confirm('已存在同名模板，确定更新吗？'))return;
+    if(items.some(r=>r.label===label)&&!uiConfirm('已存在同名模板，确定更新吗？'))return;
     if(save([{...item,label},...items.filter(r=>r.label!==label)])){
       feedback.textContent='已保存模板「'+label+'」';
       name.value='';

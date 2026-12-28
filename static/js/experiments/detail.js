@@ -24,7 +24,7 @@ function logEvents(events, prefix) {
     } else if (event.event === 'tool') {
       content = `<div class="log-label">参数</div><pre class="sample-code">${esc(json(event.arguments))}</pre><div class="log-label">结果</div><pre class="sample-code">${esc(json(event.result))}</pre>`;
     } else content = `<pre class="sample-code">${esc(event.message || json(event.result))}</pre>`;
-    return `<details class="log-event ${event.event === 'error' ? 'error' : ''}" data-preserve="${esc(prefix)}-${i}"><summary>${i+1}. ${esc(title)}<span class="log-time">${event.time ? new Date(event.time).toLocaleTimeString('zh-CN') : ''}</span></summary><div class="log-content">${content || '<span class="muted">无文本输出</span>'}</div></details>`;
+    return `<details class="log-event ${event.event === 'error' ? 'error' : ''}" data-preserve="${esc(prefix)}-${i}"><summary>${i+1}. ${esc(title)}<span class="log-time">${event.time ? new Date(event.time).toLocaleTimeString(uiLocale()) : ''}</span></summary><div class="log-content">${content || '<span class="muted">无文本输出</span>'}</div></details>`;
   }).join('');
 }
 // Keep only the selected historical trace in this tab. A late response must
@@ -84,7 +84,7 @@ function detailPage(e,c) {
     const prior=state.experiments.find(x=>x.id===id);
     return prior?`<a href="#experiments/${encodeURIComponent(id)}">${esc(prior.name)}</a>`:'<small>原实验已移除</small>';
   }).join('')}</div>`:'';
-  return heading(e.name,'',controls) + origin + `<div class="detail-meta">${badge(e.status)}<span class="arch-label" title="${esc(archHelp[e.config.architecture])}" data-arch="${esc(e.config.architecture)}">${arch[e.config.architecture]}${thinkingSuffix(e.config)}</span><span>${single?esc(modelLabel(e.models[0])):e.models.length+' 个模型'} · 每题 ${e.config.repeats} 次 · ${live?'当前并发 '+fmt(e.active_count)+' / ':'并发数 '}${e.config.concurrency||1}</span><span>${date(e.created_at)}</span>${e.grading_kind==='official-dab'?`<span class="badge plain">${officialScope(e)} · 官方判分</span>`:e.manifest.datasets.some(d => d.source === 'demo') ? '<span class="badge demo">自测数据</span>' : ''}</div>
+  return heading(e.name,controls) + origin + `<div class="detail-meta">${badge(e.status)}<span class="arch-label" title="${esc(archHelp[e.config.architecture])}" data-arch="${esc(e.config.architecture)}">${arch[e.config.architecture]}${thinkingSuffix(e.config)}</span><span>${single?esc(modelLabel(e.models[0])):e.models.length+' 个模型'} · 每题 ${e.config.repeats} 次 · ${live?'当前并发 '+fmt(e.active_count)+' / ':'并发数 '}${e.config.concurrency||1}</span><span>${date(e.created_at)}</span>${e.grading_kind==='official-dab'?`<span class="badge plain">${officialScope(e)} · 官方判分</span>`:e.manifest.datasets.some(d => d.source === 'demo') ? '<span class="badge demo">自测数据</span>' : ''}</div>
     ${live && e.waiting_for?.length?`<div class="note">已保存当前成绩，等待 ${e.waiting_for.length} 组数据就绪后继续。 <a href="#datasets">查看${names.datasets}</a></div>`:''}
     ${e.config.max_batch_calls?`<div class="failure-replay"><span>批次调用额度</span>已占用 ${e.batch_calls==null?'未知':fmt(e.batch_calls)} / ${fmt(e.config.max_batch_calls)} 次${live?' · 本实验在途 '+fmt((e.live_trials||[]).filter(t=>t.request_active).length)+' 次':''}</div>`:''}
     ${e.error ? `<div class="note error">${esc(e.error)}</div>` : ''}

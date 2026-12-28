@@ -203,7 +203,7 @@ function benchmarkChart(report,families) {
         ${paperPlot(series,columns,summary,partial)}
         ${portable?'<div class="figure-narrow">'+paperPlot(series,columns,summary,partial,true)+'</div>':''}
       </div>
-      <figcaption><div>图 1　${esc(name)} ${scope}${caption}${partial?'（部分结果'+coverage+'）':sample}${esc(label)}${conflict?' · 推理信号与请求不符':byMode&&!panel.pair.signals_consistent?' · 按请求模式统计，开关效果未确认':''}</div>
+      <figcaption><div lang="zh-CN">图 1　${esc(name)} ${scope}${caption}${partial?'（部分结果'+coverage+'）':sample}${esc(label)}${conflict?' · 推理信号与请求不符':byMode&&!panel.pair.signals_consistent?' · 按请求模式统计，开关效果未确认':''}</div>
       <div lang="en">Fig. 1.　${esc(detail+english)}${partial?' — partial results':''}</div></figcaption>
       <button class="figure-zoom icon-button" type="button" data-action="figure-zoom" aria-label="放大图表" title="放大图表" aria-pressed="false">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"></circle><path d="M15 15l6 6M6 10h8"></path><path class="zoom-plus" d="M10 6v8"></path></svg>

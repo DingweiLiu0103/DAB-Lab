@@ -28,6 +28,10 @@ python start.py --port 8771
 
 ## 修改前端
 
+界面默认简体中文。新增文案时在 [英文词典](../static/js/i18n/en.js) 补充英文，动态数字可用 `{0}`、`{1}` 等占位。含名称、路径等文本占位符的模板还须登记到 `dabNamedMessages`。用空数组保留所有参数原文，只把需继续翻译的界面片段序号列入数组，序号从 0 开始。
+
+原生对话框使用 `uiConfirm` 或 `uiText`。用户提供的正文、标识和代码用 `translate="no"` 标记，表单选项应显式提供稳定的 `value`。[语言切换脚本](../static/js/i18n/locale.js) 只更新显示内容，浏览器在 `dab.language` 中保存 `zh-CN` 或 `en`。执行 `node tests/language_smoke.cjs` 检查登录、各页面动态提示、下拉选项及分组、模拟评测、分享摘要、跨标签页同步、窄屏和离线报告。
+
 页面入口为 [index.html](../static/index.html) 和 [login.html](../static/login.html)。工作台页面使用原生 JavaScript 和 CSS。内嵌助手单独使用 Node.js 24，运行前执行 `npm.cmd ci --prefix agent-runtime --omit=dev --ignore-scripts --no-audit --no-fund`。缺少运行依赖时，传统评测页和外部 MCP / HTTP 工具仍可使用。
 
 | 修改内容 | 主要文件 |
@@ -80,6 +84,33 @@ python -m unittest tests.test_scenarios tests.test_container tests.test_agents t
 python -m unittest discover -s tests -v
 ```
 
+### 旧工作区归属预检
+
+升级前先从同一批次的私有备份中取出工作区库与训练库。确认已停写、完成 WAL 检查点且没有并发访问，将副本放入隔离目录 `.runtime/rehearsal`。在仓库根目录执行一条命令。只有备份清单明确记录未启用训练时，才选 `--without-training`。
+
+```powershell
+$python = (Resolve-Path '.\.venv\Scripts\python.exe').Path
+& $python -m dab.platform.legacy --workspace-db .runtime/rehearsal/state.sqlite --training-db .runtime/rehearsal/jobs.sqlite
+# 仅限未启用训练的工作区
+& $python -m dab.platform.legacy --workspace-db .runtime/rehearsal/state.sqlite --without-training
+```
+
+[预检命令](../dab/platform/legacy.py)只读打开指定副本。它无法证明两库处于同一恢复点，也不会读取 CSV 正文来重算摘要。管理员须另行核对备份清单、内容完整性、账号变更历史和实际访问范围。不要在运行库上执行，也不要删除 `-wal`、`-shm` 或 `-journal` 来通过检查。
+
+| `$LASTEXITCODE` | 含义与处理 |
+| --- | --- |
+| 0 | 所选范围未发现归属阻断。保留原有私有范围，预检本身不迁移数据、不授权共享 |
+| 1 | 在隔离环境核对 `blocked`。管理员缺失、无效或重名为 `admin_unresolved`，成员记录异常为 `invalid_member`，未知工作区类型为 `unknown_kind`，停用或未匹配的训练归属为 `inactive` 或 `unknown`，海豚引用异常为 `etl_references` |
+| 2 | `invalid_arguments` 表示参数有误，见 `--help`。`invalid_snapshot` 表示副本不可用，检查路径、旁文件、批次及表结构，必要时重新制作一致副本 |
+
+`workspace` 汇总原管理员私有的对象、逐题记录、预算与海豚台账，并分别统计成员和停用账号。`training` 按表统计管理员、成员、停用与未知记录，未启用时为 `null`。回执、处理方案和报告各自计数，不能相加当作唯一资产数。
+
+`workspace.etl` 为 `null` 表示没有海豚表，`bindings` 为 `null` 表示旧版台账没有绑定表。[引用检查](../dab/platform/legacy_etl.py)按批次统计缺失的快照、训练集、草稿以及训练集归属、类型或摘要不符的次数。无训练库但有训练集引用时记为 `unchecked_dataset`。异常快照键按快照记录单列。不根据发起人、海豚项目号或相同内容推断共享权限。
+
+```powershell
+& $python -m unittest tests.test_legacy tests.test_legacy_etl tests.test_legacy_cli -v
+```
+
 ### 浏览器端到端检查
 
 安装 Chrome，在已激活的 Python 3.12 虚拟环境中执行以下命令。可通过 `PYTHON` 指定解释器，通过 `DAB_CHROME_CHANNEL` 选择本机的 Chrome 或 Edge 通道。Playwright 仅供开发测试使用。
@@ -94,13 +125,33 @@ node tests/agents_smoke.cjs
 
 脚本使用临时管理员、临时数据库、本机模拟接口和合成票据。浏览器阻止外部网络请求。默认路径不下载官方数据，会检查示例报告、逐题对照、诊断复跑、预算、票据导入、提示词对比、智能体追问、场景校验和发布、双模型报告、分享与压测。设定 `DAB_TEST_SHOTS` 可将截图存到指定目录。若要额外测试官方双库的 6 道题，将 `DAB_TEST_FILES` 指向已准备好 `music_brainz_20k` 与 `stockindex` 的官方数据根目录（和 `DAB_OFFICIAL_DATA_DIR` 的目录层次相同）。只使用实验用数据副本。
 
-[Windows 测试工作流](../.github/workflows/tests.yml) 可在 GitHub Actions 手动启动。它运行依赖检查、全套单元测试和默认的浏览器检查，使用本机模拟模型，无需供应商密钥。请勿上传个人运行库和真实模型快照。
+[Windows 测试工作流](../.github/workflows/tests.yml) 在拉取请求创建、更新或重新打开时执行基础回归，包括相对目标分支的空白检查、依赖检查、助手构建产物和许可校验、前端清单与单元测试。在 GitHub Actions 手动启动时，空白检查比较所选提交与首个父提交，并额外执行浏览器、助手和 MCP 端到端检查。两种方式都使用临时工作区与本机模拟模型，无需供应商密钥。请勿上传个人运行库和真实模型快照。
 
 ### 海豚与 SeaTunnel 集成测试
+
+**升级检查。** 升级海豚、SeaTunnel、画布适配脚本或工作台网关时，在支持 Linux 容器的隔离机器上执行下列命令。先运行离线权限与分页测试，再用 Chrome 检查筛选请求乱序、空结果、取消运行。最后一条依次启动两个临时项目，分别验收纯批次模式、原生画布和真实定时，任一步失败即退出。不要复用日常演示项目。
+
+```powershell
+python -m unittest tests.test_etl tests.test_dolphin_ui tests.test_auth tests.test_frontend tests.test_layout -v
+node tests/browser_smoke.cjs
+node tests/etl_smoke.cjs --upgrade
+```
+
+两种模式请顺序验证。并行启动多个项目时，Docker 可用内存不足可能触发海豚负载保护，实例会长时间停在「已提交」。如果测试等待快照超时，先检查临时项目的海豚日志是否出现 `BaseServerLoadProtection` 和 `SystemMemoryUsedPercentage`。等临时项目清理后单独复测，避免重复提交同一批次。
+
+核对工作流工具和数据批次在 360、390 像素下同时可达，画布不被工具栏遮挡。验证超时后可重新加载，取消离开保留节点，保存成功解除提醒。绑定金额流程后应显示该流程的空记录，返回全部记录能找到普通订单。进入实例时核对项目、定义版本及节点，返回时仍选中原批次，保留详情展开和键盘焦点。原生接收的新批次需明确点选后才切换详情。
 
 在根目录运行 `python -m unittest tests.test_etl -v`，用本机 HTTP 模拟服务、临时 SQLite 和合成 CSV 验证接入边界。`tests.test_auth` 覆盖管理员、同源和仅训练入口。安装上述 Playwright 测试依赖后运行 `node tests/etl_smoke.cjs`。真实集成测试自行创建并清理独立 Compose 项目，首次构建需要联网下载发行包和镜像。
 
 浏览器检查 Docker 项目名提示、合成 PostgreSQL 订单、确认前不提交、刷新防重、运行中检测连接后继续同步、预览、训练分析、题集草稿、深色窄屏和远端停止。重启海豚和 Web 后复核实例、训练集 SHA-256 与草稿参考 SQL。部署和工作流约束见[接入指南](etl.md)。
+
+启用海豚原生界面时，先执行 `python -m unittest tests.test_dolphin_ui -v`。再运行以下命令。测试增加独立本机端口，验证管理员界面、DAG 连线、保存上线、下线状态的定时计划、两节点执行和回到数据批次。验证绑定和停用，实测 PostgreSQL → 中间文件 → 金额列，重启 Web 核对关页接收和海豚原生手动运行。另设 `$env:DAB_TEST_SCHEDULE='1'` 时，在浏览器关闭后为一次性项目上线最长 75 秒的计划，检查两次触发、同日防重并下线。测试只清理该临时项目。
+
+```powershell
+$env:DAB_TEST_DOLPHIN = '1'
+node tests/etl_smoke.cjs
+Remove-Item Env:DAB_TEST_DOLPHIN
+```
 
 ### Docker 与 DeepSeek Harness 集成测试
 

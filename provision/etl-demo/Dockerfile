@@ -4,7 +4,7 @@ COPY --chmod=755 orders.sh /docker-entrypoint-initdb.d/10-orders.sh
 
 FROM python:3.12-slim AS bootstrap
 RUN install -d -m 0700 -o 10001 -g 10001 /binding
-COPY bootstrap.py orders.conf /demo/
+COPY bootstrap.py orders.conf amount.conf /demo/
 USER 10001:10001
 ENTRYPOINT ["python", "-I", "/demo/bootstrap.py"]
 

@@ -7,7 +7,7 @@ function modelRow(m) {
   const result=kind==='success'?`<div class="subline" title="${date(test.at)}">${esc(test.seconds)} s · ${date(test.at)}</div>`:'';
   return `<tr class="connection-row">
     <td class="connection-model"><div class="model-name"><span class="model-icon">${icon('model')}</span>
-      <div><strong>${esc(label)}</strong>${idLine?`<div class="subline">${esc(idLine)}</div>`:''}</div></div></td>
+      <div><strong${modelNameAttr(m)}>${esc(label)}</strong>${idLine?`<div class="subline">${esc(idLine)}</div>`:''}</div></div></td>
     <td class="connection-url"><span class="mono">${esc(m.base_url)}</span>${/^http:\/\//i.test(m.base_url)?'<div class="subline transport-warn">HTTP · 传输未加密</div>':''}</td>
     <td class="connection-status" role="status"><span class="test-state ${kind}">${status}</span>${result}
       ${test?.error?`<details data-preserve="error-${esc(m.id)}"><summary>查看原因</summary><div>${esc(test.error)}</div></details>`:''}</td>
@@ -19,10 +19,10 @@ function modelRow(m) {
 }
 function modelsPage() {
   const add=action(icon('plus')+'添加模型','add-model','','btn primary');
-  if(!state.models.length) return heading('模型连接','',add)+empty('还没有模型','选择供应商并配置模型后即可开始评测。');
+  if(!state.models.length) return heading('模型连接',add)+empty('还没有模型','选择供应商并配置模型后即可开始评测。');
   const query=ui.modelSearch.trim().toLowerCase();
   const visible=state.models.filter(m=>[m.name,m.model,m.version,m.base_url,providerName(m)].join(' ').toLowerCase().includes(query));
-  return heading('模型连接','',add)+`<section class="panel records model-records">
+  return heading('模型连接',add)+`<section class="panel records model-records">
     <div class="filters"><span class="model-count" role="status">${query?'匹配 '+visible.length+' / '+state.models.length:'共 '+state.models.length} 个连接</span>
       <label class="search-box">${icon('search')}<input id="model-search" type="search" placeholder="搜索模型或接口" aria-label="搜索模型或接口" value="${esc(ui.modelSearch)}"></label>
     </div>

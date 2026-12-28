@@ -7,7 +7,33 @@
   #etl .inline-error:empty{display:none}
   .etl-steps{padding-left:22px;line-height:2}
   .etl-controls{display:grid;grid-template-columns:minmax(0,1fr) minmax(180px,25%) auto;gap:16px;align-items:end}
-  #etl-rules{margin-top:12px;overflow-wrap:anywhere}
+  #etl-batches,#etl-records{gap:16px}
+  #etl-error:empty{display:none}
+  .etl-toolbar,.etl-submit,.etl-filterbar{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap}
+  .etl-toolbar h2,.etl-submit p{margin-right:auto}
+  .etl-toolbar h2{font-size:1.22rem}
+  #etl-manage #etl-managed{width:min(100%,320px)}
+  .etl-filterbar{align-items:end;gap:10px 14px}
+  .etl-filterbar label{flex:1 1 165px;max-width:230px}
+  .etl-filterbar label:first-child{flex:1.5 1 200px;max-width:350px}
+  .etl-filterbar :is(select,input){text-overflow:ellipsis}
+  .etl-filter-actions{display:flex;flex-wrap:wrap;gap:4px 16px;margin-left:auto;align-items:center}
+  .etl-filter-actions .text-btn{min-height:42px}
+  #etl-detail h2{overflow-wrap:anywhere}
+  #etl-view-instance{padding:0;min-height:0}
+  #etl-to-list{display:none}
+  #etl-live{color:var(--muted);margin:0}
+  .etl-contract-info{display:grid;gap:6px;padding:16px;margin:20px 0;border-radius:8px;background:var(--wash)}
+  #etl-rules{color:var(--secondary);overflow-wrap:anywhere;line-height:1.7}
+  #etl-connection:empty{display:none}
+  #etl .etl-submit p{margin:0 auto 0 0}
+  #etl-manage{border-top:1px solid var(--line);padding-top:16px;color:var(--secondary)}
+  #etl-manage summary{cursor:pointer;width:fit-content}
+  #etl .etl-origin{margin:-8px 0 14px}
+  #etl .etl-index{padding:10px}
+  .etl-item small{display:block;margin-top:5px;color:var(--secondary)}
+  .etl-item small:last-child{color:var(--muted)}
+  #etl-pages{justify-content:space-between;gap:6px;padding:0 4px 4px}
   #etl-connection{font-size:.87rem;color:var(--muted)}
   #etl-connection[data-ok=true]{color:var(--green)}
   #etl-empty .studio-blank{border:0}
@@ -27,6 +53,8 @@
   .etl-snapshot i{display:inline-block;width:1px;height:1em;margin:0 12px;background:var(--control-line)}
   #etl .etl-columns{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
   .etl-columns code{color:var(--secondary);background:var(--wash);padding:3px 7px;border-radius:4px;font-size:.88rem}
+  .etl-more-columns{margin-top:8px}
+  .etl-more-columns summary{cursor:pointer;color:var(--accent);width:fit-content}
   #etl .etl-message,.etl-actions,.etl-recover,.etl-receipt{margin-top:20px}
   .etl-recover{align-items:end}
   .etl-recover .field{flex:1 1 160px}
@@ -42,10 +70,30 @@
   .etl-facts{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media screen and (max-width:760px){
+  .etl-toolbar h2{width:100%}
+  .etl-toolbar .btn{flex:1}
+  .etl-filterbar label:first-child{flex-basis:100%;max-width:none}
+  .etl-filterbar label{flex:1 1 135px;max-width:none}
+  .etl-filter-actions{margin:0;gap:2px 12px}
+  .etl-filter-actions .text-btn{min-height:34px}
+  .etl-submit .btn{width:100%}
+  #etl .etl-submit p{font-size:.86rem}
   .etl-history,.etl-controls{grid-template-columns:minmax(0,1fr);gap:14px}
-  #etl-list{max-height:205px}
+  #etl-list{max-height:55dvh}
+  #etl-history[data-pane=detail] .etl-index,#etl-history:not([data-pane=detail]) #etl-detail{display:none}
+  #etl-history[data-pane=detail] #etl-to-list{display:inline-flex;justify-self:start;scroll-margin-top:74px}
+  #etl-to-list svg{transform:rotate(180deg)}
   #etl-detail{scroll-margin-top:72px}
   .etl-receipt dl>div{display:block}
   #etl .etl-receipt dd{margin-top:3px}
   .etl-actions .btn{flex:1 1 auto}
 }
+
+#etl-contract{display:grid;gap:14px;border:0;padding:0;margin:0;min-width:0}
+#etl-contract[hidden],#etl-batches [hidden]{display:none}
+.etl-limits{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#etl-contract :is(select,textarea,input:not([type=checkbox])),#etl-source{min-width:0;width:100%;max-width:100%}
+#etl-contract textarea{min-height:72px}
+#etl-contract label:has(input[type=checkbox]){display:flex;align-items:center;gap:9px}
+#etl-contract input[type=checkbox]{width:17px;height:17px;min-height:0}
+#etl-contract [hidden],#etl-contract label[hidden]{display:none}

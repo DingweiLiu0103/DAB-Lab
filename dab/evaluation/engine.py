@@ -203,6 +203,8 @@ PROTOCOL_FILES = (
     "dab/scenarios/tables.py",
     "dab/scenarios/workshop.py",
     "dab/web/server.py",
+    "dab/web/catalog.py",
+    "dab/platform/access.py",
     "dab/agents/author.py",
     "dab/agents/evaluation.py",
     "dab/agents/harness.py",

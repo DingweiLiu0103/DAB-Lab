@@ -35,7 +35,7 @@ function overviewPage(){
   const controls=(t.enabled?trainingLink():studioLink('training','新建训练','','btn'))+
     (state.can_evaluate?action(icon('plus')+'新建实验','new','',t.enabled?'btn':'btn primary'):'');
   const shortcuts=['algorithms','automl',...(state.can_evaluate?['reports']:[])];
-  return heading(names.home,'',controls)+`<div class="studio overview">
+  return heading(names.home,controls)+`<div class="studio overview">
     <div class="overview-stats">${developed}${assessed}</div>
     ${t.unavailable?trainingAlert():''}
     <div class="overview-body">
@@ -73,7 +73,7 @@ function reportIndexPage(){
     .sort((a,b)=>b.time-a.time);
   const filters=platformFilter([['all','全部'],['evaluation','评测实验'],['validation','训练验证']],'搜索报告');
   const demo='<a class="btn" href="/demo">查看示例报告</a>';
-  return heading(names.reports,'评测实验沿用题集评分，训练验证按留出样本统计。',demo)+`<div class="studio">${filters}
+  return heading(names.reports,demo)+`<div class="studio">${filters}
     ${rows.length?`<div class="studio-section compact">${rows.map(r=>`<a class="activity-line" href="${esc(r.href)}">
       ${icon(r.kind==='validation'?'training':'report')}<div><b>${esc(r.name)}</b>
       <small>${r.kind==='validation'?'训练验证':'评测实验'} · ${esc(r.info)} · ${date(r.time)}</small></div>
@@ -83,13 +83,13 @@ function reportIndexPage(){
 
 function usersPage(){
   const rows=(state.users||[]).map(user=>`<div class="studio-item">${icon('users')}
-    <div><b>${esc(user.username)}</b><small>${user.admin?'工作区管理员 · 当前账号':'训练成员'}</small></div>
+    <div><b translate="no">${esc(user.username)}</b><small>${user.admin?'工作区管理员 · 当前账号':'训练成员'}</small></div>
     <span class="badge ${user.active?'completed':'cancelled'}">${user.active?'启用中':'已停用'}</span>
     ${user.admin?action('修改密码','change-password','','btn small'):action(user.active?'停用':'启用',
       user.active?'studio-disable':'studio-enable',user.username,'btn small')}
   </div>`).join('');
   const add=state.training_enabled?action(icon('plus')+' 添加成员','studio-new-user','','btn primary'):'';
-  return heading('用户管理','',add)+`<div class="studio">
+  return heading('用户管理',add)+`<div class="studio">
     ${studioSection('工作区账号',rows||'正在读取账号…')}
     ${studioSection('权限说明',`<p>管理员可以管理全部训练记录、数据集、模型、调度和评测。</p>
       <p>训练成员可以使用共享算力，只能访问自己创建的训练数据和任务。停用账号立即撤销其登录，不会自动停止已提交的任务。</p>
@@ -112,10 +112,11 @@ function createTrainingUser(){
 function platformSettingsPage(){
   return heading('系统设置')+`<div class="studio">
     ${studioSection('账号与安全',`<div class="studio-item">${icon('users')}
-      <div><b>${esc(state.username)}</b><small>${state.admin?'工作区管理员':'训练成员'}</small></div>
+      <div><b translate="no">${esc(state.username)}</b><small>${state.admin?'工作区管理员':'训练成员'}</small></div>
       ${action('修改密码','change-password','','btn')}</div>`)}
+    ${studioSection('语言 / Language','<button type="button" class="language-switch" translate="no" lang="en" aria-label="Switch to English">English</button>')}
     ${studioSection('外观',`<div class="studio-item"><span class="brand-symbol">${brandArt(identity.logo)}</span>
-      <div><b>${esc(identity.name)}</b><small>名称和 Logo 保存在当前浏览器，对所有模块生效。</small></div>
+      <div><b translate="no">${esc(identity.name)}</b><small>名称和 Logo 保存在当前浏览器，对所有模块生效。</small></div>
       ${action('编辑外观','settings','','btn')}</div>`)}
     ${studioSection('服务状态',hardwareSummary(),studioLink('compute','查看算力'))}
   </div>`;

@@ -1,7 +1,6 @@
 /* DAB Lab workspace. Keep publication and print layouts independent. */
 #rail,#rail-toggle,#rail-open,#rail-shade{display:none}
 @media screen{
-  .account-menu summary.icon-button{background:var(--summary);color:var(--accent);border-radius:20px;padding-inline:10px}
   .header-inner .settings-trigger span{display:none}
   .header-inner .top-tools svg{stroke-width:1.6}
   main#main{padding-top:20px}
@@ -58,9 +57,9 @@
   .rail-footer .icon-button{width:100%;max-width:none;margin:0;justify-content:flex-start;gap:10px;min-height:40px;font-size:14px;color:var(--secondary);border-radius:8px;padding:0 10px;background:transparent}
   .rail-footer .icon-button:hover,.rail-footer details[open] summary{background:var(--wash);color:var(--accent)}
   .rail-footer .sync-state:not(:empty){display:flex;border:0;padding:6px 12px;margin:0}
-  #account-name{display:block;font-size:14px}
-  .rail-footer .account-menu summary:after{margin:4px 3px 0 auto;transform:rotate(225deg)}
-  .rail-footer .account-menu .dropdown-menu{inset:auto auto calc(100% + 4px) 0;width:100%;min-width:138px;box-shadow:0 4px 20px #0f11151f}
+  #account-name{display:block;font-size:13px;padding:8px 13px;color:var(--muted);border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+  .rail-footer .account-menu summary:after{display:none}
+  .rail-footer .account-menu .dropdown-menu{inset:auto auto calc(100% + 6px) 50%;transform:translateX(-50%);width:184px;box-shadow:0 4px 20px #0f11151f}
   #rail-toggle{display:flex;flex:none}
   .rail-closed #rail-toggle svg{transform:rotate(180deg)}
   #rail nav{display:flex;flex-direction:column;align-items:stretch;height:auto;gap:3px;margin-bottom:6px}
@@ -89,15 +88,15 @@
 }
 @media screen and (min-width:1100px){
   main .heading-actions [data-action="new"]{display:none}
-  body.rail-closed{--rail:86px}
+  body.rail-closed{--rail:64px}
   .rail-closed #rail :is(h2,label,nav span,.btn span,#rail-list,.rail-footer .icon-button span),.rail-closed .account-menu summary:after{display:none}
   .rail-closed #rail .rail-brand,.rail-closed #rail .brand{flex-direction:column;text-align:center;gap:5px;padding:0}
   .rail-closed #rail .rail-brand{padding:14px 6px 18px}
   .rail-closed #rail .brand-name{font-size:12px;max-width:73px;letter-spacing:0}
   .rail-closed #rail .rail-body :is(.btn,a),.rail-closed #rail .icon-button{justify-content:center;padding:0}
   .rail-closed .rail-footer .sync-state:not(:empty){padding:3px;font-size:11px;white-space:normal}
-  .rail-closed .rail-footer .account-menu .dropdown-menu{left:0}
-  main#main{width:auto;margin-inline:var(--rail) 0;padding-inline:max(2.6vw,(100% - var(--rail) - 1680px)/2)}
+  .rail-closed .rail-footer .account-menu .dropdown-menu{left:0;transform:none}
+  main#main{width:auto;margin-inline:var(--rail) 0;padding-inline:var(--workspace-pad)}
 }
 @media screen and (max-width:740px){
   main#main{width:calc(100% - 24px);padding-top:12px}
@@ -135,7 +134,7 @@
 @media screen{
 
   #rail nav a.active svg{stroke-width:2}
-  #rail label,.rail-footer .account-menu summary.icon-button{background:var(--wash)}
+  #rail label{background:var(--wash)}
   main#main .filter-group .filter-button.active{box-shadow:0 1px 3px #0002}
   main#main .table-wrap a:hover,.text-btn:hover{text-decoration:underline;text-underline-offset:3px}
   .badge.failed::before,.badge.interrupted::before{border-radius:0;transform:rotate(45deg)}

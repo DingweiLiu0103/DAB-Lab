@@ -69,7 +69,7 @@ function algorithmPage(){
     <td>${trainingInput(s)}</td>
     <td>${trainingEngines[s.engine]}<small>${s.engine==='torch'?'CPU / GPU':'CPU'}</small></td>
     <td>${studioLink('training?algorithm='+id,'使用此算法','arrow')}</td></tr>`).join('');
-  return heading(names.algorithms,'',studioLink('training-data',names['training-data'],'right','btn'))+
+  return heading(names.algorithms,studioLink('training-data',names['training-data'],'right','btn'))+
     `<div class="studio">${filters}
       <div class="algorithm-summary"><b>${items.length} 种算法配置</b><div class="catalog-selects">
         ${select('kind','全部数据类型',trainingKinds)}${select('engine','全部框架',trainingEngines)}
@@ -93,7 +93,7 @@ function trainingDataPage(){
     ${icon(kind==='image'?'vision':'data')}<div><b>${sample.name}</b><small>${sample.info}</small></div>
     ${studioLink('training?algorithm='+sample.algorithm,names.training,'arrow','btn small')}</div>`).join('');
   const add=t.enabled?action(icon('upload')+' 导入数据集','studio-save-data','','btn primary'):'';
-  return heading(names['training-data'],'上传数值表格、文本、序列窗口或分类图片，选择算法后可在训练前检查分布。',studioLink('workbench',names.workbench,'workbench','btn')+add)+`<div class="studio">${trainingAlert()}
+  return heading(names['training-data'],studioLink('workbench',names.workbench,'workbench','btn')+add)+`<div class="studio">${trainingAlert()}
     ${studioSection('训练数据集',rows||studioBlank('尚未保存训练数据','导入后可反复用于训练。仅使用一次的文件可以在新建训练时临时上传。','','data'),
       state.can_evaluate?studioLink('datasets','前往'+names.datasets,'right'):'')}
     ${studioSection('内置样例',samples)}
@@ -124,8 +124,8 @@ function uploadTrainingData(){
 
 // Keep the live form in the DOM across polling, including file handles and IME composition.
 function trainingHeading(designing){
-  return designing?heading(names.designer,'',studioLink('training',names.training,'arrow','btn primary')):
-    heading(names.training,'',action(icon('guide')+' 训练向导','guide-topic','training','btn')+studioLink('jobs','训练任务','right','btn'));
+  return designing?heading(names.designer,studioLink('training',names.training,'arrow','btn primary')):
+    heading(names.training,action(icon('guide')+' 训练向导','guide-topic','training','btn')+studioLink('jobs','训练任务','right','btn'));
 }
 function trainingPage(){
   const replay=route.trainingOptions?.has('trial');
@@ -231,7 +231,7 @@ function pendingTraining(){
   return typeof id==='string'&&/^[a-f0-9]{32}$/.test(id)?id:null;
 }
 function dismissTraining(error,sync){
-  if(!confirm('忽略后将无法在此查询原提交，已入队的任务仍会运行。确认已核对训练任务列表？'))return;
+  if(!uiConfirm('忽略后将无法在此查询原提交，已入队的任务仍会运行。确认已核对训练任务列表？'))return;
   rememberWork('training-submission',null);
   error.textContent='';
   sync();
@@ -338,7 +338,7 @@ function syncTrainingForm(){
     updateChoices(datasetId||(prior?.source==='upload'?'upload':'sample'));
     setupNetwork(form,example?{algorithm:'cnn',layers:branchExample('cnn')}:prior);
     if(prior){
-      $('#train-name').value=prior.name.slice(0,55)+' · 复训';
+      $('#train-name').value=prior.name.slice(0,55)+' · '+uiText('复训');
       $('#train-epochs').value=prior.epochs||10;
       device.value=prior.device;
       syncValidationPolicy(trainingAlgorithms[choice.value],prior.split);

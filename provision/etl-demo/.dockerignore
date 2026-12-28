@@ -3,3 +3,4 @@
 !*.sh
 !bootstrap.py
 !orders.conf
+!amount.conf

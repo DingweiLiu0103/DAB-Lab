@@ -42,7 +42,7 @@ function registryPage(){
   const results=jobs.filter(j=>(platformFilters.status==='all'||trainingAlgorithms[j.config.algorithm].task===platformFilters.status)&&jobMatches(j));
   const notice=baseline?`<div class="note">已选基线「${esc(baseline.config.name)}」 · 请选择另一份模型进行比较。
     ${action('取消选择','studio-baseline',baseline.id,'text-btn')}</div>`:'';
-  return heading(names.registry,'选择基线模型，比较验证结果和训练耗时。',action('模型评估中心','studio-assessments')+trainingLink())+
+  return heading(names.registry,action('模型评估中心','studio-assessments')+trainingLink())+
     `<div class="studio">${trainingAlert()}${filters}${notice}${studioSection('已训练模型 · '+results.length,
       results.map(j=>jobRow(j,true,baseline?.id)).join('')||studioBlank(jobs.length?'没有匹配的模型':'还没有训练完成的模型',
       jobs.length?'请尝试其他算法或关键词。':'提交训练后，可在这里下载模型和查看验证报告。',studioLink('jobs','查看训练任务'),'model'))}</div>`;
@@ -52,7 +52,7 @@ function jobsPage(){
   const filters=platformFilter([['all','全部'],['active','进行中'],['done','已完成'],['failed','失败'],['cancelled','已取消']],'搜索任务或算法');
   const status=platformFilters.status;
   const jobs=state.training.jobs.filter(j=>jobMatches(j)&&(status==='all'||(status==='active'?liveStatus(j.status):j.status===status)));
-  return heading('训练任务','',trainingLink())+`<div class="studio">${trainingAlert()}${filters}
+  return heading('训练任务',trainingLink())+`<div class="studio">${trainingAlert()}${filters}
     ${studioSection('任务记录 · '+jobs.length,jobs.map(j=>jobRow(j)).join('')||
       studioBlank(state.training.jobs.length?'没有匹配的任务':'暂无训练任务',
       state.training.jobs.length?'可清空搜索或切换状态。':'从内置样例开始，观察训练损失和验证准确率。',studioLink('training','前往'+names.training),'training'),
@@ -201,7 +201,7 @@ function jobDetails(validation){
       <details class="epoch-log" data-preserve="epochs-${id}"><summary>逐轮指标</summary>
         <div class="table-wrap"><table aria-label="逐轮指标"><thead><tr><th>轮数</th><th>训练损失</th><th>${modelMetrics[key]}</th></tr></thead>
         <tbody>${metrics.map(m=>`<tr><td>${m.epoch}</td><td>${m.loss.toPrecision(5)}</td><td>${formatModelMetric(key,m[key])}</td></tr>`).join('')}</tbody></table></div></details>`:''}`;
-  return heading(config.name,'',studioLink(back,'返回'+names[back],'','btn'))+
+  return heading(config.name,studioLink(back,'返回'+names[back],'','btn'))+
     `<div class="studio">${trainingAlert()}
       ${studioSection(label,detail,detailLink)}
       ${status==='failed'&&state.admin&&state.can_evaluate&&state.ops_enabled?studioLink('operations?job='+job.id,'检查服务器环境','operations','btn'):''}

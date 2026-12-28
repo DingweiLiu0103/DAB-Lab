@@ -54,7 +54,7 @@ function datasetEngines(d) {
 function datasetMatches(d, query) {
   const {topic,skill,note}=datasetProfile(d);
   if(!query.trim())return true;
-  const text=[d.id,d.name,d.official?.dataset,topic,skill,note,datasetEngines(d),d.revision,...(d.external || []),
+  const text=[d.id,d.name,d.official?.dataset,topic,skill,note,uiText(topic),uiText(skill),uiText(note),datasetEngines(d),d.revision,...(d.external || []),
     ...(d.questions||[]).flatMap(q=>[q.id,q.question,q.filename,...(q.tags||[])])]
     .join(' ').toLowerCase().replace(/[_-]+/g,' ');
   return query.trim().toLowerCase().split(/[\s_-]+/).every(word=>text.includes(word));
@@ -151,7 +151,7 @@ function categoryStrip(rows,source,picker=false){
 function datasetControls(rows,visible) {
   const sources=Object.entries(sourceNames).filter(([key])=>key==='all'||key===datasetView.source||rows.some(r=>r.source===key))
     .map(([key,title])=>`<option value="${key}" data-ds-source="${key}" ${datasetView.source===key?'selected':''}>${key==='all'?'全部分类':title}</option>`).join('');
-  const skills=[...new Set(rows.filter(r=>datasetView.source==='all'||r.source===datasetView.source).map(r=>r.profile.skill).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'zh-CN'));
+  const skills=[...new Set(rows.filter(r=>datasetView.source==='all'||r.source===datasetView.source).map(r=>r.profile.skill).filter(Boolean))].sort((a,b)=>a.localeCompare(b,uiLocale()));
   const engines=[['sqlite','SQLite'],['duckdb','DuckDB'],['postgres','PostgreSQL'],['mongodb','MongoDB'],['image','PDF / JPG / PNG'],['text','文本'],['local','可本地运行'],['setup','需配置']];
   const statuses=[['ready','已就绪'],['pending','未接入'],['running','准备中'],['error','异常']];
   const extra=[datasetView.status,datasetView.skill,datasetView.engine].filter(Boolean).length;
@@ -334,7 +334,7 @@ function datasetsPage() {
   const error=state.official_dab?.error;
   const noMatch=datasetView.scope==='recent'&&!state.recent_dataset_ids?.length?'完成一次评测后，这里会显示最近使用的题集。':
     datasetView.scope==='mine'&&!rows.some(r=>publishedScenario(r.data))?'用 AI 构建题集，核对并发布后即可在这里评测。':'请调整筛选条件或搜索词。';
-  return heading(names.datasets,'',action('AI 构建题集','build-scenario')+importMenu()+action(icon('plus')+'新建实验','new','','btn primary'))+
+  return heading(names.datasets,action('AI 构建题集','build-scenario')+importMenu()+action(icon('plus')+'新建实验','new','','btn primary'))+
     '<div class="task-links">'+taskLinks()+'</div>'+draftShelf()+`<section class="panel ds-panel">
       ${datasetControls(rows,visible)}
       ${state.invoice_warning?'<div class="note error" role="alert">'+esc(state.invoice_warning)+'</div>':''}

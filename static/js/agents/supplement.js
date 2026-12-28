@@ -54,6 +54,10 @@ function retestInstruction(plan){
   const settings={architectures,thinking_mode:c.thinking_mode,thinking_api:c.thinking_api,repeats:c.repeats,
     concurrency:c.concurrency,max_tokens:c.max_tokens,max_steps:c.max_steps,max_batch_calls:c.max_batch_calls};
   const params=Object.fromEntries(Object.entries(settings).filter(([,v])=>v!=null));
+  if(uiLocale()==='en')return ' to retest all questions with the '+models.length+
+    ' referenced models in order. Request approval with these settings: '+JSON.stringify(params)+
+    '. Original temperature: '+c.temperature+'. Timeout: '+c.trial_timeout+
+    ' seconds per question. If any settings are unsupported or the budget is insufficient, explain and wait for confirmation.';
   return '，使用引用的 '+models.length+' 个模型按顺序复测全部题目，按原参数 '+JSON.stringify(params)+
     ' 生成申请。原温度 '+c.temperature+'，单题超时 '+c.trial_timeout+' 秒。如工具不支持原设置或预算不足，请说明差异并等待确认。';
 }
@@ -150,7 +154,11 @@ async function assistantSupplement(id){
     const [label,rows]=sets[scope.selectedIndex],ids=rows.map(r=>r.a.task_id);
     const doc=await scenarioApi('copy',{dataset_id:ds.id,revision:ds.revision,reference_experiment_id:run.id});
     const refs=[{kind:'experiment',id:run.id,name:run.name},...models.map(m=>({kind:'model',id:m.id,name:m.name}))];
-    const prompt=`请${weak?'针对弱项补题':'扩展题型'}。参考引用实验中「${modelLabel(model)}」的${label}（题号 ${ids.join('、')}），设计 ${form.get('count')} 道不同的新题，覆盖相关规则和边界情况。只读取副本中的指定题号，保留全部原题，追加新题并校验后申请发布。等我核对，先不要启动评测。`;
+    const prompt=uiLocale()==='en'?
+      (weak?'Address weaknesses':'Expand question types')+' using the referenced experiment for '+modelLabel(model)+
+      ' ('+uiText(label)+', IDs '+ids.join(', ')+'). Write '+form.get('count')+
+      ' distinct questions covering relevant rules and edge cases. Read only the specified questions in the copy. Keep the originals, append and verify the new questions, then request publication. Wait for my review. Do not start evaluation.':
+      `请${weak?'针对弱项补题':'扩展题型'}。参考引用实验中「${modelLabel(model)}」的${label}（题号 ${ids.join('、')}），设计 ${form.get('count')} 道不同的新题，覆盖相关规则和边界情况。只读取副本中的指定题号，保留全部原题，追加新题并校验后申请发布。等我核对，先不要启动评测。`;
     assistantContext(prompt,refs,{id:doc.id,version:doc.version,title:doc.title,task_count:doc.tasks.length},true);
   },canFillAssistant);
 }

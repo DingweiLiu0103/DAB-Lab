@@ -101,7 +101,9 @@ async function test(){
       await page.goto(base+'/#experiments');
       await page.locator('#login-submit').waitFor();
       if(setup){
-        assert.match(await page.locator('#initial small').innerText(),/docker compose exec web/);
+        assert.ok((await page.locator('#initial small').innerText()).includes(
+          'docker compose -p 项目名 exec -T web cat /var/lib/dab/setup-code.txt'
+        ));
         await page.locator('#code').fill(code);
         await page.locator('#confirm').fill(password);
       }

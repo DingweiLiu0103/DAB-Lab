@@ -72,7 +72,7 @@ class LayoutTests(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("node"), "Node.js required for syntax checks")
     def test_browser_scripts_parse_with_startup_hooks(self):
-        for name in ("app.js", "reports.js", "login.js", "retry.js", "dsh-chat.js"):
+        for name in ("app.js", "reports.js", "i18n.js", "login.js", "retry.js", "dsh-chat.js"):
             with self.subTest(name=name):
                 kind = "module" if name in ("retry.js", "dsh-chat.js") else "commonjs"
                 source, _ = assets.read_asset(name)

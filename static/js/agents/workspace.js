@@ -34,7 +34,7 @@ async function pollAssistant(){
 }
 
 function assistantPage(){
-  return heading('评测助手','',action(icon('single')+' 接入智能体','assistant-connect')+action(icon('plus')+' 新对话','assistant-reset'))+`
+  return heading('评测助手',action(icon('single')+' 接入智能体','assistant-connect')+action(icon('plus')+' 新对话','assistant-reset'))+`
     <section class="panel assistant-panel" aria-label="DeepSeek Harness 评测助手">
       <header class="assistant-bar">
         <div><i id="assistant-dot"></i><strong>DeepSeek Harness</strong><span id="assistant-sync" role="status"></span></div>
@@ -87,7 +87,7 @@ function assistantIntro(){
 function assistantPrompt(text){
   const input=$('#assistant-message');
   if(!input){assistantState.text=text;return;}
-  if(input.value.trim()&&input.value!==text&&!confirm('用这条消息替换当前输入吗？'))return;
+  if(input.value.trim()&&input.value!==text&&!uiConfirm('用这条消息替换当前输入吗？'))return;
   assistantState.text=input.value=text;
   input.oninput?.();
   input.focus();
@@ -96,8 +96,7 @@ function assistantPrompt(text){
 function updateAssistantBadge(count){
   const badge=$('#agent-pending');
   if(!badge)return;
-  badge.hidden=!count;
-  badge.textContent=count?String(count):'';
+  updateNavCount(badge,count);
   const label='评测助手'+(count?` · ${count} 项待确认`:'');
   badge.parentElement.title=label;
   badge.parentElement.setAttribute('aria-label',label);
@@ -152,7 +151,7 @@ function updateAssistant(){
   if(!d){send.disabled=true;$('#assistant-sync').textContent='正在连接…';return;}
   const locked=d.turns[0]?.model_id;
   const models=state.models.filter(m=>m.has_key).sort((a,b)=>Number(b.id==='default')-Number(a.id==='default'));
-  const options=models.map(m=>`<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('');
+  const options=models.map(m=>`<option value="${esc(m.id)}"${modelNameAttr(m)}>${esc(m.name)}</option>`).join('');
   if(model.dataset.options!==options){
     model.innerHTML=options||'<option value="">未连接</option>';
     model.dataset.options=options;
@@ -251,7 +250,7 @@ async function assistantSend(){
 }
 
 async function assistantClick(name,id,button){
-  if(name==='example')assistantPrompt(assistantPrompts[Number(id)][3]);
+  if(name==='example')assistantPrompt(uiText(assistantPrompts[Number(id)][3]));
   else if(name==='send')await assistantSend();
   else if(name==='reuse'){
     const turn=assistantState.data.turns.find(t=>t.id===id);
@@ -260,7 +259,7 @@ async function assistantClick(name,id,button){
     }
   }
   else if(name==='reset'){
-    if((assistantState.data?.turns.length||assistantState.text||assistantState.draft||assistantState.refs.length)&&!confirm('开始新对话会清除当前对话和助手的待确认操作，保留已保存的草稿、数据集和实验。继续吗？'))return;
+    if((assistantState.data?.turns.length||assistantState.text||assistantState.draft||assistantState.refs.length)&&!uiConfirm('开始新对话会清除当前对话和助手的待确认操作，保留已保存的草稿、数据集和实验。继续吗？'))return;
     await assistantApi('reset',{});
     Object.assign(assistantState,{text:'',draft:null,refs:[]});
     assistantView?.triggers.close();
@@ -281,7 +280,7 @@ async function assistantClick(name,id,button){
     const doc=await scenarioApi(encodeURIComponent(id));
     if(route.page!=='assistant')return;
     if(name==='draft')scenarioEditor(doc);
-    else assistantContext('请根据这份草稿继续出题，保留已有内容。检查评分规则后，等我核对再申请发布。',[],
+    else assistantContext(uiText('请根据这份草稿继续出题，保留已有内容。检查评分规则后，等我核对再申请发布。'),[],
       {id:doc.id,version:doc.version,title:doc.title,task_count:doc.tasks.length});
   }
   else if(name==='connect')await assistantConnections();
@@ -309,12 +308,18 @@ async function assistantClick(name,id,button){
       const refs=ds?[{kind:'dataset',id,name:ds.name}]:[];
       for(const m of models)refs.push({kind:'model',id:m.id,name:m.name});
       const instruction=plan?retestInstruction(plan):'对比两个模型，先查看可用模型并生成评测申请。';
-      assistantContext('请用刚发布的题集'+target+instruction,refs);
+      const message=uiLocale()==='en'?'Use the newly published dataset '+target+
+        (plan?instruction:' to compare two models. Check available models first and prepare a request for my approval.'):
+        '请用刚发布的题集'+target+instruction;
+      assistantContext(message,refs);
     }else{
       const latest=recent.filter(x=>x.kind==='run').at(-1)?.result;
       const target=latest?.experiment_ids[0]===id?'「'+latest.name+'」':id;
       const run=state.experiments.find(e=>e.id===id);
-      assistantContext('请分析实验'+target+'的模型对比结果，说明样本量、速度和准确率差异。',run?[{kind:'experiment',id,name:run.name}]:[]);
+      const message=uiLocale()==='en'?'Compare the models in experiment '+target+
+        '. Explain differences in sample size, speed and accuracy.':
+        '请分析实验'+target+'的模型对比结果，说明样本量、速度和准确率差异。';
+      assistantContext(message,run?[{kind:'experiment',id,name:run.name}]:[]);
     }
   }
 }

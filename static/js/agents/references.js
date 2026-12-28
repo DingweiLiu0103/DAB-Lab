@@ -4,7 +4,7 @@ const assistantRefKinds={dataset:'题集',model:'模型',experiment:'实验'};
 function assistantChoices(trigger,query){
   const q=query.trim().toLowerCase();
   const matches=item=>[item.kindLabel,item.name,item.hint].join(' ').toLowerCase().includes(q);
-  if(trigger==='/')return assistantPrompts.map(([_,name,hint,text])=>({kindLabel:'指令',name,hint,text})).filter(matches);
+  if(trigger==='/')return assistantPrompts.map(([_,name,hint,text])=>({kindLabel:uiText('指令'),name:uiText(name),hint:uiText(hint),text:uiText(text)})).filter(matches);
   const groups=[
     state.datasets.map(d=>({kind:'dataset',id:d.id,name:d.name,hint:fmt(d.task_count)+' 题'})),
     state.models.filter(m=>m.has_key).sort((a,b)=>Number(b.id==='default')-Number(a.id==='default')).map(m=>({kind:'model',id:m.id,name:m.name,hint:m.model})),
@@ -53,7 +53,7 @@ function canFillAssistant(){
   const a=assistantState;
   if(a.sending){toast('正在发送消息，请稍后再试。');return false;}
   return !(a.text.trim()||a.draft||a.refs.length)||
-    confirm('替换助手输入框里尚未发送的内容和引用吗？当前对话和已保存的资料都会保留。');
+    uiConfirm('替换助手输入框里尚未发送的内容和引用吗？当前对话和已保存的资料都会保留。');
 }
 function assistantContext(text,refs,doc=null,confirmed=false){
   const a=assistantState;
@@ -77,13 +77,13 @@ function assistantContext(text,refs,doc=null,confirmed=false){
 function assistantFromDataset(id){
   const item=state.datasets.find(d=>d.id===id);
   if(!item)throw Error('找不到这个题集，请刷新页面。');
-  return assistantContext('请查看引用题集的题目范围，帮我设计一次模型对比。先列出可用模型和预计请求次数，等我选择后再申请启动。',
+  return assistantContext(uiText('请查看引用题集的题目范围，帮我设计一次模型对比。先列出可用模型和预计请求次数，等我选择后再申请启动。'),
     [{kind:'dataset',id:item.id,name:item.name}]);
 }
 
 function assistantFromReport(){
   const runs=selectedRuns(state,route);
   if(!runs.length||runs.length>6)throw Error('请在助手中用 @ 选择一到六个实验。');
-  return assistantContext('请分析引用实验的结果，比较通过率、样本量、响应时间和费用，说明哪些差异值得关注。请列出可复查的退步题和提升题，给出补测建议。如果实验条件不同，请分别解释。用量不完整时不要估算费用，不要新建实验。',
+  return assistantContext(uiText('请分析引用实验的结果，比较通过率、样本量、响应时间和费用，说明哪些差异值得关注。请列出可复查的退步题和提升题，给出补测建议。如果实验条件不同，请分别解释。用量不完整时不要估算费用，不要新建实验。'),
     runs.map(e=>({kind:'experiment',id:e.id,name:e.name})));
 }

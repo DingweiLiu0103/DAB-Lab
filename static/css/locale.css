@@ -1,0 +1,43 @@
+.language-switch{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;
+  min-height:32px;padding:4px 9px;border:1px solid var(--line);border-radius:8px;
+  background:var(--surface);color:var(--secondary);font:500 13px/1.4 var(--ui);
+  white-space:nowrap;cursor:pointer
+}
+.language-switch:hover{background:var(--wash);color:var(--accent);border-color:var(--accent)}
+.language-switch:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.entry-body{position:relative}
+.entry-body .language-switch{position:absolute;top:14px;right:16px}
+.entry-body:has(.language-switch){padding-top:58px}
+html:lang(en) .entry-label small{display:none}
+html:lang(en) :is(.entry-label,.entry-body h1,#login-submit){letter-spacing:normal}
+html:lang(en) #rail :is(.nav-caption,nav a,.rail-footer .icon-button){letter-spacing:normal}
+html:lang(en) .btn{white-space:normal;line-height:1.35;height:auto;overflow-wrap:anywhere}
+html:lang(en) :is(.heading,.heading-actions,.dialog-top,.report-path){flex-wrap:wrap}
+html:lang(en) :is(.heading,.studio-section-head,.dialog-top)>:first-child{min-width:0;overflow-wrap:anywhere}
+html:lang(en) :is(.metric-label,.nav-caption,.overview-stat span,.studio-section-head h2){letter-spacing:normal}
+.demo-page .report-path .language-switch{margin-inline-start:auto}
+@media(max-width:740px){
+  .dialog-top .language-switch{font-size:12px;padding-inline:6px}
+  html:lang(en) .filter-group{flex-wrap:wrap}
+  html:lang(en) :is(.studio-filters,.assistant-options){flex-wrap:wrap}
+}
+@media print{.language-switch{display:none}}
+html:lang(en) .journal-figure figcaption [lang="zh-CN"]{display:none}
+html:lang(en) .note a{margin-inline-start:.35em}
+html:lang(en) .journal-figure figcaption [lang="en"]{display:block;color:var(--ink)}
+html:lang(en) .assistant-panel.dragging .assistant-viewport:after{content:"Drop to preview a table or scenario package"}
+@media screen and (max-width:850px){
+  html:lang(en) .home-table tr .progress-cell::before{content:"Run"}
+}
+@media(max-width:740px){
+  html:lang(en) .live-time:before{content:"Average"}
+  html:lang(en) main#main .q-table th.q-mark:after{content:"Select all filtered results"}
+}
+@media(max-width:650px){
+  html:lang(en) .ocr-diff span:before{content:"Model output"}
+  html:lang(en) .ocr-diff span:last-child:before{content:"Reference"}
+}
+@container selection (max-width:350px){
+  html:lang(en) .arch-metrics tbody td:last-child::before{content:"Passed / graded"}
+}

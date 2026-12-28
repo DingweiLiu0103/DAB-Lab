@@ -10,14 +10,22 @@ from dab import storage as s
 from dab.scenarios import workshop
 from dab.training import recipes
 
-from . import config, dolphin, ledger, results
+from . import bindings, config, dolphin, ledger, results
 
 ACTIVE = {'SUBMITTED_SUCCESS', 'RUNNING_EXECUTION', 'SERIAL_WAIT', 'READY_PAUSE', 'PAUSE', 'FAILOVER'}
-TERMINAL = {'failed', 'cancelled', 'discarded', 'ready'}
+TERMINAL = {'conflict', 'failed', 'cancelled', 'discarded', 'ready'}
+MANAGE = {
+    'catalog': set(),
+    'definition': {'code'},
+    'unbind': {'workflow'},
+    'bind': {'code', 'version', 'output', 'fingerprint', 'previous', 'rules'},
+}
 ACTIONS = {
+    **MANAGE,
     'check': {'workflow', 'version'},
     'start': {'workflow', 'version', 'date'},
     'refresh': {'id'},
+    'read': {'id'},
     'cancel': {'id'},
     'retry': {'id'},
     'preview': {'id'},
@@ -38,7 +46,7 @@ class Integration:
         if not path and not root:
             return
         try:
-            url, token, project, self.flows, self.root = config.load(path, root)
+            url, token, project, self.fixed, self.root, self.editable = config.load(path, root)
         except (ValueError, TypeError, KeyError, AttributeError, OSError, RecursionError):
             self.error = 'ETL 配置无效，请在服务端核对配置文件和结果目录'
             return
@@ -46,15 +54,36 @@ class Integration:
         self.client = dolphin.Client(url, token, project)
         ledger.init()
 
-    def status(self, offset=0):
+    @property
+    def flows(self):
+        if not self.editable:
+            return self.fixed
+        fixed = {f['code'] for f in self.fixed}
+        return self.fixed + [f for f in ledger.bindings(self.origin) if f['code'] not in fixed]
+
+    def status(self, offset=0, workflow=None, version=None, *, day=None, group=None):
         if not self.client:
             return dict(enabled=False, message=self.error)
-        workflows = [{k: v for k, v in f.items() if k != 'code'} for f in self.flows]
-        return dict(enabled=True, workflows=workflows, training=bool(self.training), **ledger.listing(offset))
+        flows = self.flows
+        binding = None
+        if workflow is not None or version is not None:
+            binding = s.digest([self.origin, self._flow(workflow, version, flows)])
+        return dict(
+            enabled=True,
+            editable=self.editable,
+            training=bool(self.training),
+            **ledger.listing(
+                offset,
+                binding,
+                workflows={s.digest([self.origin, f]): f for f in flows},
+                day=day,
+                group=group,
+            ),
+        )
 
-    def _flow(self, ident, version):
+    def _flow(self, ident, version, flows=None):
         if type(version) is int:
-            for flow in self.flows:
+            for flow in self.flows if flows is None else flows:
                 if flow['id'] == ident and flow['version'] == version:
                     return flow
         raise ValueError('请选择已配置的工作流版本')
@@ -67,6 +96,8 @@ class Integration:
             raise ValueError('未知的 ETL 操作')
         fields = set(body) - {'action'}
         candidate = None
+        if action == 'bind':
+            fields.discard('native')
         if action == 'refresh' and 'instance' in fields:
             candidate = body['instance']
             if not config.positive(candidate):
@@ -74,6 +105,8 @@ class Integration:
             fields.remove('instance')
         if fields != ACTIONS[action]:
             raise ValueError('请核对 ETL 参数')
+        if action in MANAGE:
+            return bindings.manage(self, body, actor, authorize)
         if action in ('check', 'start'):
             flow = self._flow(body['workflow'], body['version'])
             if action == 'check':
@@ -91,11 +124,17 @@ class Integration:
         if not isinstance(body['id'], str) or not re.fullmatch('[a-f0-9]{32}', body['id']):
             raise ValueError('批次编号无效')
         run = ledger.load(body['id'])
+        if action == 'read':
+            return ledger.public(run, {s.digest([self.origin, f]) for f in self.flows})
         if action in ('preview', 'training', 'scenario'):
             return self._consume(action, run, body.get('sha256'), authorize)
-        flow = self._flow(run['workflow'], run['version'])
+        flow = run.get('contract') or self._flow(run['workflow'], run['version'])
+        if run.get('contract') and (action == 'retry' or not self.editable):
+            self._flow(run['workflow'], run['version'])
         if s.digest([self.origin, flow]) != run['binding']:
             raise ValueError('流程绑定已变化，请恢复批次创建时的配置后核对')
+        if run.get('native') and action in ('cancel', 'retry'):
+            raise ValueError('原生实例请在海豚核对和操作')
         if action == 'retry':
             if run['state'] not in ('failed', 'cancelled', 'discarded'):
                 raise ValueError('仅确认失败、已停止或已丢弃的批次可重新运行')
@@ -106,7 +145,9 @@ class Integration:
             return ledger.public(run)
         instance, state = self.client.inspect(run, candidate)
         authorize()
-        run['instance'] = instance
+        run.update(instance=instance, checked_at=s.now(), suspended=False, check_errors=0)
+        run.pop('check_error', None)
+        run.pop('retry_at', None)
         if action == 'cancel':
             if state not in ('RUNNING_EXECUTION', 'SERIAL_WAIT', 'READY_PAUSE', 'PAUSE'):
                 raise ValueError('当前海豚状态不允许停止，请先同步进度')
@@ -148,6 +189,9 @@ class Integration:
             state='unknown',
             message='尚未确认提交结果，请同步原批次，勿重复发起',
         )
+        if 'definition' in flow:
+            self._flow(flow['id'], flow['version'])
+            run['contract'] = flow
         # Commit the intent before the one non-idempotent call, even on a crash or lost response.
         if not ledger.reserve(run):
             return ledger.public(ledger.latest(batch))
@@ -195,8 +239,14 @@ class Integration:
         else:
             raise ValueError('无法确认海豚运行状态，请稍后同步')
         authorize()
+        if status == 'invalid':
+            run['checks'] = run.get('checks', 0) + 1
+            run['suspended'] = run['checks'] >= 4
         run.update(state=status, remote_state=state, message=message)
-        return ledger.update(run, snapshot=snapshot)
+        try:
+            return ledger.update(run, snapshot=snapshot)
+        except ledger.Changed:
+            return ledger.public(ledger.load(run['id']))
 
     def _consume(self, action, run, sha256, authorize):
         if run['state'] != 'ready':

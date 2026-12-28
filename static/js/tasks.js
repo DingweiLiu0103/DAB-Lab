@@ -85,10 +85,14 @@ async function taskAction(name,id,b){
     const job=scenarioJobs.get(id);
     if(!job)return;
     if(!job.result&&!job.error)return showGeneration(job);
+    const source=route,list=b.closest('#background-tasks');
     b.disabled=true;
-    // Check the current server copy in case an assistant or another tab edited it.
+    // Polling may replace the button while the current draft is being read.
+    // Only resume on the same page, with the same job and dialog still in view.
     const latest=await scenarioApi(encodeURIComponent(id));
-    if(b.isConnected)scenarioEditor(latest,job.input.model_id);
+    if(locking||source!==route||scenarioJobs.get(id)!==job)return;
+    if(list?(!list.isConnected||!$('#dialog').open):$('#dialog').open)return;
+    scenarioEditor(latest,job.input.model_id);
   }
 }
 

@@ -182,6 +182,11 @@ async function background({page,click,el,visible,has,shot}){
     await page.waitForFunction(()=>document.querySelector('#sync-state')?.textContent.includes('出题未确认'));
     assert.equal(await el('#modal-form [name=name]').inputValue(),'切换页面不打断');
     await click('#close-dialog');
+    const draft=await el('.task-links [data-action=task-open]').getAttribute('data-id');
+    await page.route('**/api/scenarios/'+draft,async req=>{
+      await page.evaluate(()=>noticeTasks());
+      await req.continue();
+    },{times:1});
     await click('.task-links [data-action=task-open]');
     await visible('#sc-editor .error-retry');
     assert.equal(await el('#sc-instruction').inputValue(),'先问清规则');

@@ -1,0 +1,1 @@
+"""Project and migration checks."""

@@ -69,9 +69,13 @@ module.exports=async function guides({page,at,click,close,has,shot}){
   }finally{await demo.close();}
   await at('[data-guide-done=report]').waitFor();
   await topic('workspace');
-  await step(page,'1 / 5');
+  await step(page,'1 / 7');
+  await has('#guide-title','首页');
   await page.keyboard.press('ArrowRight');
-  await step(page,'2 / 5');
+  await step(page,'2 / 7');
+  await has('#guide-title','报告中心');
+  await next();await next();
+  await step(page,'4 / 7');
   await click('[data-nav=datasets]');
   await at('.ds-panel').waitFor();
   assert.equal(await page.locator('#guide-layer').count(),0);

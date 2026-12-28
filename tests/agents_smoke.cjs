@@ -34,7 +34,7 @@ async function run(firstRun){
       return route.abort();
     });
     const at=sel=>page.locator(sel).first();
-    const click=sel=>at(sel).click();
+    const click=require('./rail.cjs').clickIn(page);
     const has=(sel,text)=>page.locator(sel).filter({hasText:text}).first().waitFor({state:'visible'});
     const close=()=>click('#close-dialog');
     async function assistantLayout(){
@@ -324,6 +324,8 @@ async function run(firstRun){
       body:JSON.stringify({name:'外部评测申请',dataset_id:'demo-retail',model_ids:['second']})
     });
     assert.equal((await external.json()).status,'pending');
+    await has('[aria-controls=nav-experiments] b','1');
+    await require('./rail.cjs').reveal(page,'[data-nav=assistant]');
     await has('#agent-pending','1');
     await click('[data-nav=assistant]');
     await has('#assistant-inbox','待确认');

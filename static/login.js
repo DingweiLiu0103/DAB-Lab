@@ -110,7 +110,7 @@ form.addEventListener('submit',async event=>{
     return fieldError($('#confirm'),'两次输入的密码不一致。');
   }
   submit.disabled=true;
-  const label=submit.textContent;
+  const label=typeof dabLocale==='undefined'?submit.textContent:dabLocale.sourceLabel(submit);
   submit.textContent=setup?'正在创建账号…':'正在登录…';
   try{
     const data={username:$('#username').value.trim(),password:$('#password').value};

@@ -3,7 +3,7 @@
 export function waitToRetry(button, seconds) {
   if(!Number.isFinite(seconds) || seconds<=0 || !button.isConnected)return;
   const deadline=Date.now()+seconds*1000;
-  const label=button.textContent;
+  const label=typeof dabLocale==='undefined'?button.textContent:dabLocale.sourceLabel(button);
   button.disabled=true;
   function tick(){
     if(!button.isConnected)return;

@@ -3,7 +3,7 @@ function operationsPage(){
   const jobId=route.opsJob;
   const job=state.training.jobs.find(j=>j.id===jobId&&j.status==='failed');
   const back=job?studioLink('jobs/'+job.id,'返回训练任务','right','btn'):'';
-  const intro=heading('服务器运维','检查 Linux 运行环境，管理文件和 SSH 终端。',back);
+  const intro=heading('服务器运维',back);
   if(!state.ops_enabled)return intro+studioSection('运维服务未启用',`<p>请在部署时添加 <code>compose.ops.yaml</code>，指定 SSH 主机、专用账号、密钥目录和工作目录。配置步骤见仓库 <code>docs/operations.md</code>。</p>
     <p>也可使用独立的 <code>compose.ops-demo.yaml</code> 体验隔离环境。当前工作区不会发起 SSH 连接。</p>`);
   return intro+`<div id="ops" class="studio">
@@ -235,7 +235,7 @@ function opsFiles(base,call,warn,valid){
     editing=null;editor.hidden=true;input.value='';list.hidden=false;$('#ops-edit-title').textContent='';
   }
   function discard(){
-    if(editing&&input.value!==editing.initial&&!confirm('放弃未保存的修改？'))return false;
+    if(editing&&input.value!==editing.initial&&!uiConfirm('放弃未保存的修改？'))return false;
     clear();return true;
   }
   async function show(path=folder){
@@ -273,11 +273,11 @@ function opsFiles(base,call,warn,valid){
           return;
         }
         if(op==='rename'){
-          const name=prompt('新名称',f.name);
+          const name=prompt(uiText('新名称'),f.name);
           if(!name||name===f.name)return;
           await call(op,{path,name});
         }else if(op==='delete'){
-          if(!confirm('确认永久删除 '+base+'/'+path+' ？'))return;
+          if(!uiConfirm('确认永久删除 '+base+'/'+path+' ？'))return;
           await call(op,{path,confirm:path});
         }else await call('extract',{path});
         await show();
@@ -299,7 +299,7 @@ function opsFiles(base,call,warn,valid){
   up.onclick=()=>run(()=>show(folder.split('/').slice(0,-1).join('/')));
   $('#ops-mkdir').onclick=()=>run(async()=>{
     if(!discard())return;
-    const name=prompt('新目录名称');
+    const name=prompt(uiText('新目录名称'));
     if(!name)return;
     if(name.includes('/'))throw Error('请输入单个目录名称');
     await call('mkdir',{path:full(name)});await show();
@@ -310,7 +310,7 @@ function opsFiles(base,call,warn,valid){
   area.ondrop=e=>{e.preventDefault();if(e.dataTransfer.files.length===1)upload(e.dataTransfer.files[0]);else warn(Error('请每次拖入一个文件'));};
   $('#ops-cancel').onclick=discard;
   $('#ops-save').onclick=()=>run(async()=>{
-    if(!editing||!confirm('确认覆盖 '+base+'/'+editing.path+' ？'))return;
+    if(!editing||!uiConfirm('确认覆盖 '+base+'/'+editing.path+' ？'))return;
     const blob=new Blob([editing.crlf?input.value.replaceAll('\n','\r\n'):input.value]);
     if(blob.size>2*1024*1024)throw Error('文本超过 2 MiB');
     const {path,version}=editing;

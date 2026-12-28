@@ -24,6 +24,7 @@ function applyIdentity(next) {
   $('.brand-name').classList.toggle('latin-title',latin);
   $('.brand-name').classList.toggle('long-title',identity.name.length>(latin?13:8));
   $('.brand').title=identity.name;
+  $('.brand').setAttribute('aria-label',identity.name);
   $('.brand-symbol').innerHTML=brandArt(identity.logo);
   const favicon=$('#brand-icon');
   favicon.type='image/png';
@@ -121,7 +122,7 @@ function settingsForm() {
 }
 
 function protocolPage() {
-  return heading('评测说明',state.protocol||'','<a class="btn" href="/demo">查看示例报告</a>') + `<div class="protocol">
+  return heading('评测说明','<a class="btn" href="/demo">查看示例报告</a>') + `<div class="protocol">
     <details open data-preserve="protocol-scoring"><summary>评分与选型</summary><div class="protocol-content"><ul>
       <li>Pass@1 先计算每题多次运行的成功率，再对数据集内题目平均，最后对数据集等权平均。Pass@k 是无放回抽取 k 次后至少通过一次的估计概率。</li>
       <li>运行失败计错。取消、缺少答案和判分异常不计入分母。未完成实验的结果为临时值。</li>
@@ -199,7 +200,15 @@ function render(force = false) {
   renderRail();
   const navPage=route.page==='report'?'reports':route.page==='validation'?(state.can_evaluate?'reports':'registry'):route.page;
   $('#main').classList.toggle('index-page',!route.id && route.page!=='report');
-  $$('[data-nav]').forEach(a => {const selected=a.dataset.nav === navPage;a.classList.toggle('active',selected);if(selected)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
+  for(const link of $$('[data-nav]')){
+    const selected=link.dataset.nav===navPage;
+    if(link.classList.contains('active')===selected)continue;
+    link.classList.toggle('active',selected);
+    if(selected){
+      link.setAttribute('aria-current','page');
+      revealNavPage(link);
+    }else link.removeAttribute('aria-current');
+  }
   if(!state.username)return;
   if(!canVisit(route.page,state)){
     paint(empty('当前账号无权访问此页面','请从侧栏选择可用功能。','<a href="#home">返回工作台</a>'));
@@ -259,7 +268,8 @@ async function refresh() {
     state=next;
     const account=$('#account-name');
     account.textContent=state.username||'';
-    account.parentElement.setAttribute('aria-label',state.username?state.username+' 的账号菜单':'账号菜单');
+    const userButton=$('.account-menu summary');
+    userButton.setAttribute('aria-label',state.username?state.username+' 的账号菜单':'账号菜单');
     syncWorkspaceNav();
     if (result) [detail,comparison]=result;
     $('#sync-state').classList.remove('error');
@@ -281,7 +291,11 @@ async function refresh() {
 }
 // Return to the same part of a long list after inspecting a run or a report.
 let listPosition=null;
-function routeChanged() {
+function routeChanged(event) {
+  if(route.page==='etl'&&!canLeaveEtl()){
+    history.replaceState(history.state,'',event?.oldURL||'#etl');
+    return;
+  }
   restoreReading=false;
   if ($('#dialog').open && !modalBusy) closeModal();
   const next=readRoute();
@@ -332,8 +346,86 @@ function renderRail(){
   if(!html)html=query?'<small>没有匹配的实验</small>':'<small>暂无实验</small>';
   if(railMarkup!==html){$('#rail-list').innerHTML=html;railMarkup=html;}
 }
+function compactNav(){
+  return !smallScreen.matches&&document.body.classList.contains('rail-closed');
+}
+let navTimer,navPinned=false;
+function showNavGroup(group,pinned=false){
+  clearTimeout(navTimer);
+  navPinned=pinned;
+  for(const button of $$('#workspace-nav .nav-caption')){
+    const open=button.parentElement===group;
+    const panel=button.nextElementSibling;
+    if(panel.hidden===!open)continue;
+    button.setAttribute('aria-expanded',String(open));
+    panel.hidden=!open;
+    if(open&&compactNav()){
+      const top=button.getBoundingClientRect().top;
+      panel.style.top=Math.max(8,Math.min(top,innerHeight-panel.offsetHeight-8))+'px';
+    }
+  }
+}
+function revealNavPage(link){
+  const group=link?.closest('.nav-group');
+  showNavGroup(compactNav()?null:group);
+  const target=compactNav()&&group?group.querySelector('.nav-caption'):link;
+  if(target&&!smallScreen.matches)target.scrollIntoView({block:'nearest',behavior:'instant'});
+}
+function bindNavGroups(){
+  const nav=$('#workspace-nav');
+  const close=()=>{if(compactNav())showNavGroup(null);};
+  nav.addEventListener('click',event=>{
+    const button=event.target.closest('.nav-caption');
+    if(!button)return close();
+    const collapse=button.ariaExpanded==='true'&&(!compactNav()||navPinned);
+    showNavGroup(collapse?null:button.parentElement,!collapse);
+    if(!compactNav())button.parentElement.scrollIntoView({block:'nearest',behavior:'instant'});
+  });
+  nav.addEventListener('pointerover',event=>{
+    if(!compactNav()||event.pointerType!=='mouse'||navPinned)return;
+    const group=event.target.closest('.nav-group');
+    if(!group||group.contains(event.relatedTarget))return;
+    clearTimeout(navTimer);
+    if(group.querySelector('.nav-panel').hidden)navTimer=setTimeout(()=>showNavGroup(group),120);
+  });
+  nav.addEventListener('pointerout',event=>{
+    const group=event.target.closest('.nav-group');
+    if(!compactNav()||navPinned||!group||group.contains(event.relatedTarget))return;
+    clearTimeout(navTimer);
+    navTimer=setTimeout(close,180);
+  });
+  nav.addEventListener('keydown',event=>{
+    const button=event.target.closest('.nav-caption');
+    if(button&&['ArrowDown','ArrowRight'].includes(event.key)){
+      event.preventDefault();
+      showNavGroup(button.parentElement,true);
+      button.nextElementSibling.querySelector('a').focus();
+    }
+  });
+  document.addEventListener('keydown',event=>{
+    if(!compactNav()||event.key!=='Escape'||event.isComposing||event.defaultPrevented)return;
+    clearTimeout(navTimer);
+    const open=nav.querySelector('[aria-expanded=true]');
+    if(!open)return;
+    event.preventDefault();
+    close();
+    open.focus({preventScroll:true});
+  });
+  for(const type of ['pointerdown','focusin']){
+    document.addEventListener(type,event=>{
+      if(!compactNav())return;
+      if(!nav.contains(event.target))close();
+      else if(type==='focusin'&&!event.target.closest('.nav-group:has([aria-expanded=true])'))close();
+    });
+  }
+  nav.parentElement.addEventListener('scroll',close);
+  $('#rail').addEventListener('scroll',close);
+  window.addEventListener('resize',close);
+  window.addEventListener('blur',close);
+}
 function setRail(open){
   document.body.classList.toggle('rail-closed',!open);
+  revealNavPage($('#workspace-nav a.active'));
   $('#main').inert=smallScreen.matches && open;
   $('.skip-link').inert=smallScreen.matches && open;
   $('#rail-open').setAttribute('aria-expanded',String(open));

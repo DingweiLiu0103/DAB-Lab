@@ -19,7 +19,7 @@ async function exercise(page,base,code,images,checkWeights,excel,deviceId){
   const shot=async name=>{
     if(process.env.DAB_TEST_SHOTS)await page.screenshot({path:require('node:path').join(process.env.DAB_TEST_SHOTS,'see-'+name+'.png'),fullPage:true});
   };
-  const click=selector=>page.locator(selector).first().click();
+  const click=require('./rail.cjs').clickIn(page);
   const dragLayer=async(from,to)=>{
     const target=page.locator(to);
     await target.scrollIntoViewIfNeeded();
@@ -622,7 +622,8 @@ async function exercise(page,base,code,images,checkWeights,excel,deviceId){
   await page.goto(base+'/#reports');
   await page.waitForURL(base+'/#home');
   await page.goto(base+'/training');
-  await page.waitForSelector('[data-nav=training][aria-current=page]');
+  await page.waitForSelector('[data-nav=training][aria-current=page]',{state:'attached'});
+  await page.waitForSelector('.nav-group:has([data-nav=training].active) .nav-caption');
   assert.equal(await page.innerText('#main h1'),'手动训练');
   assert.equal((await page.request.get(base+'/api/state')).status(),403);
   assert.equal((await page.request.get(base+'/api/training').then(r=>r.json())).jobs.length,0);

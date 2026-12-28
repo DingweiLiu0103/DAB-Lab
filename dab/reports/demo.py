@@ -109,7 +109,7 @@ def standalone():
         return re.sub(r'</script', r'<\\/script', read(name), flags=re.IGNORECASE)
 
     page = read('demo.html')
-    for name in ('reports.js', 'app.js'):
+    for name in ('i18n.js', 'reports.js', 'app.js'):
         page = page.replace(f'  <script defer src="/{name}"></script>\n', '')
     policy = "default-src 'none'; img-src data: blob:; script-src 'unsafe-inline'; style-src 'unsafe-inline'"
     page = page.replace(
@@ -124,6 +124,7 @@ def standalone():
     return page.replace(
         '</body>',
         f'<script id="demo-data" type="application/json">{payload}</script>\n'
+        f'<script>{inline("i18n.js")}</script>\n'
         f'<script>{inline("reports.js")}</script>\n<script>{inline("app.js")}</script>\n</body>',
     )
 

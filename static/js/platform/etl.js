@@ -1,13 +1,16 @@
 // Keep ETL data in this visit only. Never auto-submit a start, stop or downstream import.
 function etlPage(){
-  return heading(names.etl,'由 DolphinScheduler 调度 SeaTunnel 抽取数据。校验通过后，同一份快照可用于训练和出题。',
-    studioLink('workbench',names.workbench,'right','btn'))+
-    '<div class="studio" id="etl"><div class="loading">正在读取工作流…</div></div>';
+  return heading(names.etl)+
+    '<div class="studio" id="etl"><div class="helper" role="status">正在读取工作流…</div></div>';
+}
+
+function etlTrigger(r){
+  return r.native?(r.trigger==='schedule'?'海豚定时':'海豚手动'):'工作台发起';
 }
 
 function etlBadge(run){
   const [label,tone]=({
-    unknown:['待核对','interrupted'],pending:['已提交','queued'],running:['运行中','running'],
+    conflict:['日期冲突','interrupted'],unknown:['待核对','interrupted'],pending:['已提交','queued'],running:['运行中','running'],
     paused:['已暂停',''],stopping:['停止中','queued'],cancelled:['已停止',''],
     failed:['运行失败','failed'],discarded:['结果已丢弃','interrupted'],invalid:['校验未通过','failed'],ready:['快照可用','completed']
   })[run.state]||['待核对',''];
@@ -18,40 +21,52 @@ function etlHasDataset(run){
   return !!run?.dataset_id&&state.training?.datasets.some(d=>d.id===run.dataset_id&&!d.owner&&d.sha256===run.sha256);
 }
 
-function etlDetail(r,training){
+function etlDetail(r,training,studio,attached){
   const metric=(label,text)=>`<div><dt>${label}</dt><dd>${esc(text)}</dd></div>`;
-  const ready=r.state==='ready',retry=['failed','cancelled','discarded'].includes(r.state);
+  const ready=r.state==='ready',retry=attached&&!r.native&&['failed','cancelled','discarded'].includes(r.state);
   const active=['pending','running','paused','stopping','unknown','invalid'].includes(r.state);
   const rows=r.rows,cols=r.columns?.length;
+  const chips=items=>items.map(c=>`<code>${esc(c)}</code>`).join('');
+  const instance=r.instance?'#'+r.instance:'待核对';
   const blocked=rows>5000||cols>40||r.size>4*1024**2;
-  const save=etlHasDataset(r)?`<a id="etl-workbench" class="btn primary" href="#workbench?dataset=${esc(r.dataset_id)}">进入数据处理 ${icon('right')}</a>`:
+  const save=etlHasDataset(r)?`<a id="etl-workbench" class="btn primary" href="#workbench?dataset=${esc(r.dataset_id)}">进入表格处理 ${icon('right')}</a>`:
     `<button id="etl-training" class="btn primary" ${training?'':'disabled'}>保存为训练集</button>`;
   const draft=r.scenario_id?'<button id="etl-draft" class="btn">打开题集草稿</button>':
     `<button id="etl-scenario" class="btn" ${blocked?'disabled':''}>创建题集草稿</button>`;
-  return `<div class="studio-section-head"><h2>${esc(r.name)}</h2>${etlBadge(r)}</div>
+  return `<div class="studio-section-head"><h2 translate="no">${esc(r.name)}</h2>${etlBadge(r)}</div>
+    <p class="etl-origin">${etlTrigger(r)} · 第 ${r.attempt} 次${attached?'':' · 历史绑定'}</p>
     <dl class="etl-facts">
       ${metric('业务日期',r.date)}${metric('流程版本','v'+r.version)}
-      ${metric('海豚实例',r.instance?'#'+r.instance:'待核对')}${metric('发起人',r.actor)}
+      ${studio?`<div><dt>海豚实例</dt><dd><button class="text-btn" id="etl-view-instance" title="查看工作流实例"
+        aria-label="查看工作流实例">${esc(instance)} ${icon('right')}</button></dd></div>`:metric('海豚实例',instance)}
+      ${metric('最近核对',r.checked_at?date(r.checked_at):'等待同步')}
     </dl>
     ${ready?`<div class="etl-snapshot"><div><b>${fmt(rows)}</b> 行 <i></i><b>${fmt(cols)}</b> 列</div>
       <button class="text-btn" id="etl-preview">预览前 5 行 ${icon('right')}</button></div>
-      <p class="etl-columns">${r.columns.map(c=>`<code>${esc(c)}</code>`).join('')}</p>
+      <div class="etl-columns">${chips(r.columns.slice(0,6))}</div>
+      ${cols>6?`<details class="etl-more-columns"><summary>其余字段</summary>
+        <div class="etl-columns">${chips(r.columns.slice(6))}</div></details>`:''}
       <div class="etl-actions">${save}${draft}</div>
       ${training?'':'<p>启用训练服务后可保存训练集。题集草稿可独立使用。</p>'}
       ${blocked?'<p>题集草稿最多支持 5,000 行、40 列和 4 MiB，请先在来源流程精简数据。</p>':''}`:
       `<p class="etl-message" role="status">${esc(r.message)}</p>
+       ${r.conflict?`<button class="text-btn" id="etl-conflict">查看已有批次</button>`:''}
+       ${r.check_error?`<p class="inline-error">${esc(r.check_error)}</p>`:''}
+       ${r.suspended?'<p>后台核对已暂停。请核对实例、权限和结果后手动同步。</p>':''}
        <div class="etl-actions">
          ${active?`<button class="btn" id="etl-sync">${icon('react')}${r.state==='invalid'?'重新校验':'同步进度'}</button>`:''}
-         ${['running','paused'].includes(r.state)?'<button class="btn studio-danger" id="etl-cancel">停止任务</button>':''}
+         ${!r.native&&['running','paused'].includes(r.state)?'<button class="btn studio-danger" id="etl-cancel">停止任务</button>':''}
          ${retry?'<button class="btn" id="etl-retry">重新运行</button>':''}
        </div>
-       ${r.state==='unknown'?`<div class="etl-recover"><label class="field">指定海豚实例编号
+       ${r.state==='unknown'&&!r.instance?`<div class="etl-recover"><label class="field">指定海豚实例编号
          <input type="text" inputmode="numeric" id="etl-instance" maxlength="10" placeholder="仅核对原批次"></label>
          <button id="etl-match" class="btn">核对实例</button></div>`:''}`}
     <details class="etl-receipt"><summary>批次详情${ready?'与指纹':''}</summary>
       <dl>${metric('批次编号',r.id)}${metric('海豚项目',r.project||'—')}${metric('海豚流程',r.code)}
+        ${metric(r.native?'接收授权人':'发起人',r.actor)}
         ${metric('海豚状态',r.remote_state||'待同步')}
         ${metric('SeaTunnel 节点',r.task+' · v'+r.task_version)}
+        ${(r.receipts||[]).map(n=>metric(esc(n.name),'v'+n.version+' · 实例 #'+n.instance)).join('')}
         ${r.task_instance?metric('任务实例','#'+r.task_instance):''}
         ${metric('提交时间',date(r.created_at)+' · 第 '+r.attempt+' 次')}
         ${ready?metric('原文件 SHA-256',r.source_sha256)+metric('快照 SHA-256',r.sha256):''}
@@ -64,61 +79,202 @@ function etlConfirm(title,text,button,submit){
   bindForm(submit);
 }
 
+function etlBatches(day){
+  return `<div id="etl-batches" class="studio">
+    <div class="inline-error" id="etl-error" role="alert"></div>
+    <section id="etl-create" class="studio-section etl-start" hidden>
+      <div class="studio-section-head"><h2>新建批次</h2>
+        <button class="text-btn" id="etl-back">返回记录</button></div>
+      <div class="etl-controls">
+        <label class="field">已绑定的工作流<select id="etl-flow"></select></label>
+        <label class="field">业务日期<input type="date" id="etl-date" required value="${day}"></label>
+        <button class="btn" id="etl-check">${icon('activity')}检测连接</button>
+      </div>
+      <div class="etl-contract-info">
+        <b>输出规则</b><span id="etl-rules"></span>
+        <span id="etl-connection" role="status"></span>
+      </div>
+      <div class="etl-submit"><p>同一版本和业务日期已有批次时，将打开原记录。</p>
+        <button id="etl-start" class="btn primary">${icon('run')}运行批次</button></div>
+    </section>
+    <div id="etl-records" class="studio">
+      <div class="etl-toolbar">
+        <h2>批次记录</h2>
+        <button class="btn" id="etl-bind">${icon('link')}绑定工作流</button>
+        <button class="btn primary" id="etl-new">${icon('plus')}新建批次</button>
+      </div>
+      <div class="etl-filterbar">
+        <label class="field">工作流<select id="etl-filter" aria-label="按工作流筛选"></select></label>
+        <label class="field">业务日期<input id="etl-query-day" type="date" min="0001-01-01" max="9999-12-31"></label>
+        <label class="field">批次状态<select id="etl-query-group">
+          <option value="">全部状态</option><option value="active">执行中</option>
+          <option value="attention">需处理</option><option value="ready">快照可用</option>
+          <option value="closed">已停止或丢弃</option>
+        </select></label>
+        <div class="etl-filter-actions">
+          <button class="text-btn" id="etl-all" hidden>全部工作流</button>
+          <button class="text-btn" id="etl-clear" hidden>清除筛选</button>
+          <button class="text-btn" id="etl-reload">${icon('react')}刷新记录</button>
+          <button class="text-btn" id="etl-latest" hidden>查看新批次</button>
+        </div>
+      </div>
+      <p id="etl-live" hidden></p>
+      <div class="studio-section" id="etl-empty" hidden></div>
+      <div class="etl-history" id="etl-history" hidden>
+        <section class="studio-section etl-index">
+          <div id="etl-list" aria-label="批次记录"></div>
+          <div id="etl-pages" class="etl-actions" hidden>
+            <button id="etl-prev" class="btn">上一页</button>
+            <span id="etl-page"></span>
+            <button id="etl-next" class="btn">下一页</button>
+          </div>
+        </section>
+        <button type="button" class="text-btn" id="etl-to-list">${icon('right')}返回批次列表</button>
+        <section class="studio-section" id="etl-detail" tabindex="-1" aria-label="所选批次"></section>
+      </div>
+      <details id="etl-manage" hidden>
+        <summary>管理绑定</summary>
+        <div class="etl-actions">
+          <select id="etl-managed" aria-label="选择要停用的绑定"></select>
+          <button class="btn studio-danger" id="etl-unbind">停用当前绑定</button>
+        </div>
+        <p>停用后不能提交新批次，历史记录仍可查看。</p>
+      </details>
+    </div>
+  </div>`;
+}
+
 function syncEtl(){
   const root=$('#etl');
   if(!root)return;
   if(root.dispose){root.updateTraining();return;}
   const el=id=>root.querySelector('#etl-'+id);
-  let current=null,config=null,timer,busy=false,disposed=false;
+  let current=null,config=null,scope=null,timer,busy=false,disposed=false,revision=0;
+  let failedRead=null;
+  let search={day:'',group:''},listTop=0;
+  const filtered=()=>!!(search.day||search.group);
   const alive=()=>!disposed&&root.isConnected&&route.page==='etl'&&!locking;
-  root.dispose=()=>{disposed=true;clearTimeout(timer);};
+  root.dispose=()=>{disposed=true;clearTimeout(timer);root.disposeStudio?.();};
   root.updateTraining=()=>{
     if(current?.dataset_id&&!!el('workbench')!==etlHasDataset(current))show(current);
   };
-  const today=new Date();
-  const day=new Date(today.getTime()-today.getTimezoneOffset()*60000).toISOString().slice(0,10);
-  function flow(){
-    return config.workflows.find(f=>f.id===el('flow').value);
-  }
+  const today=()=>{
+    const now=new Date();
+    return new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,10);
+  };
+  const workflow=id=>config.workflows.find(f=>f.id===id);
+  const flow=()=>workflow(el('flow').value);
   function describe(){
     const f=flow(),connection=el('connection');
     connection.textContent='';
     delete connection.dataset.ok;
+    el('start').disabled=el('check').disabled=!f;
+    if(!f){el('rules').textContent='请先绑定一个已上线的海豚工作流。';return;}
     const rows=f.min_rows===f.max_rows?fmt(f.min_rows):fmt(f.min_rows)+'–'+fmt(f.max_rows);
-    el('rules').textContent=`v${f.version}　·　CSV　·　${rows} 行　·　${f.columns.length} 列${f.key?'　·　主键 '+f.key:''}`;
+    const output=f.definition?.nodes.at(-1);
+    el('rules').textContent=`v${f.version} · CSV · ${rows} 行 · ${f.columns.length} 列${f.key?' · 主键 '+f.key:''}`+
+      (output?' · 输出 '+output.name+' v'+output.version:'')+(f.native?' · 已启用原生接收':'');
+  }
+  function edit(id){
+    el('records').hidden=true;
+    el('create').hidden=false;
+    el('flow').value=id;
+    el('date').value=today();
+    describe();
+    el('flow').focus();
+  }
+  function openNew(id,version){
+    if(!alive()||busy)return;
+    if(!el('create').hidden){
+      if(el('flow').value!==id)message('已保留正在填写的批次。请先返回记录，再选择其他工作流。');
+      el('flow').focus();
+      return;
+    }
+    if(workflow(id)?.version!==version){
+      message('绑定已变化，请刷新后重新选择');
+      return;
+    }
+    edit(id);
+  }
+  function records(){
+    el('create').hidden=true;
+    el('records').hidden=false;
+  }
+  function showPane(detail){
+    el('history').dataset.pane=detail?'detail':'list';
+    if(!matchMedia('(max-width:760px)').matches)return;
+    if(detail){
+      el('detail').focus({preventScroll:true});
+      el('to-list').scrollIntoView({block:'start'});
+    }else{
+      const list=el('list');
+      list.scrollTop=listTop;
+      const target=list.querySelector('[aria-pressed=true]')||list.querySelector('button')||el('filter');
+      target.focus({preventScroll:true});
+      target.scrollIntoView({block:'nearest'});
+    }
   }
   function schedule(){
     clearTimeout(timer);
-    if(!alive()||!['pending','running','stopping'].includes(current?.state))return;
+    if(!alive()||!config?.enabled)return;
+    const active=!current?.suspended&&['unknown','pending','running','paused','stopping','invalid'].includes(current?.state);
+    if(!active&&!config.workflows.some(f=>f.native))return;
     timer=setTimeout(()=>{
-      if(document.hidden||$('#dialog').open||busy){schedule();return;}
-      request({action:'refresh',id:current.id});
-    },3200);
+      if(document.hidden||$('#dialog').open||busy||document.activeElement?.id==='etl-instance'||el('batches').hidden||!el('create').hidden){
+        schedule();return;
+      }
+      if(active)readCurrent();
+      else load(config.offset,current?.id,true);
+    },active?1400:8000);
   }
   function show(run){
     const active=document.activeElement,prior=active?.id;
     const panel=el('detail'),same=run&&current?.id===run.id;
-    const expanded=same&&panel.querySelector('details')?.open;
+    const expanded=same?[...panel.querySelectorAll('details[open]')].map(d=>d.className):[];
+    const input=same&&el('instance');
+    const range=input&&[input.selectionStart,input.selectionEnd];
     current=run;
-    const list=el('list');
-    const scrolled=list.scrollTop;
+    const list=el('list'),scrolled=list.scrollTop;
     list.innerHTML=config.runs.map(item=>`<button type="button" class="etl-item" data-run="${esc(item.id)}"
         aria-pressed="${item.id===run?.id}"><span><b>${esc(item.date)}</b>${etlBadge(item)}</span>
-        <small>${esc(item.name)} · ${item.instance?'#'+esc(item.instance):'待核对'}</small></button>`).join('');
+        <small translate="no">${esc(item.name)} · v${item.version}</small>
+        <small>${etlTrigger(item)} · ${item.instance?'#'+esc(item.instance):'待核对'}</small></button>`).join('');
     list.scrollTop=scrolled;
-    el('history').hidden=!config.runs.length;
-    el('empty').hidden=!!config.runs.length;
+    el('history').hidden=!run;
+    el('empty').hidden=!!run;
     el('prev').disabled=config.offset===0;
     el('next').disabled=!config.more;
+    el('page').textContent='第 '+(config.offset/20+1)+' 页';
     el('pages').hidden=!config.offset&&!config.more;
     if(run){
+      const outside=!config.runs.some(r=>r.id===run.id);
       panel.dataset.state=run.state;
-      panel.innerHTML=etlDetail(run,config.training);
-      if(expanded)panel.querySelector('details').open=true;
-      if(!active?.isConnected){
-        const focus=active?.dataset?.run?list.querySelector('[aria-pressed=true]'):prior?document.getElementById(prior):null;
-        (focus||panel).focus({preventScroll:true});
+      const moved=search.group&&!outside&&({
+        active:!['pending','running','stopping'].includes(run.state),
+        attention:!['unknown','paused','invalid','failed','conflict'].includes(run.state),
+        ready:run.state!=='ready',closed:!['cancelled','discarded'].includes(run.state)
+      })[search.group];
+      const hint=outside?(filtered()?'关联批次，不在当前结果中':'当前所选不在本页'):
+        moved?'该批次状态已变化，刷新列表可更新结果':'';
+      panel.innerHTML=(hint?`<p class="helper" role="status">${hint}</p>`:'')+
+        etlDetail(run,config.training,!!config.studio,!run.historical&&workflow(run.workflow)?.version===run.version);
+      if(input&&el('instance')){
+        el('instance').value=input.value;
+        el('instance').setSelectionRange(...range);
       }
+      for(const d of panel.querySelectorAll('details'))d.open=expanded.includes(d.className);
+    }else{
+      panel.replaceChildren();
+      delete panel.dataset.state;
+      const f=scope&&workflow(scope.id),none=!config.workflows.length;
+      el('empty').innerHTML=filtered()?studioBlank('没有符合筛选条件的批次','调整业务日期或状态，或清除筛选查看全部记录。','','history'):
+        studioBlank(none?'还没有绑定工作流':(f?'「'+esc(f.name)+'」暂无批次':'还没有批次'),
+        none?(config.editable?'绑定已上线的工作流，核对输出节点和字段规则。':'请联系部署人员配置工作流。'):
+        f?.native?'正在等待海豚手动或定时运行的结果，无需重复提交。':'新建批次后，在这里查看执行进度和可用快照。','','history');
+    }
+    if(active&&!active.isConnected){
+      const focus=active.dataset?.run?list.querySelector('[aria-pressed=true]'):prior?document.getElementById(prior):null;
+      (focus||panel).focus({preventScroll:true});
     }
     schedule();
   }
@@ -128,62 +284,184 @@ function syncEtl(){
     else if(text)toast(text);
   }
   function install(){
+    root.disposeStudio?.();
     if(!config.enabled){
       root.innerHTML=studioSection('接入海豚与 SeaTunnel',`<p>${esc(config.message)}。</p>
-        <ol class="etl-steps"><li>在海豚发布单个 SeaTunnel 节点的工作流，传入 <code>dab_date</code> 和 <code>dab_run_id</code>。</li>
+        <ol class="etl-steps"><li>在海豚发布工作流，指定 SeaTunnel 输出节点。</li>
         <li>由部署人员配置服务端令牌、流程版本与只读结果目录，重启工作台。</li>
-        <li>回到此页检测连接，选择业务日期并确认运行。</li></ol>
-        <p>部署说明见仓库 <code>docs/etl.md</code>。可用 <code>compose.etl-demo.yaml</code> 在独立项目试跑合成订单。</p>`);
+        <li>在「新建批次」中选择工作流和业务日期，确认后运行。</li></ol>
+        <p>部署说明见仓库 <code>docs/etl.md</code>。也可以直接上传 CSV 或 Excel 文件。</p>
+        ${studioLink('workbench',names.workbench,'right','btn')}`);
       return;
     }
-    root.innerHTML=`<section class="studio-section etl-start">
-       <div class="studio-section-head"><h2>发起抽取</h2><span id="etl-connection" role="status"></span>
-         <button class="text-btn" id="etl-check">${icon('activity')}检测连接</button></div>
-       <div class="etl-controls"><label class="field">海豚工作流<select id="etl-flow">
-       ${config.workflows.map(f=>`<option value="${esc(f.id)}">${esc(f.name)}</option>`).join('')}</select></label>
-       <label class="field">业务日期<input type="date" id="etl-date" required value="${day}"></label>
-       <button id="etl-start" class="btn primary">${icon('run')}运行批次</button></div>
-       <small id="etl-rules"></small>
-    </section>
-    <div class="inline-error" id="etl-error" role="alert"></div>
-    <div class="studio-section" id="etl-empty" hidden>
-      ${studioBlank('还没有批次','运行后可在这里跟踪海豚实例、核对 CSV 快照，并选择数据用途。','','history')}
-    </div>
-    <div class="etl-history" id="etl-history" hidden>
-      <section class="studio-section"><div class="studio-section-head"><h2>批次记录</h2>
-        <button class="text-btn" id="etl-reload">${icon('react')}刷新记录</button></div>
-        <div id="etl-list" aria-label="批次记录"></div>
-        <div id="etl-pages" class="etl-actions" hidden><button id="etl-prev" class="btn">上一页</button><button id="etl-next" class="btn">下一页</button></div>
-      </section>
-      <section class="studio-section" id="etl-detail" tabindex="-1" aria-label="所选批次"></section>
-    </div>`;
+    root.innerHTML=etlBatches(today());
+    if(config.studio)etlStudio(root,config.studio,id=>{clearSearch();return openRecords(id);},openNew);
     el('flow').onchange=describe;
+    el('filter').onchange=el('query-day').onchange=el('query-group').onchange=()=>{
+      if(busy||!el('query-day').reportValidity()){
+        el('filter').value=scope?.id||'';
+        el('query-group').value=search.group;
+        return;
+      }
+      search={day:el('query-day').value,group:el('query-group').value};
+      openRecords(el('filter').value);
+    };
+  }
+  function clearSearch(){
+    search={day:'',group:''};
+    el('query-day').value=el('query-group').value='';
+    failedRead=null;
+  }
+  function updateControls(draftId){
+    const {workflows,editable}=config;
+    const custom=workflows.filter(f=>f.definition);
+    const options=items=>items.map(f=>`<option value="${esc(f.id)}">${esc(f.name)} · v${f.version}</option>`).join('');
+    el('filter').innerHTML='<option value="">全部工作流</option>'+options(workflows);
+    el('flow').innerHTML=options(workflows);
+    if(draftId!==undefined)el('flow').value=draftId;
+    el('managed').innerHTML=options(custom);
+    el('manage').hidden=!editable||!custom.length;
+    el('bind').hidden=!editable;
+    el('new').disabled=!workflows.length;
+    el('filter').disabled=!workflows.length;
+    root.bindWorkflow=editable?bind:null;
+    root.dataset.editable=String(!!editable);
     describe();
   }
-
-  async function load(offset=0,selected=''){
-    let data;
-    try{data=await api('/api/etl?offset='+offset);}
-    catch(error){
-      if(alive()){
-        if(!config)root.innerHTML=`<div class="note error" role="alert">${esc(error.message)} <button id="etl-reload" class="text-btn">重试</button></div>`;
-        else message(error.message);
-      }
+  function updateScope(){
+    const id=scope?.id||'';
+    el('filter').value=id;
+    el('all').hidden=!id;
+    el('clear').hidden=!filtered();
+    if(workflow(id)?.definition)el('managed').value=id;
+    const native=scope?workflow(id)?.native:config.workflows.some(f=>f.native);
+    el('live').hidden=!native;
+    el('live').textContent=scope?'该流程已启用原生接收。海豚手动或定时运行后，后台会自动核对结果。':
+      '已启用原生接收的工作流会在后台核对新实例，关闭页面不影响接收。';
+    el('latest').hidden=!native;
+    el('latest').textContent='查看最新批次';
+  }
+  function resetSelection(){
+    current=null;
+    failedRead=null;
+    listTop=0;
+    el('history').dataset.pane='list';
+    el('list').replaceChildren();
+    el('detail').replaceChildren();
+    el('history').hidden=el('empty').hidden=true;
+    clearTimeout(timer);
+  }
+  function openRecords(id){
+    if(!alive()||busy)return;
+    const f=workflow(id);
+    scope=f?{id:f.id,version:f.version}:null;
+    records();
+    resetSelection();
+    updateScope();
+    if(id&&!f){
+      revision++;
+      failedRead={offset:0};
+      message('绑定已变化，请刷新后重新选择');
       return;
     }
-    if(!alive())return;
-    const first=!config||config.enabled!==data.enabled||JSON.stringify(config.workflows)!==JSON.stringify(data.workflows);
-    config=data;
-    if(first)install();
-    if(!data.enabled)return;
-    message('');
-    show(data.runs.find(r=>r.id===selected)||data.runs[0]);
+    return load(0);
+  }
+  const read=id=>api('/api/etl',{action:'read',id});
+  async function readCurrent(){
+    const seq=revision,id=current.id;
+    try{
+      const run=await read(id);
+      if(!alive()||seq!==revision||id!==current?.id)return;
+      config.runs=config.runs.map(r=>r.id===id?run:r);
+      show(run);
+    }catch(error){
+      if(alive()&&seq===revision){message(error.message);schedule();}
+    }
+  }
+  async function load(offset=0,selected='',background=false,linked=false){
+    const seq=++revision,params=new URLSearchParams({offset:String(offset)});
+    if(scope){params.set('workflow',scope.id);params.set('version',scope.version);}
+    for(const [key,value] of Object.entries(search))if(value)params.set(key,value);
+    clearTimeout(timer);
+    try{
+      const data=await api('/api/etl?'+params);
+      if(!alive()||seq!==revision)return false;
+      const first=!config||config.enabled!==data.enabled||JSON.stringify(config.studio)!==JSON.stringify(data.studio);
+      const bindings=items=>JSON.stringify(items,(key,value)=>key==='latest'?undefined:value);
+      const changed=first||config.editable!==data.editable||bindings(config.workflows)!==bindings(data.workflows);
+      if(background&&selected&&!changed){
+        const newest=data.runs[0]?.id;
+        if(newest&&newest!==config.runs[0]?.id){
+          el('latest').hidden=false;
+          el('latest').textContent='有新批次，点击查看';
+        }
+        root.updateStudio?.(data.workflows);
+        schedule();
+        return true;
+      }
+      const replaced=scope&&changed&&bindings(workflow(scope.id))!==bindings(data.workflows?.find(f=>f.id===scope.id));
+      if(replaced)selected='';
+      let run=data.runs?.find(r=>r.id===selected);
+      if(data.enabled&&offset>0&&!data.runs.length&&!linked)return load(0);
+      if(data.enabled&&selected&&!run&&(linked||!filtered()))run=await read(selected);
+      if(!alive()||seq!==revision)return false;
+      // A list read can finish after the user has started filling a batch.
+      const editing=!first&&changed&&data.enabled&&!el('create').hidden;
+      const draft=editing&&flow();
+      const validDraft=draft&&bindings(draft)===bindings(data.workflows.find(f=>f.id===draft.id));
+      config=data;
+      failedRead=null;
+      if(first)install();
+      if(!data.enabled)return false;
+      el('reload').innerHTML=icon('react')+'刷新记录';
+      if(changed)updateControls(editing?(validDraft?draft.id:''):undefined);
+      updateScope();
+      root.updateStudio?.(data.workflows);
+      message(replaced||(editing&&!validDraft)?'绑定已变化，请重新核对工作流和批次。':'');
+      if(!selected||!run)resetSelection();
+      show(run||data.runs[0]);
+      return true;
+    }catch(error){
+      if(!alive()||seq!==revision)return false;
+      failedRead={offset,selected,linked};
+      if(!config)root.innerHTML=`<div class="note error" role="alert">${esc(error.message)} <button id="etl-reload" class="text-btn">重新读取</button></div>`;
+      else{
+        message(error.message+(scope?'。可返回全部记录重新选择工作流。':''));
+        el('reload').textContent='重新读取';
+      }
+      return false;
+    }
+  }
+  function setBusy(value){
+    busy=value;
+    root.setAttribute('aria-busy',String(value));
+    el('filter').disabled=busy||!config.workflows.length;
+    el('query-day').disabled=el('query-group').disabled=busy;
+    if(value){clearTimeout(timer);revision++;}
+    else schedule();
+  }
+  async function bind(code){
+    if(!alive()||busy||!config.editable)return;
+    try{
+      await etlBinding(async result=>{
+        if(!alive())return;
+        scope=null;
+        clearSearch();
+        resetSelection();
+        if(await load()){
+          root.showBatches?.();
+          if(workflow(result.workflow)){
+            el('managed').value=result.workflow;
+            edit(result.workflow);
+          }
+        }
+      },alive,code);
+    }catch(error){if(alive()){root.showBatches?.();message(error.message);}}
   }
   async function request(body,confirmed=false){
     if(busy)throw Error('上次操作尚未完成，请稍候');
-    busy=true;
-    clearTimeout(timer);
-    root.setAttribute('aria-busy','true');
+    const attempted=body.action==='start'?body:body.action==='retry'?current:null;
+    setBusy(true);
     message('');
     try{
       const result=await api('/api/etl',body);
@@ -202,26 +480,38 @@ function syncEtl(){
         return;
       }
       if(['start','retry'].includes(body.action)){
-        await load(0,result.id);
-        if(!alive())return;
-        if(!config.runs.some(item=>item.id===result.id)){
-          config.runs.unshift(result);
-          show(result);
-        }
+        const f=workflow(result.workflow);
+        scope=f&&f.version===result.version?{id:f.id,version:f.version}:null;
+        records();
+        clearSearch();
+        resetSelection();
+        updateScope();
+        if(await load(0,result.id))showPane(true);
       }else{
         config.runs=config.runs.map(r=>r.id===result.id?result:r);
         show(result);
       }
     }catch(error){
       if(!alive())return;
-      clearTimeout(timer);
+      if(error.unknown&&confirmed){
+        records();
+        if(attempted){
+          // Close the confirmation and look up the original intent without replaying it.
+          scope={id:attempted.workflow,version:attempted.version};
+          clearSearch();
+          el('query-day').value=search.day=attempted.date;
+          resetSelection();
+          updateScope();
+          await load(0);
+          if(alive())message(error.message);
+          return;
+        }
+        await load(config.offset,current?.id);
+      }
       message(error.message);
-      if(error.unknown&&confirmed)await load();
       if(confirmed)throw error;
     }finally{
-      busy=false;
-      root.setAttribute('aria-busy','false');
-      if(body.action==='check')schedule();
+      if(alive())setBusy(false);
     }
   }
   root.addEventListener('click',async event=>{
@@ -229,16 +519,40 @@ function syncEtl(){
     if(!button||!alive()||busy)return;
     const id=button.id;
     try{
-      if(['etl-reload','etl-prev','etl-next'].includes(id)){
+      if(['etl-all','etl-latest','etl-reload','etl-prev','etl-next'].includes(id)&&
+          el('query-day')&&!el('query-day').reportValidity())return;
+      if(id==='etl-all')return openRecords('');
+      if(id==='etl-clear'){clearSearch();return openRecords('');}
+      if(id==='etl-to-list')return showPane(false);
+      if(id==='etl-new')return edit(scope?.id||config.workflows[0].id);
+      if(id==='etl-back'){records();message('');el('new').focus();return;}
+      if(id==='etl-latest')return load(0);
+      if(id==='etl-reload')return failedRead?load(failedRead.offset,failedRead.selected,false,failedRead.linked):load(config?.offset||0,current?.id);
+      if(id==='etl-prev'||id==='etl-next'){
         button.disabled=true;
-        try{await load(id==='etl-reload'?0:config.offset+(id==='etl-next'?20:-20));}
-        finally{if(button.isConnected&&id==='etl-reload')button.disabled=false;}
+        try{await load(config.offset+(id==='etl-next'?20:-20));}
+        finally{if(button.isConnected)button.disabled=id==='etl-prev'?!config.offset:!config.more;}
         return;
       }
       if(button.dataset.run){
+        listTop=el('list').scrollTop;
+        revision++;
+        failedRead=null;
+        el('reload').innerHTML=icon('react')+'刷新记录';
         message('');
         show(config.runs.find(r=>r.id===button.dataset.run));
-        if(matchMedia('(max-width:760px)').matches)el('detail').scrollIntoView({block:'nearest'});
+        showPane(true);
+        return;
+      }
+      if(id==='etl-bind')return bind();
+      if(id==='etl-unbind'){
+        const f=workflow(el('managed').value);
+        etlConfirm('停用绑定',`停用「${f.name}」后不能提交新批次，历史记录仍保留。`,'确认停用',async()=>{
+          await api('/api/etl',{action:'unbind',workflow:f.id});
+          if(!alive())return;
+          el('manage').open=false;
+          await openRecords('');
+        });
         return;
       }
       if(id==='etl-check'||id==='etl-start'){
@@ -263,6 +577,8 @@ function syncEtl(){
       }
       const run=current;
       if(!run)return;
+      if(id==='etl-view-instance')return root.openInstance(run);
+      if(id==='etl-conflict')return load(config.offset,run.conflict,false,true);
       if(id==='etl-sync')return await request({action:'refresh',id:run.id});
       if(id==='etl-match'){
         const number=el('instance').value.trim();
@@ -291,4 +607,74 @@ function syncEtl(){
     }catch(error){message(error.message);}
   });
   load();
+}
+
+async function etlBinding(saved,alive,initial){
+  const {items}=await api('/api/etl',{action:'catalog'});
+  if(!alive())return;
+  if(!items.length)throw Error('当前海豚项目没有可新增的流程。请先创建并上线工作流。');
+  modal('绑定工作流',`<form class="studio-form" id="modal-form">
+    <label class="field">项目内工作流<select id="etl-source" required>
+      <option value="">选择流程并检查上线版本</option>
+      ${items.map(i=>`<option value="${esc(i.code)}">${esc(i.name)} · ${esc(i.code)}</option>`).join('')}
+    </select></label>
+    <p id="etl-inspect" class="helper" role="status">检查只读取元数据，不会启动任务。</p>
+    <fieldset id="etl-contract" hidden disabled>
+      <label class="field">最终输出节点<select required id="etl-output"></select></label>
+      <label class="field">CSV 列名（按顺序用逗号分隔）
+        <textarea id="etl-fields" required rows="2" placeholder="buyer, region, days, units, price, refund_7d, amount"></textarea></label>
+      <label class="field">唯一主键（可选）<input id="etl-key" placeholder="days"></label>
+      <div class="etl-limits">
+        <label class="field">最少行数<input type="number" id="etl-min" value="1" required min="1" max="20000"></label>
+        <label class="field">最多行数<input type="number" id="etl-max" value="20000" required min="1" max="20000"></label>
+      </div>
+      <label><input type="checkbox" id="etl-header" checked> 首行为列名</label>
+      <label id="etl-native-label" hidden><input type="checkbox" id="etl-native"> 接收海豚手动和定时运行结果</label>
+      <small id="etl-native-hint" hidden>须已安装交付脚本。只接收绑定后新启动的实例，同一业务日期只入库一次。</small>
+    </fieldset>
+    <p class="helper">确认绑定不会运行流程或开启定时。</p>
+    ${formActions('确认绑定')}
+  </form>`);
+  const source=$('#etl-source'),note=$('#etl-inspect'),fields=$('#etl-contract');
+  const submit=$('#modal-form [type=submit]');
+  submit.disabled=true;
+  let info=null;
+  source.onchange=async()=>{
+    const code=source.value;
+    fields.disabled=fields.hidden=submit.disabled=true;
+    info=null;
+    note.textContent=code?'正在核对节点与参数…':'请选择工作流';
+    if(!code)return;
+    try{
+      const data=await api('/api/etl',{action:'definition',code});
+      if(!source.isConnected||code!==source.value)return;
+      info=data;
+      const prior=data.prior;
+      const sample=!prior&&data.name==='orders_with_amount'&&data.nodes.at(-1).name==='Calculate amount';
+      $('#etl-fields').value=prior?prior.columns.join(', '):sample?'buyer, region, days, units, price, refund_7d, amount':'';
+      $('#etl-key').value=prior?(prior.key||''):sample?'days':'';
+      $('#etl-header').checked=prior?.header??true;
+      $('#etl-min').value=prior?.min_rows??(sample?120:1);
+      $('#etl-max').value=prior?.max_rows??(sample?120:20000);
+      $('#etl-native').checked=false;
+      $('#etl-native-label').hidden=$('#etl-native-hint').hidden=!info.native;
+      const target=data.nodes.at(-1);
+      note.textContent=(sample?'已填入订单示例规则，请核对。 ':'')+(data.previous?`将替换 v${data.prior_version} 绑定 → `:'')+
+        `v${data.version} · ${data.nodes.length} 个节点 · dab_date、dab_run_id 已核对`;
+      $('#etl-output').innerHTML=`<option value="${esc(target.code)}">${esc(target.name)} · v${target.version} · ${esc(target.code)}</option>`;
+      fields.disabled=fields.hidden=submit.disabled=false;
+    }catch(e){if(source.value===code)note.textContent=e.message;}
+  };
+  if(initial&&items.some(i=>String(i.code)===String(initial))){
+    source.value=String(initial);
+    source.dispatchEvent(new Event('change'));
+  }
+  bindForm(async()=>{
+    if(!info||!alive())throw Error('请先检查工作流');
+    const {previous,version,fingerprint}=info;
+    const rules={columns:$('#etl-fields').value.split(/[,，\n]/).map(c=>c.trim()),key:$('#etl-key').value.trim(),
+      min_rows:$('#etl-min').valueAsNumber,max_rows:$('#etl-max').valueAsNumber,header:$('#etl-header').checked};
+    await saved(await api('/api/etl',{action:'bind',code:source.value,previous,version,fingerprint,
+      output:$('#etl-output').value,native:$('#etl-native').checked,rules}));
+  });
 }

@@ -93,7 +93,7 @@ function bindScenarioDraft(form,initialKind){
   });
   $('#sc-example').addEventListener('click',()=>queueMicrotask(persist));
   $('#sc-forget').onclick=()=>{
-    if(!confirm('清空本次暂存的场景名称、说明和题数？已创建的草稿不受影响。'))return;
+    if(!uiConfirm('清空本次暂存的场景名称、说明和题数？已创建的草稿不受影响。'))return;
     rememberWork(slot(),null);
     restore();form.onchange();title.focus();
   };

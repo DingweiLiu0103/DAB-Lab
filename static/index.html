@@ -8,6 +8,7 @@
   <title>DAB Lab</title>
   <link rel="icon" id="brand-icon" type="image/png" href="/logo.png">
   <link rel="stylesheet" href="/style.css">
+  <script defer src="/i18n.js"></script>
   <script defer src="/reports.js"></script>
   <script defer src="/app.js"></script>
 </head>
@@ -30,30 +31,32 @@
       <div class="rail-footer">
         <span id="sync-state" class="sync-state" role="status">连接中</span>
         <div class="rail-links">
-        <button type="button" id="guide-entry" data-action="guide-center" class="icon-button" title="使用引导" aria-label="使用引导">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m16 8-2.5 5.5L8 16l2.5-5.5Z"/></svg>
-          <span>使用引导</span>
-        </button>
-        <a class="icon-button project-link" href="https://github.com/DingweiLiu0103/DAB-Lab" target="_blank" rel="noopener noreferrer" title="在 GitHub 查看 DingweiLiu0103/DAB-Lab" aria-label="GitHub · DAB-Lab，在新标签页打开项目">
-          <span>GitHub · DAB-Lab <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></span>
-        </a>
+          <button type="button" id="guide-entry" data-action="guide-center" class="icon-button" data-short="引导" data-en="Guide" aria-label="使用引导">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m16 8-2.5 5.5L8 16l2.5-5.5Z"/></svg>
+          </button>
+          <button type="button" class="language-switch icon-button" data-short="语言" data-en="Language" translate="no" lang="en" aria-label="Switch to English">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h12M9 3v2m3 0c-1 5-4 9-9 12m2-9c1 3 3 5 6 7m2 6 4-11 4 11m-6.5-4h5"/></svg>
+          </button>
+          <details class="dropdown account-menu">
+            <summary class="icon-button" data-short="账号" data-en="Account" aria-label="账号菜单">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg>
+            </summary>
+            <div class="dropdown-menu">
+              <span id="account-name" translate="no"></span>
+              <button type="button" data-action="change-password">修改密码</button>
+              <button type="button" data-action="logout">退出登录</button>
+            </div>
+          </details>
+          <a class="icon-button project-link" data-short="GitHub" data-en="GitHub" href="https://github.com/DingweiLiu0103/DAB-Lab" target="_blank" rel="noopener noreferrer" aria-label="GitHub · DAB-Lab，在新标签页打开项目">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21v-2c-4 1-4-2-6-2.5M15 21v-3.5c0-1-.3-1.8-1-2.4 3.8-.4 6.5-2 6.5-6 0-1.5-.5-2.7-1.5-3.7.3-1 .3-2.2-.2-3.2C17.3 2.3 16 3 15 3.7a13 13 0 0 0-6 0C8 3 6.7 2.3 5.2 2.2c-.5 1-.5 2.2-.2 3.2-1 1-1.5 2.2-1.5 3.7 0 4 2.7 5.6 6.5 6-.7.6-1 1.4-1 2.4V19"/></svg>
+          </a>
         </div>
-        <details class="dropdown account-menu">
-          <summary class="icon-button" aria-label="账号菜单" title="账号菜单">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 21v-2a8 6 0 0 1 16 0v2Z"/></svg>
-            <span id="account-name"></span>
-          </summary>
-          <div class="dropdown-menu">
-            <button type="button" data-action="change-password">修改密码</button>
-            <button type="button" data-action="logout">退出登录</button>
-          </div>
-        </details>
       </div>
   </aside>
   <div id="rail-shade" aria-hidden="true"></div>
   <main id="main" tabindex="-1"><div class="loading">正在加载…</div></main>
   <dialog id="dialog" aria-labelledby="dialog-title">
-    <div class="dialog-top"><h2 id="dialog-title"></h2><button type="button" class="text-btn" id="guide-skip" data-action="guide-skip" hidden>跳过</button><button type="button" class="text-btn" id="guide-context" data-action="guide-topic-help" hidden>分步引导</button><button id="close-dialog" class="icon-button" aria-label="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+    <div class="dialog-top"><h2 id="dialog-title"></h2><button type="button" class="language-switch" translate="no" lang="en" aria-label="Switch to English">English</button><button type="button" class="text-btn" id="guide-skip" data-action="guide-skip" hidden>跳过</button><button type="button" class="text-btn" id="guide-context" data-action="guide-topic-help" hidden>分步引导</button><button id="close-dialog" class="icon-button" aria-label="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
     <div id="dialog-body"></div>
   </dialog>
   <div id="toast" role="status" aria-live="polite"></div>

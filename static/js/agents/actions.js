@@ -4,7 +4,7 @@ function assistantSelect(doc,open=false){
   const prompt=doc.kind==='text'?'请按这份草稿的场景说明，设计 3 道有唯一答案的文本题，附标准答案和评分规则。':
     doc.table?'请根据选中的表格结构出 3 道有唯一答案的分析题，使用本地参考 SQL 校验，完成后申请发布。':
       '请按草稿要求合成表格并编写 3 道分析题，使用参考 SQL 校验。';
-  const message=doc.tasks.length?'请查看选中的场景草稿，检查题目能否客观评分，指出覆盖不足的地方。':prompt;
+  const message=uiText(doc.tasks.length?'请查看选中的场景草稿，检查题目能否客观评分，指出覆盖不足的地方。':prompt);
   if(open)return assistantContext(message,[],draft);
   assistantState.draft=draft;
   if(!assistantState.text)assistantPrompt(message);

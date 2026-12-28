@@ -6,15 +6,15 @@
 
 ## 盘点范围与依据
 
-按 `git ls-files -co --exclude-standard` 枚举。初盘 685 个文件，补充三份规划文档后 688 个，#111 接入后共 707 个。读取入口、存储、执行与授权代码，静态解析自有 Python 模块，核对前端清单、运行期注册表、官方锁文件和测试。目录统计包含初始化文件。官方题库、锁文件、生成包和截图按用途核对，不计入自研算法或代码覆盖率。未读取日常工作区的实验库、凭据或原始样本。
+按 `git ls-files -co --exclude-standard` 枚举。初盘 685 个文件，补充三份规划文档后 688 个，#111 接入后共 707 个，#112 增加 5 个后共 712 个。#113–#116 增加 3 个模块和 1 份演示配置后共 716 个。读取入口、存储、执行与授权代码，静态解析自有 Python 模块，核对前端清单、运行期注册表、官方锁文件和测试。目录统计包含初始化文件。官方题库、锁文件、生成包和截图按用途核对，不计入自研算法或代码覆盖率。未读取日常工作区的实验库、凭据或原始样本。
 
 | 范围 | 盘点结果 |
 | --- | --- |
-| 应用后端 | [dab](../dab/) 有 84 个 Python 文件，其中训练 23、报告 10、数据集 9、场景 8、助手 8、模型 7、ETL 5、评测 5、Web 5、包根 4。加上 5 个根入口、[provision](../provision/) 7 个 Python 文件、[ops](../ops/) 4 个 Python 文件，共 100 个 Python 文件 |
+| 应用后端 | [dab](../dab/) 有 88 个 Python 文件，其中训练 23、报告 10、数据集 9、场景 8、助手 8、模型 7、ETL 8、评测 5、Web 6、包根 4。加上 5 个根入口、[provision](../provision/) 7 个 Python 文件、[ops](../ops/) 4 个 Python 文件，共 104 个 Python 文件 |
 | 浏览器 | [清单](../static/bundles.json)将 52 个应用脚本、9 个报告脚本、31 个样式文件分别拼接。登录、重试、助手生成包与终端另行加载 |
 | 辅助运行时 | [agent-runtime](../agent-runtime/) 运行 DSH，[assistant-ui](../assistant-ui/) 构建聊天组件，[ops-ui](../ops-ui/) 提供终端页面和 xterm 依赖，三者各有依赖锁 |
-| 测试与基准 | [tests](../tests/) 36 个 Python 文件（32 个 `test_*.py`）和 15 个 CJS 文件。官方目录 370 个文件，`verify_sources()` 按 [lock.json](../official/lock.json) 校验 367 个锁定源文件。外部数据的就绪状态需另查 |
-| 部署与资料 | 根目录 26 个文件，含 3 个 Dockerfile、7 个 Compose 配置、启动器和入口。另有[演示环境](../provision/etl-demo/)的独立 Dockerfile、1 个 [Windows 工作流](../.github/workflows/tests.yml)及 41 个 docs 文件 |
+| 测试与基准 | [tests](../tests/) 37 个 Python 文件（33 个 `test_*.py`）和 15 个 CJS 文件。官方目录 370 个文件，`verify_sources()` 按 [lock.json](../official/lock.json) 校验 367 个锁定源文件。外部数据的就绪状态需另查 |
+| 部署与资料 | 根目录 27 个文件，含 3 个 Dockerfile、8 个 Compose 配置、启动器和入口。另有[演示环境](../provision/etl-demo/)的独立 Dockerfile、1 个 [Windows 工作流](../.github/workflows/tests.yml)及 41 个 docs 文件 |
 
 **复现注意事项**　盘点开始时有 34 个已跟踪文件被修改，另有 [assessments.py](../dab/training/assessments.py)、[assessments.js](../static/js/platform/assessments.js)、[sftp_files.py](../ops/sftp_files.py) 3 个未跟踪文件。下文包含这批工作，尤其是 #33、#34、#55、#56。只检出上述提交无法复现当前工作树。发布前应成套核对调用方、实现、清单、镜像与测试。
 
@@ -27,16 +27,16 @@
 | [workspace.js](../static/js/workspace.js) · [shell.js](../static/js/platform/shell.js) · [overview.js](../static/js/platform/overview.js) | 统一登录、散列路由与分组导航。`loadWorkspace` 先取 `/api/workspace` 再按需取训练、草稿、成员等。首页合并近期任务 | 已有统一首页。切项目要同时处理请求返回顺序、轮询、草稿键、下载与弹窗，防止沿用上一项目状态 |
 | [tasks.js](../static/js/tasks.js) · [continuity.js](../static/js/continuity.js) · [recipes.js](../static/js/experiments/recipes.js) | 浏览器跟踪进度、草稿及断线恢复，按原提交查回任务。出题、安装、助手会话中有短期状态 | 浏览器任务列表不能担当服务端工作流。需要查询域内真实回执，不能靠页面是否仍打开判断完成 |
 | [assets.py](../dab/web/assets.py) · [main.js](../static/js/main.js) · [guide.js](../static/js/guide.js) | 原生脚本共享作用域，清单顺序生效，`main.js` 收尾。助手组件单独构建，终端资源要鉴权 | 可先沿用页面与组件，按模块拆装配逻辑。保留旧链接、首次引导、深色窄屏、中文输入及文本回退 |
-| [tests.yml](../.github/workflows/tests.yml) | 仅 `workflow_dispatch`，已有依赖、组件一致性、单测、浏览器、MCP 检查 | #13 负责让 PR 自动得到基础反馈。#47 负责比较模型报告，两者验收不同 |
+| [tests.yml](../.github/workflows/tests.yml) | 拉取请求运行基础检查，手动触发时再验证浏览器和 MCP | #13 等待真实 PR 验收。#47 负责比较模型报告，两者验收不同 |
 
 ### 持久化和身份
 
-在空临时目录初始化实测，工作区库默认有 5 张业务表，启用 ETL 后增加 2 张。训练库有 10 张。它们的授权和生命周期不同。
+在空临时目录初始化实测，工作区库默认有 5 张业务表，启用 ETL 后增加 3 张。训练库有 10 张。它们的授权和生命周期不同。
 
 | 权威来源 | 保存什么 | 读取、删除与重启的含义 |
 | --- | --- | --- |
 | [state.sqlite](../dab/storage.py) | `local_admin`、`training_members`、`objects`、`trials`、`call_budgets`。`objects` 按 `(kind,id)` 存连接、题集、草稿、实验、提交回执等 JSON | 评测对象没有通用项目列。管理员在完整入口能评测，训练成员不会获得题库、连接、实验。账号存库，登录会话在内存。工作区是部署边界 |
-| [ETL 批次和快照](../dab/etl/ledger.py) | 工作区 `etl_runs` 保存工作流版本、实例、批次、尝试及下游引用。`etl_snapshots` 按 SHA-256 保存规范化 CSV | 两表属于工作区管理员。外部令牌留在独立配置中。下游副本删除不会清除来源快照，停用服务后表仍保留 |
+| [ETL 批次和快照](../dab/etl/ledger.py) | 工作区 `etl_bindings` 保存管理员选择的流程与节点，`etl_runs` 保存工作流版本、实例、批次、尝试及下游引用。`etl_snapshots` 按 SHA-256 保存规范化 CSV | 三表属于工作区管理员。外部令牌留在独立配置中。下游副本删除不会清除来源快照，停用服务后表仍保留 |
 | [jobs.sqlite](../dab/training/queue.py) | `jobs`、`datasets`、`dataset_plans`、`submissions`、`previews`、`worker`、`member_limits`、`scheduler`、`assessments`、`thresholds`。数据、任务输入和模型二进制随记录保存 | 成员按用户名隔离。列表中空作用域代表管理员全览，但预览、回执、阈值等按精确 owner 查。老记录的空 owner 不能直接解释为团队共享。任务完结清除输入，临时上传不等于长期存档 |
 | 工作区文件 | [场景表](../dab/scenarios/tables.py)落在 `scenario-data` 的独立 SQLite 文件，另有[自定义票据](../dab/datasets/custom_invoices.py)、[固定题库数据](../dab/datasets/official_dab.py)和外部实例 | 只备份 `state.sqlite` 无法恢复全部内容。外部实例版本标签与数据文件哈希是不同证据。复制元数据不代表复制文件或继承权限 |
 | [密钥](../dab/credentials.py)与[容器卷](../compose.yaml) | Windows 的保护入口在 `storage.protect`。Linux 的模型密钥卷独立，训练卷可选。SSH 专用密钥和 known_hosts 只读挂载给运维服务 | 数据、解密能力和运维权限要分别恢复。缺密钥仍应能查看允许的历史结果，不能为重试切换到其他连接 |
@@ -50,7 +50,7 @@
 | --- | --- | --- |
 | [数据库工具](../dab/datasets/databases.py) · [题集目录](../dab/datasets/catalog.py) | 自测题集 JSON、固定目录导入、SQLite、DuckDB、PostgreSQL 只读 SQL 和 MongoDB 查询。SQL 工具返回至多 200 行并标注截断，外部凭据由服务端环境提供 | 按项目管理连接、探测表结构、执行有界抽取、增量同步和数据质量检查。工具返回行不能直接当全表导入结果 |
 | [官方数据](../dab/datasets/official_dab.py) · [下载](../provision/fetch.py) · [PostgreSQL](../provision/postgres.py) · [MongoDB](../provision/mongo.py) | 固定源校验、分段下载、受管实例准备、转储恢复和就绪检查 | 这些脚本服务于特定基准。业务连接与 ETL 不应继承恢复实例的权限或触发基准安装 |
-| [数据接入与 ETL](../static/js/platform/etl.js) → [海豚客户端](../dab/etl/dolphin.py) → [结果校验](../dab/etl/results.py) | 受控的单节点海豚流程、按日防重、停止、重跑、CSV 校验及快照复用。抽取和创建草稿可独立于训练服务 | 仍需跨项目授权、定时与依赖、增量水位、质量规则和目标端审批 |
+| [数据接入与 ETL](../static/js/platform/etl.js) → [海豚客户端](../dab/etl/dolphin.py) → [结果校验](../dab/etl/results.py) | 受控的单节点与多节点海豚流程、按日防重、停止、重跑、CSV 校验及快照复用。抽取和创建草稿可独立于训练服务 | 仍需跨项目授权、跨时区补数、增量水位、质量规则和目标端审批 |
 | [处理工作台](../static/js/platform/workbench.js) → [Queue.workbench](../dab/training/queue.py) → [inspect_table](../dab/training/workbench.py) | 样例、上传、已有 CSV、Excel 首表。空值、分布、相关性、目标复制提示。提交预检后由训练环境的 CPU 子进程分析，保存前复核源和版本 | 单表分析和处理配方仍依赖在线 trainer。没有可跨项目授权的数据源或多表图 |
 | [处理配方](../dab/training/recipes.py) · [编码](../dab/training/encoding.py) · [分组](../dab/training/grouping.py) · [平衡](../dab/training/balance.py) | 单表筛行、去重、选列、日期和数值派生，配方与内容指纹分开。填补、裁剪、编码、缩放、筛选特征和过采样由训练分区决定，分组划分减少实体交叉 | 多表 Join/Union、聚合、依赖图和数据质量发布规则。不得将训练期拟合提前到全量数据处理 |
 | [场景草稿](../dab/scenarios/workshop.py) · [参考 SQL](../dab/scenarios/tables.py) · [校验](../dab/scenarios/questions.py) · [交换](../dab/scenarios/exchange.py) | 文本、真实单表、合成数据，人工或辅助出题。验证版本和参考答案后显式发布，草稿指针与不可变题集在同一事务写入。支持复制、场景包和复测来源 | 与训练数据间缺少受控转换。真实表格的场景包恢复仍需匹配源内容，不能自动继承样例共享和发布确认 |
@@ -105,8 +105,8 @@
 <a id="integration-status"></a>
 ### 5. 海豚、SeaTunnel 与 LoRA 的接入现状
 
-- **ETL。** [依赖清单](../requirements.txt)已包含 DuckDB 1.4.3 和 psycopg。当前可视化工作台仍是单表流程。另用内存 DuckDB 将[订单样本](platform-architecture.md#orders)与地区维表关联，120 行的地区、金额和现有配方按值及重复次数核对一致，东区合计 1,000。故意增加一条重复的东区键后得到 160 行。这是对 #40 的独立可行性验证，工作台尚未提供该多表操作。
-- **调度与抽取**　[#111](../TODO.md#etl-done) 已通过 [真实组件验收](../tests/etl_smoke.cjs)。DolphinScheduler 3.4.3 调用 SeaTunnel 3.1.0 的 JDBC 和 LocalFile 连接器，读取合成 PostgreSQL 订单。Web 在提交和接收时校验版本，按实例与批次对账。支持[既有集群配置](../compose.etl.yaml)和[隔离演示](../compose.etl-demo.yaml)。尚未验收生产集群和定时依赖。
+- **ETL。** [依赖清单](../requirements.txt)已包含 DuckDB 1.4.3 和 psycopg。本地数据处理工作台仍是单表流程。另用内存 DuckDB 将[订单样本](platform-architecture.md#orders)与地区维表关联，120 行的地区、金额和现有配方按值及重复次数核对一致，东区合计 1,000。故意增加一条重复的东区键后得到 160 行。这是对 #40 的独立可行性验证，工作台尚未提供该多表操作。
+- **调度与抽取**　[#111](../TODO.md#etl-done) 已通过 [真实组件验收](../tests/etl_smoke.cjs)。DolphinScheduler 3.4.3 调用 SeaTunnel 3.1.0 的 JDBC 和 LocalFile 连接器，读取合成 PostgreSQL 订单。Web 在提交和接收时校验版本，按实例与批次对账。支持[既有集群配置](../compose.etl.yaml)和[隔离演示](../compose.etl-demo.yaml)。[#112](etl.md#studio) 另接入海豚原生界面，支持多节点编排、定时管理和实例查询。[#113–#116](etl.md#delivery) 支持多节点交付、关页后台接收及海豚手动和周期触发。生产集群未验收。
 - **大模型微调。** [现有训练镜像](../Dockerfile.trainer)和[算法目录](../dab/training/catalog.py)未提供大模型 LoRA 作业或适配器管理。现有模型连接用于调用与评测。[#101](platform-architecture.md#lora) 仍待实现和验收。
 
 ## 对下一轮开发影响最大的发现
@@ -123,12 +123,13 @@
 
 | 检查 | 2026-12-28 实际结果 | 仍需保留的验证 |
 | --- | --- | --- |
-| [主机测试](development.md#回归检查) | Windows Python 3.12.10，342 项中 300 项通过。32 项需要训练依赖，7 项需要 Linux，3 项需要运维容器依赖 | 按测试名核对下两行互补结果，不重复累加 |
+| [主机测试](development.md#回归检查) | Windows Python 3.12.10，359 项中 317 项通过。32 项需要训练依赖，7 项需要 Linux，3 项需要运维容器依赖 | 按测试名核对下两行互补结果，不重复累加 |
 | [训练镜像](../Dockerfile.trainer) | [训练](../tests/test_training.py)、[模型](../tests/test_model_lab.py)、[工作台](../tests/test_workbench.py)、[AutoML](../tests/test_automl.py) 共 70 项，69 项通过。跳过的 Web Excel 测试在主机通过 | 仅 CPU。目标 Linux NVIDIA 训练、进程和采样核对仍须实机 |
-| [运维镜像](../Dockerfile.ops) | [运维单测](../tests/test_operations.py) 13/13 通过。三种环境的通过用例并集为 342 项 | 仅模拟与隔离环境，未登录业务服务器 |
-| [ETL 单测](../tests/test_etl.py) · [真实批处理](../tests/etl_smoke.cjs) | 22 项单测通过。隔离海豚与 SeaTunnel 完成 120 行订单抽取、快照校验、训练集复用、草稿建表、停止和重启核对。另测 Windows 目录只读挂载和无训练容器接收 | 只测单个已上线的 SeaTunnel 节点和合成 PostgreSQL 数据。生产部署、定时与多节点流程须单独验收 |
+| [运维镜像](../Dockerfile.ops) | [运维单测](../tests/test_operations.py) 13/13 通过。三种环境的通过用例并集为 359 项 | 仅模拟与隔离环境，未登录业务服务器 |
+| [ETL 单测](../tests/test_etl.py) · [真实批处理](../tests/etl_smoke.cjs) | 33 项批次单测通过，另见[网关与权限回归](../TODO.md#baseline)。隔离海豚与 SeaTunnel 完成 120 行订单抽取、快照校验、训练集复用、草稿建表、停止和重启核对。另测 Windows 目录只读挂载和无训练容器接收 | 多节点与原生定时需显式绑定，原生接收另需 Worker 登记文件 |
 | [前端](../tests/browser_smoke.cjs) · [助手](../tests/agents_smoke.cjs) · [MCP](../tests/mcp_smoke.cjs) | 本机模拟服务、DSH 客户端与工具审批通过，聊天产物及许可文件通过 `npm.cmd run check` | 未调用真实供应商，未跑外部官方双库数据，未检查真实域名和跨设备访问 |
 | [训练浏览器](../tests/training_smoke.cjs) · [运维浏览器](../tests/operations_smoke.cjs) · [Docker](../tests/docker_smoke.cjs) | 临时 HTTPS、工作台、AutoML、独立测试、默认 SSH、仅 SFTP、服务重建、三卷恢复及缺密钥副本均通过 | 演示容器不证明真实主机的设备归属、吞吐或可靠性 |
+| [海豚原生界面](../dab/web/dolphin_ui.py) · [权限测试](../tests/test_dolphin_ui.py) | 6 项网关单测通过。Chrome 拖拽两个 SeaTunnel 节点，连线、保存、上线、执行成功，并保存下线状态的定时计划 | 本机隔离容器已试跑短期计划。原生接收需显式开启，跨时区补数待验收 |
 | 工程检查 | `pip check`、Ruff 0.11.12 的 lint 和格式检查通过。覆盖基础、训练、运维、外接 ETL 和独立演示的 12 种 Compose 配置校验通过 | 本机 Ruff 0.17.8 另提示 [databases.py](../dab/datasets/databases.py) 和 [agents.md](agents.md) 既有排版差异，保留原排版 |
 
 **评测指纹**　接入 ETL 改动了已纳入指纹的 [server.py](../dab/web/server.py) 和 [workshop.py](../dab/scenarios/workshop.py)。主机与演示 Web 镜像的 40 个协议文件摘要一致。判分规则保持原样。升级前请结束正在执行的实验，旧版中断实验需要在匹配的代码版本上恢复。

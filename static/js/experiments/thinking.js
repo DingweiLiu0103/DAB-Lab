@@ -42,7 +42,7 @@ function bindLevels(form){
       const path=row.querySelector('.level-path').value.trim();
       const input=row.querySelector('.level-value'), numeric=row.querySelector('.level-type').value==='number';
       const raw=input.value.trim(),value=numeric?Number(raw):raw;
-      input.setCustomValidity(!raw || (numeric && !Number.isFinite(value))?'请填写有效的等级值':'');
+      input.setCustomValidity(uiText(!raw || (numeric && !Number.isFinite(value))?'请填写有效的等级值':''));
       const preview=path.split('.').reverse().reduce((v,k)=>({[k]:v}),value);
       row.querySelector('code').textContent=path && raw && (!numeric || Number.isFinite(value))?JSON.stringify(preview):'请填写参数名和参数值';
       params.push([id,{path,value}]);

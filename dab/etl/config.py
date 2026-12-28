@@ -62,7 +62,14 @@ def load(path, root):
     if len(raw) > 65536:
         raise ValueError
     cfg = json.loads(raw.decode('utf-8-sig'))
-    if not isinstance(cfg, dict) or set(cfg) - {'url', 'token', 'project', 'workflows', 'allow_http'}:
+    if not isinstance(cfg, dict) or set(cfg) - {
+        'url',
+        'token',
+        'project',
+        'workflows',
+        'allow_http',
+        'allow_bindings',
+    }:
         raise ValueError
     url = cfg['url'].rstrip('/')
     if not re.fullmatch(r'https?://[A-Za-z0-9.:\[\]_-]+(?:/[A-Za-z0-9_-]+)*', url):
@@ -78,8 +85,11 @@ def load(path, root):
         raise ValueError
     if not re.fullmatch(r'[!-~]{1,2048}', cfg['token']):
         raise ValueError
+    editable = cfg.get('allow_bindings', False)
+    if type(editable) is not bool:
+        raise ValueError
     items = cfg['workflows']
-    if not isinstance(items, list) or not 1 <= len(items) <= 32:
+    if not isinstance(items, list) or not (0 if editable else 1) <= len(items) <= 32:
         raise ValueError
     workflows = [_workflow(item) for item in items]
     if len({w['id'] for w in workflows}) != len(items) or len({w['code'] for w in workflows}) != len(items):
@@ -87,4 +97,4 @@ def load(path, root):
     landing = Path(root).resolve(strict=True)
     if not landing.is_dir() or landing.parent == landing:
         raise ValueError
-    return parsed, cfg['token'], cfg['project'], workflows, landing
+    return parsed, cfg['token'], cfg['project'], workflows, landing, editable

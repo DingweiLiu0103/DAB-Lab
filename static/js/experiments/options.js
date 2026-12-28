@@ -1,5 +1,5 @@
 function runModelChoice(m,checked){
-  return `<label class="check"><input type="checkbox" name="model_ids" value="${esc(m.id)}" ${m.has_key?'':'disabled'} ${checked&&m.has_key?'checked':''}><span class="check-label">${esc(modelLabel(m))}</span><span class="check-meta">${m.has_key?esc(m.provider&&m.provider!=='custom'?providerName(m):m.model):'需先配置密钥'}</span></label>`;
+  return `<label class="check"><input type="checkbox" name="model_ids" value="${esc(m.id)}" ${m.has_key?'':'disabled'} ${checked&&m.has_key?'checked':''}><span class="check-label"${modelNameAttr(m)}>${esc(modelLabel(m))}</span><span class="check-meta">${m.has_key?esc(m.provider&&m.provider!=='custom'?providerName(m):m.model):'需先配置密钥'}</span></label>`;
 }
 function bindRunConnections(form,models,update){
   const connect=$('#run-connect');
@@ -44,7 +44,8 @@ function bindRunConnections(form,models,update){
 
 function runBudgetGuard(estimate){
   if(!estimate||!estimate.shortfall)return true;
-  return confirm(`计划 ${estimate.attempts} 次试验，调用上限为 ${estimate.limit} 次。${estimate.shortfall}结果可能不完整。仍按原上限运行吗？`);
+  if(uiLocale()==='en')return confirm('Planned trials: '+estimate.attempts+'. Call limit: '+estimate.limit+'. '+uiText(estimate.shortfall)+' Results may be incomplete. Run with the current limit?');
+  return uiConfirm(`计划 ${estimate.attempts} 次试验，调用上限为 ${estimate.limit} 次。${estimate.shortfall}结果可能不完整。仍按原上限运行吗？`);
 }
 const recipeFields=['repeats','concurrency','thinking_mode','thinking_api','trial_timeout','max_steps','temperature','max_tokens','max_batch_calls','max_trial_tokens'];
 function runParameters(form){

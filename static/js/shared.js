@@ -3,11 +3,17 @@
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
-const fmt = n => Number(n || 0).toLocaleString('zh-CN');
+const uiLocale = () => typeof document === 'undefined' ? 'zh-CN' : document.documentElement?.lang || 'zh-CN';
+// Native browser prompts and validation do not pass through the document.
+const uiText = text => typeof dabLocale === 'undefined' || typeof text!=='string' ? text : dabLocale.translate(text);
+const uiConfirm = text => confirm(uiText(text));
+// The preconfigured example is product copy. User-entered connection names are data.
+const modelNameAttr = m => m.id==='default'&&m.name==='Qwen4 本地示例'?'':' translate="no"';
+const fmt = n => Number(n || 0).toLocaleString(uiLocale());
 const pct = n => n == null ? '—' : (n * 100).toFixed(1) + '%';
 const secondsValue = n => Number(n).toFixed(Math.abs(n)>0 && Math.abs(n)<1 ? 3 : 1);
 const secondsText = n => n==null ? '—' : secondsValue(n)+' s';
-const date = v => v ? new Date(v).toLocaleString('zh-CN', {month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit'}) : '—';
+const date = v => v ? new Date(v).toLocaleString(uiLocale(), {month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit'}) : '—';
 const json = value => JSON.stringify(value, null, 2);
 const names = {
   operations:'服务器运维', etl:'ETL 工作流与批次',
@@ -73,8 +79,8 @@ function badge(status) { return `<span class="badge ${esc(status)}">${esc(status
 function action(label, name, id = '', classes = 'btn') {
   return `<button type="button" class="${classes}" data-action="${name}"${id ? ` data-id="${esc(id)}"` : ''}>${label}</button>`;
 }
-function heading(title, subtitle = '', controls = '') {
-  return `<div class="heading"><div><h1>${esc(title)}</h1>${subtitle ? `<p>${esc(subtitle)}</p>` : ''}</div>${controls ? `<div class="heading-actions">${controls}</div>` : ''}</div>`;
+function heading(title, controls = '') {
+  return `<div class="heading"><div><h1>${esc(title)}</h1></div>${controls ? `<div class="heading-actions">${controls}</div>` : ''}</div>`;
 }
 function empty(title, description, controls = '') {
   return `<div class="empty"><h3>${esc(title)}</h3><p>${esc(description)}</p>${controls}</div>`;
@@ -149,7 +155,7 @@ function modal(title,body) {
   $('#close-dialog').focus({preventScroll:true});
 }
 function mayCloseDialog(){
-  return !modalBusy&&(!$('#sc-editor[data-dirty=true],.agent-revision[data-dirty=true],.ocr-relabel[data-dirty=true]')||confirm('还有未保存的题目或修改。确定放弃本次修改并关闭吗？'));
+  return !modalBusy&&(!$('#sc-editor[data-dirty=true],.agent-revision[data-dirty=true],.ocr-relabel[data-dirty=true]')||uiConfirm('还有未保存的题目或修改。确定放弃本次修改并关闭吗？'));
 }
 function closeModal() { if(mayCloseDialog()&&!returnFromModel())$('#dialog').close(); }
 function formActions(label,extra='') {
@@ -159,7 +165,8 @@ function bindForm(fn,canSubmit) {
   $('#modal-form').addEventListener('invalid',event=>{const section=event.target.closest('details');if(section)section.open=true;},true);
   $('#modal-form').addEventListener('submit',async event => {
     event.preventDefault();if(modalBusy)return;
-    const b=event.target.querySelector('[type=submit]'),label=b.textContent;
+    const b=event.target.querySelector('[type=submit]');
+    const label=typeof dabLocale==='undefined'?b.textContent:dabLocale.sourceLabel(b);
     if(b.disabled||canSubmit&&!canSubmit())return;
     let retryAfter;
     const cancel=event.target.querySelector('[data-action="close"]');

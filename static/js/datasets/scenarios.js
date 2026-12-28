@@ -93,7 +93,7 @@ async function openScenarios(initialKind='text',existingDrafts){
     const example=scenarioTypes[kind()];
     const {title,brief,quantity}=scenarioSettings();
     const changed=title&&title!==example.title||brief&&brief!==example.brief||![4,Number($('#sc-count').defaultValue)].includes(quantity);
-    if(changed&&!confirm('填入示例将替换当前的题集名称、题数和场景说明。继续吗？'))return;
+    if(changed&&!uiConfirm('填入示例将替换当前的题集名称、题数和场景说明。继续吗？'))return;
     $('#sc-title').value=example.title;
     $('#sc-brief').value=example.brief;
     $('#sc-count').value=4;

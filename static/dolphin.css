@@ -1,0 +1,120 @@
+/* The outer DAB navigation owns the project switcher for this embedded console. */
+body{font-family:"Microsoft YaHei UI",sans-serif}
+.n-layout-header,.n-layout-sider,[class*="_resize-bar_"]{display:none!important}
+.n-layout--absolute-positioned{top:0!important;left:0!important}
+.n-layout-content{margin-left:0!important;flex:1!important;width:100%!important}
+.n-card,.n-data-table-wrapper,.n-button:not(.n-button--circle-type),.n-input,.n-base-selection{border-radius:7px!important}
+.n-button--primary-type,.n-button--info-type,.n-pagination,.n-input,.n-data-table{--n-color-target:#065dcc;--n-caret-color:#065dcc!important}
+.n-button--primary-type:not(.n-button--text-type):not(.n-button--disabled){
+ --n-color:#065dcc!important;--n-color-hover:#044da9!important;--n-color-pressed:#044da9!important;
+ --n-border:1px solid #065dcc!important;--n-border-hover:1px solid #044da9!important;--n-text-color:white!important
+}
+.n-button--primary-type.n-button--text-type{--n-text-color:#065dcc!important}
+.n-card-header__main{font-weight:600!important}
+.n-data-table-th{font-weight:600!important}
+@media(prefers-color-scheme:dark){
+ .n-button--primary-type.n-button--text-type{--n-text-color:#80baff!important}
+}
+
+/* The remaining actions are per workflow. Batch changes stay disabled at the gateway. */
+.n-data-table:has(td.workflow-name) [data-col-key="__n_selection__"]{visibility:hidden}
+.n-data-table:has(td.workflow-name) col:first-child{width:8px!important;min-width:8px!important}
+.n-data-table:has(td.workflow-name) col:nth-child(3){width:235px!important;min-width:215px!important}
+.n-data-table:has(td.workflow-name) col:last-child{width:390px!important;min-width:390px!important}
+.n-data-table:has(td.workflow-name) [data-col-key="operation"] .n-space{column-gap:3px!important}
+td[data-col-key="operation"] .n-button{
+  background:transparent!important;color:var(--dab-accent)!important;--n-border:none!important
+}
+td[data-col-key="operation"] .n-button:not(.n-button--disabled):hover{background:var(--dab-select)!important}
+td[data-col-key="operation"] .n-button--error-type{color:light-dark(#c33232,#ffa29b)!important}
+td[data-col-key="operation"] .n-button--disabled{color:var(--dab-muted)!important;opacity:.45}
+@media(max-width:760px){
+  .n-data-table:has(td.workflow-name) [data-col-key="operation"]{position:static!important}
+  .n-layout-content:not(:has(.dag-container)){padding:8px!important}
+}
+td[data-col-key="operation"]:has(.dab-batch:not(.dab-native))>:not(.dab-batch){display:none!important}
+/* 3.4.3 places Run, Timing and the schedule toggle at positions 2, 4 and 5.
+   The gateway still enforces the read-only definition on every API request. */
+td[data-col-key="operation"]:has(.dab-native) .n-space{display:inline-flex!important;vertical-align:middle;margin-right:10px}
+td[data-col-key="operation"]:has(.dab-native) .n-space>:not(.btn-run,:has(.btn-run),:nth-child(4),:nth-child(5)){display:none!important}
+.dab-batch{background:#065dcc;color:white;border:0;cursor:pointer;border-radius:6px;font-size:14px;padding:7px 14px;white-space:nowrap}
+.dab-batch:hover{background:#044da9}
+.n-modal:has(.monaco-editor){width:min(860px,94vw)!important}
+.n-layout-content .n-card-header__main,.n-layout-content .n-data-table-th{font-family:"Segoe UI","Microsoft YaHei",sans-serif}
+.n-layout-content>.n-scrollbar>.n-scrollbar-container>.n-scrollbar-content{padding:0!important}
+.n-layout-content .n-card{border-radius:9px!important}
+
+.n-button[hidden]{display:none!important}
+
+.dab-bind{background:transparent;border:1px solid currentColor;color:#065dcc;cursor:pointer;border-radius:6px;font-size:14px;padding:6px 10px;white-space:nowrap}
+.dab-batch:focus-visible,.dab-bind:focus-visible{outline:2px solid #478ff5;outline-offset:2px}
+td[data-col-key="operation"]:has(.dab-bind) .n-space{display:inline-flex!important;vertical-align:middle;margin-right:8px}
+.dab-failed{outline:2px solid #d15142;outline-offset:-2px}
+@media(prefers-color-scheme:dark){.dab-bind{color:#80baff}}
+
+/* Keep the graph measured by X6. Only size its ancestors and leave zoom and
+   scroll coordinates to the native editor. CSS-module hashes vary per build. */
+:root{
+  color-scheme:light dark;
+  --dab-paper:light-dark(#fff,#1d2027);--dab-ink:light-dark(#171b24,#f2f4fa);
+  --dab-muted:light-dark(#424c5e,#cbd3e1);--dab-line:light-dark(#e2e6ee,#343a46);
+  --dab-select:light-dark(#e7f0ff,#203859);--dab-accent:light-dark(#065dcc,#80baff);
+}
+.n-layout-content:has(.dag-container){padding:0!important;background:var(--dab-paper)}
+.n-scrollbar-content>[class*="_container_"]:has(.dag-container),
+[class*="_dag_"]:has(>div>.dag-container){
+  padding:0!important;height:100%!important;border:0!important;background:var(--dab-paper)
+}
+[class*="_dag_"]:has(>div>.dag-container){display:flex;flex-direction:column}
+[class*="_dag_"]>[class*="_toolbar_"]{
+  flex:none;min-height:58px;padding:0 18px;box-sizing:border-box;
+  border:0!important;border-bottom:1px solid var(--dab-line)!important;border-radius:0!important;overflow-x:auto
+}
+[class*="_dag_"] [class*="_workflow-name_"]{font-size:17px;font-weight:600;white-space:nowrap;color:var(--dab-ink)}
+[class*="_toolbar_"] .n-button.n-button--secondary{background:transparent;color:var(--dab-muted)}
+[class*="_toolbar_"] .n-button.n-button--secondary:hover{background:var(--dab-select);color:var(--dab-accent)}
+[class*="_toolbar_"] .n-button.btn-save:not(.n-button--disabled){background:#065dcc;color:#fff}
+[class*="_toolbar_"] .n-button.btn-save:not(.n-button--disabled):hover{background:#044da9}
+[class*="_content_"]:has(>.dag-container){margin:0!important;flex:1;min-height:0;height:auto!important}
+[class*="_content_"]:has(>.dag-container)>[class*="_sidebar_"]{
+  width:clamp(190px,15vw,236px);padding:0 12px 12px;margin:0;box-sizing:border-box;
+  border-right:1px solid var(--dab-line);background:var(--dab-paper);flex:none;overflow:auto;scrollbar-width:thin
+}
+.dag-container{min-width:0;flex:1;background:var(--dab-paper)}
+.dag-container>[class*="_minimap_"]{border:1px solid var(--dab-line);border-radius:8px;background:var(--dab-paper);bottom:12px;right:12px}
+.dag-container .x6-widget-minimap-viewport{border-color:var(--dab-accent)}
+.dag-container .x6-node .dag-task-body[stroke="#CCCCCC"]{stroke:light-dark(#bdc8d7,#505968);stroke-width:1.3;fill:var(--dab-paper);rx:9px;ry:9px;filter:drop-shadow(0 2px 3px #122c5412)}
+.dag-container .x6-node:is(:hover,.x6-node-selected) .dag-task-body{stroke:var(--dab-accent);stroke-width:2}
+.dag-container .x6-node>text{fill:var(--dab-ink);font-weight:600}
+.dag-container .x6-graph-grid{opacity:.5}
+.dag-container .x6-node>image,[class*="_sidebar_"] [class*="_sidebar-icon_"]{filter:brightness(.64) sepia(1) saturate(5) hue-rotate(174deg)}
+[class*="_sidebar_"] [class*="task-item-"]{background:transparent;border-color:transparent;border-radius:7px;min-height:36px;margin-bottom:2px}
+[class*="_sidebar_"] [class*="task-item-"]:hover{color:var(--dab-accent);background:var(--dab-select)}
+[class*="_sidebar_"] .n-collapse-item__header-main{font-weight:600}
+@media(max-width:760px){
+  [class*="_dag_"]>[class*="_toolbar_"]{padding-inline:8px;min-height:48px}
+  [class*="_dag_"] [class*="_workflow-name_"]{font-size:14px}
+  .dag-container>[class*="_minimap_"]{display:none}
+}
+.dab-palette{position:sticky;top:0;z-index:1;padding:10px 0 14px;background:var(--dab-paper)}
+.dab-palette button,.dab-zoom button{cursor:pointer;color:var(--dab-muted);border:0;background:transparent;display:flex;align-items:center;justify-content:center;min-height:34px;padding:0}
+.dab-palette button{width:100%;justify-content:space-between}
+.dab-palette button:hover,.dab-zoom button:hover{color:var(--dab-accent);background:var(--dab-select)}
+.dab-palette strong{color:var(--dab-ink);font-size:16px}
+.dab-palette svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7}
+.dab-palette input{width:100%;height:34px;box-sizing:border-box;margin-top:8px;border-radius:6px;padding:0 10px;border:1px solid var(--dab-line);background:var(--dab-paper);color:var(--dab-ink);font:inherit}
+.dab-palette small:not([hidden]){display:block;margin-top:14px;color:var(--dab-muted)}
+.dab-palette :focus-visible,.dab-zoom button:focus-visible{outline:2px solid var(--dab-accent);outline-offset:-2px}
+.dab-collapsed[class*="_sidebar_"]{width:44px!important;padding:0!important}
+.dab-collapsed .dab-palette button{justify-content:center}
+.dab-collapsed .dab-palette svg{transform:rotate(180deg)}
+.dab-collapsed .n-collapse,.dab-collapsed .dab-palette :is(input,small,strong),[class*="_sidebar_"] [hidden]{display:none!important}
+.dab-zoom{position:absolute;bottom:16px;left:16px;display:flex;align-items:center;gap:6px;overflow:hidden;
+  background:var(--dab-paper);border:1px solid var(--dab-line);border-radius:8px;box-shadow:0 2px 8px #10214b10}
+.dab-zoom button{width:36px;font-size:19px}
+.dab-zoom output{font:500 14px "Segoe UI",sans-serif;color:var(--dab-ink);text-align:center;min-width:44px}
+@media(max-width:640px){
+  .dab-zoom{bottom:8px;left:8px}
+  .dab-zoom button,.dab-palette button{min-height:42px}
+  .dag-container{overflow:hidden}
+}

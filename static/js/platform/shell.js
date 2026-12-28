@@ -7,19 +7,27 @@ const platformPages={
   compute:computePage, scheduler:schedulerPage, users:usersPage, settings:platformSettingsPage
 };
 function workspaceNavHtml(workspace){
-  const data=['数据准备',['etl','training-data','workbench']];
-  const train=['小模型训练',['algorithms','designer','training','automl','jobs','registry']];
-  const evaluate=['大模型评测',['models','datasets','experiments','assistant','protocol']];
+  const data=['data','数据准备','数据','Data',['etl','training-data','workbench']];
+  const train=['model','小模型训练','训练','Train',['algorithms','designer','training','automl','jobs','registry']];
+  const evaluate=['experiments','大模型评测','评测','Eval',['models','datasets','experiments','assistant','protocol']];
   const groups=workspace.training_enabled?[data,train,evaluate]:[evaluate,data,train];
-  groups.push(['算力与运维',['compute','scheduler','operations']],['系统管理',['users','settings']]);
+  groups.push(['compute','算力与运维','运维','Ops',['compute','scheduler','operations']],
+    ['settings','系统管理','系统','System',['users','settings']]);
   const allowed=page=>canVisit(page,workspace);
   const top=['home','reports'].filter(allowed).map(workspaceLink).join('');
-  return top+groups.map(([title,items])=>{
+  return top+groups.map(([key,title,short,en,items])=>{
     const visible=items.filter(allowed);
     if(!visible.length)return '';
     const add=visible.includes('experiments')?`<button type="button" data-action="new" title="新建实验" aria-label="新建实验">${icon('plus')}</button>`:'';
     return `<div class="nav-group" role="group" aria-label="${title}">
-      <div class="nav-caption"><span>${title}</span>${add}</div>${visible.map(workspaceLink).join('')}</div>`;
+      <button type="button" class="nav-caption" aria-label="${title}" aria-expanded="false"
+        aria-controls="nav-${key}" data-short="${short}" data-en="${en}">
+        ${icon(key)}<span>${title}</span><b hidden></b>${icon('right')}
+      </button>
+      <div class="nav-panel" id="nav-${key}" hidden>
+        <div class="nav-panel-heading"><strong>${title}</strong>${add}</div>
+        ${visible.map(workspaceLink).join('')}
+      </div></div>`;
   }).join('');
 }
 Object.assign(paths,{
@@ -39,7 +47,7 @@ Object.assign(paths,{
   compute:'M6 5h12a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1ZM9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3',
   scheduler:'M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10M7 4h4v4H7zm6 6h4v4h-4zm-6 6h4v4H7z',
   users:'M15 20v-2a5 5 0 0 0-5-5H8a5 5 0 0 0-5 5v2M9 4a3.5 3.5 0 1 0 .01 0M16 4a3.5 3.5 0 0 1 0 7m1.5 2a5 5 0 0 1 4 5v2',
-  settings:'M9.4 4 .6-2h4l.6 2 2.3 1.4 2.2-.4 2 3.5-1.5 1.7v3.6l1.5 1.7-2 3.5-2.2-.4-2.3 1.4-.6 2h-4l-.6-2-2.3-1.4-2.2.4-2-3.5 1.5-1.7v-3.6L2.9 8.5l2-3.5 2.2.4zM12 8.8a3.2 3.2 0 1 0 .01 0',
+  settings:'M9.4 4l.6-2h4l.6 2 2.3 1.4 2.2-.4 2 3.5-1.5 1.7v3.6l1.5 1.7-2 3.5-2.2-.4-2.3 1.4-.6 2h-4l-.6-2-2.3-1.4-2.2.4-2-3.5 1.5-1.7v-3.6L2.9 8.5l2-3.5 2.2.4zM12 8.8a3.2 3.2 0 1 0 .01 0',
   download:'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4',
   upload:'M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4',
   activity:'M2 12h5l3-8 4 16 3-8h5'
@@ -53,15 +61,21 @@ function workspaceLink(page){
   const label=names[page],glyph=navGlyphs[page]||page;
   const badge=page==='assistant'?'<span id="agent-pending" hidden></span>':
     page==='jobs'?'<span id="job-pending" hidden></span>':'';
-  return `<a href="#${page}" data-nav="${page}" title="${label}" aria-label="${label}">${icon(glyph)}<span>${label}</span>${badge}</a>`;
+  const short=page==='home'?' data-short="首页" data-en="Home"':page==='reports'?' data-short="报告" data-en="Reports"':'';
+  return `<a href="#${page}" data-nav="${page}"${short} title="${label}" aria-label="${label}">${icon(glyph)}<span>${label}</span>${badge}</a>`;
+}
+function updateNavCount(badge,count){
+  const summary=badge.closest('.nav-group').querySelector('.nav-caption b');
+  badge.hidden=summary.hidden=!count;
+  badge.textContent=count?String(count):'';
+  summary.textContent=count>99?'99+':badge.textContent;
 }
 function syncWorkspaceNav(){
   const nav=$('#workspace-nav');
   if(!nav.children.length)nav.innerHTML=workspaceNavHtml(state);
   $('.rail-history').hidden=!state.can_evaluate||!state.experiments.length;
   const pending=$('#job-pending'),total=activeTrainingJobs().length;
-  pending.hidden=!total;
-  pending.textContent=total?String(total):'';
+  updateNavCount(pending,total);
   const link=pending.parentElement;
   link.title=total?`训练任务 · ${total} 个未结束`:'训练任务';
   link.setAttribute('aria-label',link.title);
@@ -108,7 +122,7 @@ function platformFilter(labels,placeholder){
   </div>`;
 }
 function matchesText(...items){
-  return items.join(' ').toLowerCase().includes(platformFilters.text.trim().toLowerCase());
+  return items.flatMap(item=>[item,uiText(item)]).join(' ').toLowerCase().includes(platformFilters.text.trim().toLowerCase());
 }
 function studioLink(page,label,glyph='arrow',classes='text-btn'){
   return `<a href="#${esc(page)}" class="${classes}">${esc(label)}${glyph?icon(glyph):''}</a>`;

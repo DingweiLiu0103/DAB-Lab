@@ -82,7 +82,8 @@ async function shareReport(){
   if(route!==request)return;
   const link=document.createElement('a');
   link.download='dab-summary.html';
-  link.href=URL.createObjectURL(new Blob([html],{type:'text/html;charset=utf-8'}));
+  const body=typeof dabLocale==='undefined'?html:dabLocale.summary(html);
+  link.href=URL.createObjectURL(new Blob([body],{type:'text/html;charset=utf-8'}));
   link.click();
   setTimeout(()=>URL.revokeObjectURL(link.href),1000);
   toast('已导出当前实验汇总，未包含逐题内容或引入的历史成绩');
@@ -102,7 +103,7 @@ function chooseRuns() {
     <input id="history-search" type="search" placeholder="搜索实验、架构或模型" aria-label="搜索历史实验">
     <div class="checks history-list">${state.experiments.filter(e=>e.grading_kind!=='benchmark').map(e=>`<label class="check" data-history="${esc([e.name,arch[e.config.architecture],...e.models.map(modelLabel)].join(' ').toLowerCase())}">
       <input type="checkbox" name="experiment_ids" value="${esc(e.id)}" ${selected.has(e.id)?'checked':''}>
-      <span class="check-label">${esc(e.name)}<span class="subline">${arch[e.config.architecture]}${thinkingSuffix(e.config)} · ${esc(e.models.map(modelLabel).join(' / '))} · ${date(e.created_at)}</span></span>${badge(e.status)}</label>`).join('')}
+      <span class="check-label"><span translate="no">${esc(e.name)}</span><span class="subline">${arch[e.config.architecture]}${thinkingSuffix(e.config)} · ${esc(e.models.map(modelLabel).join(' / '))} · ${date(e.created_at)}</span></span>${badge(e.status)}</label>`).join('')}
       <span class="list-placeholder" id="history-empty" hidden>没有匹配的实验</span>
     </div>
     <label class="field baseline-field">基线模型<select name="baseline" id="history-baseline"></select></label>
@@ -226,8 +227,8 @@ function reportsPage() {
   const progress=`<div class="report-count">${runs.length===1?badge(runs[0].status):'<span>试验进度</span>'} <b>${fmt(completed)} / ${fmt(total)}</b>
     ${active.length?`<progress max="${total}" value="${completed}" aria-label="试验进度"></progress>`:''}</div>`;
   return `<div class="selection-report">
-    <div class="report-path">${back}${progress}</div>
-    ${heading(title||'实验报告','',controls)}
+    <div class="report-path">${back}${route.demo?'<button type="button" class="language-switch" translate="no" lang="en" aria-label="Switch to English">English</button>':''}${progress}</div>
+    ${heading(title||'实验报告',controls)}
     ${route.demo?'<div class="report-scope">合成示例 · 无需密钥，不调用模型，也不保存到实验记录。<small>模型 A 答对全部 3 道订单题，模型 B 答对全部 9 道库存题。两个数据集各占一半，因此两者 Pass@1 都是 50%。打开逐题对比可核对 SQL 和回答。</small><button type="button" data-action="guide-topic-help" data-id="report" class="text-btn guide-demo-start">分步看报告</button></div>':''}
     ${runs.some(r=>r.diagnostic)?'<div class="note">诊断复跑 · 仅展示所选题目，原批次成绩不变。</div>':''}
     ${!historical&&scopes.length?`<div class="report-scope">${scopes.map(esc).join('<br>')}<small>上游榜单覆盖 54 题。题集相同的实验仍需核对工具和协议。</small></div>`:''}

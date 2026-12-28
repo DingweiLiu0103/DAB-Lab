@@ -2,12 +2,13 @@
 const guideKey='dab.guide.v1';
 const guideTopics={
   workspace:['guide','认识工作台','熟悉主要功能的位置'],
-  training:['training','训练一个模型','选择算法和数据，查看训练任务与验证报告'],
+  data:['data','从数据到模型','准备数据、比较算法、跟踪任务并验证模型'],
+  training:['training','训练一个模型','在手动训练中检查数据、参数和计算设备'],
   report:['report','读懂示例报告','总分相同，怎样找出模型各自答错的题？'],
   model:['model','连接模型','填写接口、密钥和模型 ID'],
-  scenario:['book','用 AI 构建题集','用示例定义场景，准备本地草稿'],
-  assistant:['assistant','让助手帮忙','描述需求、引用资料、控制调用次数'],
-  run:['run','数据集评测','选择模型，确认题目和调用预算'],
+  scenario:['book','用 AI 构建题集','从场景草稿开始，写清答案和评分规则'],
+  assistant:['assistant','让助手帮忙','用 @ 引用题集或实验，设置本轮调用上限'],
+  run:['run','数据集评测','选择模型和题目，核对调用上限再运行'],
   benchmark:['run','并发性能测试','设置并发和请求预算'],
   review:['check','复核与发布','核对出题内容和评分规则']
 };
@@ -52,33 +53,31 @@ function welcomeNewUser(){
   }
   guideCenter(true);
 }
+function guideOption(topic){
+  const [glyph,title,description]=guideTopics[topic];
+  const quick=topic==='run'&&state.datasets.some(d=>d.id==='demo-retail');
+  return `<button class="guide-option" type="button" data-action="guide-topic" data-id="${topic}">
+    <span class="guide-symbol">${icon(glyph)}</span><span><strong>${quick?'试跑一道题':title}</strong>
+    <small>${quick?'用示例题检查连接、选题和调用预算':description}</small></span>${guideCheck(topic)}${icon('arrow')}</button>`;
+}
 function guideCenter(welcome=false){
-  if(!state.can_evaluate){
-    modal('使用引导',`<section class="guide-menu"><h3>从数据到模型</h3>
-      <p>在「${names['training-data']}」保存表格或图片，也可以直接试用内置样例。</p>
-      <p>到「${names.training}」选择算法和设备。提交后在「${names.jobs}」查看进度，完成后到「${names.registry}」查看验证报告和下载权重。</p>
-      ${action('查看训练步骤','guide-topic','training','btn primary')}</section>`);
-    markGuide();
-    return;
-  }
+  const demo=state.can_evaluate?`<section class="guide-demo">
+    <div>${icon('report')}<span>无需密钥 · 约 1 分钟</span>${guideCheck('report')}</div>
+    <h3>两款模型都得了 50%，该怎么选？</h3>
+    <p>从示例报告找到 3 道退步题，看看哪条 SQL 漏掉了付款条件。</p>
+    <a class="btn primary" href="/demo#guide" target="_blank" rel="noopener" aria-label="跟着示例体验，在新标签页中打开">跟着示例体验 ${icon('link')}</a>
+  </section>`:'';
+  const evaluate=state.can_evaluate?`<section class="guide-group"><h3>大模型评测</h3>
+    ${['model','scenario','run','assistant'].map(guideOption).join('')}</section>`:'';
+  const train=`<section class="guide-group"><h3>数据准备与小模型训练</h3>
+    ${guideOption('data')}${state.training_enabled||!state.can_evaluate?guideOption('training'):''}</section>`;
   modal(welcome?'欢迎使用 '+identity.name:'使用引导',`<section class="guide-menu" ${welcome?'id="guide-welcome"':''}>
-    ${welcome?'<p class="guide-intro">先跟着示例体验，或直接选择任务。随时可从侧栏「使用引导」重新打开。</p>':''}
-    <section class="guide-demo"><div>${icon('report')}<span>无需密钥 · 约 1 分钟</span>${guideCheck('report')}</div>
-      <h3>两款模型都得了 50%，该怎么选？</h3>
-      <p>用 12 道订单和库存题，跟着示例从总分找到具体的 SQL 差异。</p>
-      <a class="btn primary" href="/demo#guide" target="_blank" rel="noopener" aria-label="跟着示例体验，在新标签页中打开">跟着示例体验 ${icon('link')}</a>
-    </section>
-    <div class="guide-heading"><h3>在工作台动手试试</h3>${action('认识工作台'+icon('arrow'),'guide-topic','workspace','text-btn')}</div>
-    ${[...(state.training_enabled?['training']:[]),'model','scenario','assistant','run'].map(topic=>{
-      const [glyph,title,description]=guideTopics[topic];
-      const quickRun=topic==='run'&&state.datasets.some(d=>d.id==='demo-retail');
-      return `<button class="guide-option" type="button" data-action="guide-topic" data-id="${topic}">
-        <span class="guide-symbol">${icon(glyph)}</span><span><strong>${quickRun?'试跑一道题':title}</strong>
-        <small>${description}</small></span>${guideCheck(topic)}${icon('arrow')}</button>`;
-    }).join('')}
-    <p class="guide-safety">引导不会自动发送消息、调用模型或启动实验。</p>
+    <div class="guide-heading"><h3>从哪里开始？</h3>${action('认识工作台'+icon('arrow'),'guide-topic','workspace','text-btn')}</div>
+    <p class="guide-intro">选择一项跟着操作。引导不会自动发送消息、调用模型或提交任务。</p>
+    ${demo}
+    ${state.training_enabled?train+evaluate:evaluate+train}
   </section>`);
-  if(welcome){
+  if(welcome&&demo){
     dialogTrigger=$('#main');
     $('.guide-demo a').focus({preventScroll:true});
   }
@@ -108,7 +107,7 @@ async function openGuideTopic(id){
       location.hash='training';
       return;
     }
-  }else if(id==='workspace'){
+  }else if(isSidebarGuide(id)){
     closeModal();
   }else if(id==='model')modelForm();
   else if(id==='scenario'){
@@ -133,22 +132,57 @@ async function openGuideTopic(id){
   startGuide(id);
 }
 
+function isSidebarGuide(id){
+  return id==='workspace'||id==='data';
+}
+// Only include destinations that this account can actually open.
+function sidebarSteps(topic,account=state){
+  const evaluation=[
+    ['reports','报告中心','从这里打开已完成的报告。先看通过率和耗时，再按题目查看模型的回答。'],
+    ['models','连接模型','添加接口和密钥后测试连接。密钥只填在连接表单里。'],
+    ['datasets','准备评测题集','从示例开始，也可以导入表格、票据或场景包。发布前先核对题目和评分规则。'],
+    ['experiments','新建实验或对比已有实验','新建实验时选择模型和同一批题，核对预算再运行。对比已有实验只读取历史结果。'],
+    ['assistant','用助手分析结果','输入 @ 引用实验，询问哪些题出现退步。补题、发布和复测都要先核对。']
+  ];
+  const training=[
+    ['etl','从工作流接收数据','配置海豚服务后，选择已绑定的工作流和业务日期。批次完成后，先核对行数和字段再使用快照。'],
+    ['training-data','准备训练数据','可以从内置样例开始。使用自己的表格或图片时，先核对数据格式和目标列。'],
+    ['workbench','处理表格','先预览字段，再筛选行、处理缺失值或派生新列。保存处理结果供后续训练使用。'],
+    ['algorithms','按任务选择算法','按分类、回归等任务筛选算法。查看输入要求，再决定使用哪一列作为预测目标。'],
+    ...(!account.training_enabled?[
+      ['compute','启用训练服务','当前工作区可以浏览训练功能。提交任务前，请到算力监控查看启动方式。']
+    ]:[]),
+    ['training','手动设置训练参数','选择数据和算法，检查样本划分与计算设备。需要自定义网络时，先在网络结构设计页编辑。'],
+    ['automl','让系统比较候选模型','用相同的验证划分比较候选模型。留出独立测试数据，选好模型后再评估。'],
+    ['jobs','查看训练进度','在任务列表查看排队状态、训练进度和失败原因。关闭浏览器不会中断已提交的训练。'],
+    ['registry','验证已训练模型','打开验证报告，查看指标和具体样本。用新数据做独立测试，也可以下载模型权重。']
+  ];
+  const workspace=[
+    ['home','从首页查看最近任务','在最近任务中查看进度和结果。点击高亮入口可直接前往，也可以按下一步继续。'],
+    ...evaluation,
+    ...(!account.can_evaluate?[
+      ['compute','查看可用算力','查看设备和资源使用情况，确认训练服务是否可用。'],
+      ['scheduler','查看队列与配额','任务没有开始时，先看排队情况和账号可用额度。']
+    ]:[])
+  ];
+  const steps=(topic==='data'?training:workspace)
+    .filter(([page])=>canVisit(page,account))
+    .map(([page,title,description])=>['#workspace-nav [data-nav="'+page+'"]',title,description]);
+  if(topic==='workspace')steps.push(['#rail .rail-links','侧栏底部的快捷入口',
+    '这里可以重新打开使用引导、切换中英文、打开账号菜单和访问 GitHub。浏览器会记住语言选择。']);
+  return steps;
+}
+
 function guideSteps(id){
+  if(isSidebarGuide(id))return sidebarSteps(id);
   const ready=state.models.some(m=>m.has_key);
   const steps={
     training:[
       ['#train-algorithm','选择训练算法','先确定分类、回归、聚类、降维或异常检测任务，再选择适合数据的算法。'],
       ['#train-source','准备训练数据','可以选择内置样例，或在「'+names.workbench+'」整理表格。点击「检查训练数据」核对格式、样本分布与划分。'],
-      ['#train-network .studio-section-head','配置模型','检查算法参数。多层感知机分类和卷积网络还支持拖拽编辑网络结构。'],
+      ['#train-network .studio-section-head','配置模型','核对算法参数。支持自定义网络的模型还能在网络结构设计页调整各层。'],
       ['#train-device','选择计算设备','GPU 需要训练服务完成 CUDA 自检。当前不可用时可以选择 CPU。'],
-      ['#train-submit','检查后提交','引导不会提交任务。训练完成后，在「'+names.registry+'」查看验证报告、下载权重。']
-    ],
-    workspace:[
-      ['#rail [data-nav=models]','连接被测模型','在模型连接页添加模型、测试接口。点击高亮的入口可直接前往，或用下一步继续参观。'],
-      ['#rail [data-nav=datasets]','准备自己的题集','用 AI 构建题集，也可以导入 CSV、Excel、票据或同事分享的场景包。'],
-      ['#rail [data-nav=assistant]','让助手帮忙','直接描述业务场景，输入 @ 引用资料。助手在发布题集和启动实验前会请你确认。'],
-      ['#rail [data-action=new]','创建一次对比','选两个模型和同一批题目。先检查预计调用量，确认预算后再运行。'],
-      ['#rail [data-nav=experiments]','回到实验记录','在这里看进度、打开报告和对照答案。侧栏的使用引导可以随时重看。']
+      ['#train-submit','检查后提交','提交后到「训练任务」查看进度，再到「已训练模型」查看验证报告或下载权重。']
     ],
     model:[
       ['.connection-form [name=provider]','选择供应商','使用内网或自建服务时，选择兼容接口。也可以选平台提供的供应商预设。'],
@@ -173,13 +207,13 @@ function guideSteps(id){
       ['#assistant-limit','控制本轮调用次数',ready?'发送前选择模型和次数上限。发送可能产生费用，发布和启动实验还需要确认。':'先到模型连接页配置支持工具调用的模型，再选择本轮次数上限。']
     ],
     run:[
-      ['.run-form .model-choices','选择被测模型',ready?'先选一个模型试跑。选择多个模型可对比相同题目，基线用来衡量提升或退步。':'当前还没有可用密钥。你可以先熟悉表单，之后到模型连接页完成配置。'],
+      ['.run-form .model-choices','选择被测模型',ready?'先选一个模型试跑。对比多个模型时，指定一个基线来衡量提升和退步。':'当前还没有可用密钥。你可以先熟悉表单，之后到模型连接页完成配置。'],
       $('#bank-review:not([hidden])')?
         ['#bank-summary-title','核对已选题目','展开清单检查实际参与评测的题。首次试跑建议只选一道，便于核对答案和用时。']:
         ['#bank-progress','核对题目范围','这里显示当前分类的可选题数。首次运行可先选一道题，所有被测模型会回答同样的问题。'],
       $('.quick-run')?['#quick-plan','确认快速评测方案','每题运行一次。需要调整并发、重复次数、架构或预算时，切换到专业评测。']:
       ['#run-repeats','从每题运行一次开始','重复运行有助于检查稳定性，也会增加调用量。先跑通流程，再扩大样本。'],
-      ['#run-estimate','运行前看预算','核对模型、实际题集和调用上限。对比时可先返回修改，确认运行后才提交。完成后可在实验记录里打开报告。']
+      ['#run-estimate','运行前看预算','核对选题、重复次数和调用上限。点击运行才会提交，可能产生费用。完成后到报告中心查看结果。']
     ],
     benchmark:[
       ['#benchmark-form [name=connection]','选择一个模型','并发测试会同时发送多条请求。先选好模型，确认接口允许的请求频率。'],

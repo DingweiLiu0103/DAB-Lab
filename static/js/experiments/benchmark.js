@@ -291,7 +291,7 @@ function benchmarkPage(e){
       <div class="figure-sheet">${sweepPlot(series,cfg.levels)}<div class="figure-narrow">${sweepPlot(series,cfg.levels,true)}</div></div>
       <figcaption><div><b>图 1</b>　${esc(caption)}${live?' · 已完成档位':''}</div></figcaption>
     </figure>`:'';
-  return heading(e.name,'',tools)+`<article class="sweep-paper">
+  return heading(e.name,tools)+`<article class="sweep-paper">
     <header><div>${badge(e.status)} <strong>${esc(model)}</strong> · ${date(e.created_at)} · ${benchmarkRange(cfg.levels)} · ${plan} · 输出上限 ${fmt(cfg.max_tokens)} Token</div>
     ${ready||e.request_usage?.length?`<div class="figure-tools"><div class="figure-export">
       <a href="/api/experiments/${esc(e.id)}/csv">表格 CSV</a>${hasGraph?'<button data-action="figure-svg">图 SVG</button><button data-action="figure-png">图 PNG</button>':''}<button data-action="figure-print">打印 / PDF</button>

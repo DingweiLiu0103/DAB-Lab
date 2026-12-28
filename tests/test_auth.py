@@ -80,20 +80,59 @@ class LoginTests(unittest.TestCase):
         cookie = self.create()
         origin = {'Origin': f'http://127.0.0.1:{self.port}'}
         self.request('/api/etl', status=401)
+        search = '/api/etl?day=2024-02-29&group=active'
+        self.request(search, status=401)
         self.request('/api/etl', {'action': 'check'}, cookie, status=403)
         self.request('/api/etl', {'action': 'check'}, cookie, {'Origin': 'https://other.invalid'}, status=403)
         with patch.object(self.accounts, 'principal', return_value=('member', False)):
             self.request('/api/etl', cookie=cookie, status=403)
+            self.request('/api/etl?workflow=orders&version=2', cookie=cookie, status=403)
+            self.request(search, cookie=cookie, status=403)
             self.request('/api/etl', {'action': 'check'}, cookie, origin, status=403)
         with patch.object(self.server, 'training_origin', 'https://training.example'):
             fields = {'Host': 'training.example', 'Origin': 'https://training.example'}
             self.request('/api/etl', cookie=cookie, headers=fields, status=403)
+            self.request(search, cookie=cookie, headers=fields, status=403)
             self.request('/api/etl', {'action': 'check'}, cookie, fields, status=403)
         with patch.object(self.server, 'etl', app.etl.Integration(None, None, None)):
             status = json.loads(self.request('/api/etl', cookie=cookie)[0])
             self.assertFalse(status['enabled'])
             self.request('/api/etl', {'action': 'check'}, cookie, origin, status=400)
             self.request('/api/etl', {'action': 'x' * 5000}, cookie, origin, status=413)
+
+    def test_etl_binding_query(self):
+        cookie = self.create()
+        with patch.object(self.server.etl, 'status', return_value={}) as status:
+            for query in (
+                'workflow=orders',
+                'version=2',
+                'workflow=&version=2',
+                'workflow=orders&version=',
+                'workflow=orders&version=0',
+                'workflow=orders&version=-1',
+                'workflow=orders&version=1.5',
+                'workflow=orders&workflow=orders&version=2',
+                'workflow=orders&version=2&version=2',
+                'offset=',
+                'offset=-1',
+                'offset=20&offset=0',
+                'day=',
+                'day=2026-02-29',
+                'day=20260203',
+                'day=2026-02-03&day=2026-02-04',
+                'group=',
+                'group=other',
+                'group=ready&group=active',
+            ):
+                self.request('/api/etl?' + query, cookie=cookie, status=400)
+            status.assert_not_called()
+            self.request('/api/etl?workflow=orders&version=2&offset=20', cookie=cookie)
+            status.assert_called_once_with(20, 'orders', 2)
+            status.reset_mock()
+            self.request(
+                '/api/etl?workflow=orders&version=2&offset=20&day=2026-02-03&group=ready', cookie=cookie
+            )
+            status.assert_called_once_with(20, 'orders', 2, day='2026-02-03', group='ready')
 
     def test_assets_are_limited_to_public_endpoints(self):
         for path, marker in [

@@ -23,7 +23,7 @@ function computePage(){
     ${worker.vram?resourceMeter('显存',worker.vram_used,worker.vram):'<p>设备未报告显存使用量。</p>'}
     <p>显示分配给训练容器的 GPU 整卡读数，包含其他进程的占用。</p>`:
     studioBlank(worker?'未检测到可用 GPU':'暂无设备读数',worker?'当前可用 CPU 训练。启用 GPU 需要主机驱动、NVIDIA 容器支持和 GPU 版训练镜像。':'等待训练服务启动后自动检测。','','compute');
-  return heading(names.compute,'',action(icon('replay')+' 刷新','refresh')+studioLink('scheduler',names.scheduler,'right','btn'))+
+  return heading(names.compute,action(icon('replay')+' 刷新','refresh')+studioLink('scheduler',names.scheduler,'right','btn'))+
     `<div class="studio">
     ${t.enabled?trainingAlert():''}
     <div class="training-pair">
@@ -67,7 +67,7 @@ function schedulerPage(){
     <div><a href="#jobs/${job.id}" class="studio-title">${esc(job.config.name)}</a>
     <small>${algorithmName(job)} · ${job.config.device.toUpperCase()} · ${jobProgress(job)}</small></div>
     ${trainingBadge(job)}${manage&&job.position>1?action('移至队首','studio-first',job.id,'btn small'):''}</div>`).join('');
-  return heading(names.scheduler,'',toggle+trainingLink())+`<div class="studio">
+  return heading(names.scheduler,toggle+trainingLink())+`<div class="studio">
     ${trainingAlert()}
     ${studioSection('训练队列',`<div class="queue-stats"><span>运行中 <b>${t.running?1:0} / 1</b></span><span>排队中 <b>${fmt(t.waiting)}</b></span>
       <span>任务容量 <b>${fmt((t.running?1:0)+(t.waiting||0))} / 5</b></span></div>

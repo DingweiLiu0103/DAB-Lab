@@ -8,7 +8,7 @@ const wbUnary=new Set(['square','log1p','year','month','weekday']);
 const wbChoices=(items,value)=>Object.entries(items).map(([id,title])=>
   `<option value="${esc(id)}" ${String(value)===id?'selected':''}>${esc(title)}</option>`).join('');
 function workbenchPage(){
-  return heading(names.workbench,'从原始表格准备训练数据，检查结果后另存新版本。',studioLink('training-data',names['training-data'],'right','btn'))+
+  return heading(names.workbench,studioLink('training-data',names['training-data'],'right','btn'))+
     `<div class="studio lab-tools" id="workbench">
       <div id="wb-notice"></div>
       <section class="studio-section studio-form wb-source">
@@ -488,10 +488,10 @@ function syncWorkbench(){
         wbSetupConfig(result,source.value,invalidate);
       }else{
         prepared={id,...result};
-        const base=result.lineage.source_name||file.files[0]?.name.replace(/\.[^.]+$/,'')||(source.value==='sample-regression'?'客户消费':'客户流失');
-        let name=base.slice(0,48)+' · 已处理';
+        const base=result.lineage.source_name||file.files[0]?.name.replace(/\.[^.]+$/,'')||uiText(source.value==='sample-regression'?'客户消费':'客户流失');
+        let name=base.slice(0,48)+' · '+uiText('已处理');
         let index=1;
-        while(state.training.datasets.some(d=>d.name===name))name=base.slice(0,48)+' · 已处理 '+(++index);
+        while(state.training.datasets.some(d=>d.name===name))name=base.slice(0,48)+' · '+uiText('已处理')+' '+(++index);
         preview.innerHTML=wbPrepared(result,name);
         $('#wb-save').onclick=()=>save(false);
         if($('#wb-auto'))$('#wb-auto').onclick=()=>save(true);

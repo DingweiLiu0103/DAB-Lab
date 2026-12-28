@@ -6,6 +6,7 @@ import mimetypes
 from dab.paths import STATIC
 
 PUBLIC = {
+    "/i18n.js": "i18n.js",
     "/app.js": "app.js",
     "/dsh-chat.js": "dsh-chat.js",
     "/dsh-LICENSES.txt": "dsh-LICENSES.txt",
@@ -22,7 +23,7 @@ def read_asset(name):
     if name == "logo.png":
         return (STATIC / name).read_bytes(), "image/png"
     mime = mimetypes.guess_type(name)[0] or "text/plain"
-    if name in ("app.js", "reports.js", "style.css"):
+    if name in ("i18n.js", "app.js", "reports.js", "style.css"):
         bundles = json.loads((STATIC / "bundles.json").read_bytes())
         separator = b"\n;\n" if name.endswith(".js") else b"\n"
         content = separator.join((STATIC / path).read_bytes() for path in bundles[name])

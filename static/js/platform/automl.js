@@ -39,7 +39,7 @@ function autoMLPage(){
   const budget=`<div class="auto-count" id="auto-count" aria-live="polite"></div>
       <p>每组参数使用相同的训练集内分折。按各折均值排名，分数相同时优先选择波动较小的配置，再按试验顺序决定。仅对最佳配置做最终留出评估。</p>
       <small>搜索只占一个队列名额，只保存最佳模型。scikit-learn 和提升树使用 CPU，PyTorch 模型可选择 GPU。</small>`;
-  return heading(names.automl,'AutoML 比较不同算法和参数，用交叉验证选择一个模型。',studioLink('workbench',names.workbench,'workbench','btn'))+
+  return heading(names.automl,studioLink('workbench',names.workbench,'workbench','btn'))+
     `<form class="studio lab-tools" id="automl-form">
       <div id="auto-notice"></div>
       <div id="auto-settings" class="auto-layout">
@@ -348,7 +348,11 @@ function syncAutoML(){
   }
 
   form.sync=update;
-  name.value=a?prior.name.slice(0,54)+' · 搜索':'AutoML 自动选模';
+  name.value=a?prior.name.slice(0,54)+' · '+uiText('搜索'):uiText('AutoML 自动选模');
+  if(!a){
+    name.dataset.defaultLabel='AutoML 自动选模';
+    name.addEventListener('input',()=>delete name.dataset.defaultLabel,{once:true});
+  }
   if(a){
     for(const [key,value] of Object.entries({strategy:a.strategy,device:a.neural_device,budget:a.budget,seconds:a.seconds,epochs:a.epochs,
       percent:prior.split.percent,folds:prior.split.folds,seed:prior.split.seed}))$('#auto-'+key).value=value;

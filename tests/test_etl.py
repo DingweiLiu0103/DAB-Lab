@@ -42,6 +42,8 @@ class Scheduler(BaseHTTPRequestHandler):
         failure = dict(code=42, msg='jdbc:private never-display-token')
         if not url.path.startswith(base) or self.headers.get('token') != 'never-display-token':
             result = failure
+        elif route == 'workflow-definition/simple-list':
+            result = dict(code=0, data=[mock.definition['workflowDefinition']])
         elif route == 'workflow-definition/456':
             result = dict(code=0, data=mock.definition)
         elif route == 'executors/start-workflow-instance':
@@ -174,6 +176,102 @@ class ETL(unittest.TestCase):
         self.file(run)
         self.mock.instance['state'] = 'SUCCESS'
         return self.call(dict(action='refresh', id=run['id']))
+
+    def test_binding_pages(self):
+        from dab.etl import ledger
+
+        run = self.successful()
+        original = ledger.load(run['id'])
+        for i in range(21):
+            other = dict(original, id=f'{i:032x}', batch=f'other-{i}', binding='previous')
+            self.assertTrue(ledger.reserve(other))
+        history = self.bridge.status()
+        self.assertTrue(history['more'])
+        self.assertTrue(all(r['historical'] for r in history['runs']))
+        previous = history['runs'][0]
+        self.assertEqual(self.call(dict(action='read', id=previous['id'])), previous)
+        self.assertNotIn(run['id'], [r['id'] for r in history['runs']])
+        self.assertEqual(self.bridge.status(20)['runs'][-1], run)
+        page = self.bridge.status(0, workflow='orders', version=2)
+        self.assertEqual(page['runs'], [run])
+        self.assertFalse(page['more'])
+        self.assertNotIn('binding', page['runs'][0])
+        self.assertEqual(page['workflows'][0]['code'], '456')
+        self.assertEqual(page['workflows'], history['workflows'])
+        self.assertEqual(
+            page['workflows'][0]['latest'], {k: run[k] for k in ('id', 'date', 'state', 'instance')}
+        )
+        self.safe(page)
+        with self.assertRaises(ValueError):
+            self.bridge.status(0, workflow='orders', version=1)
+
+        for i in range(20):
+            newer = dict(original, id=f'{i + 21:032x}', batch=f'new-{i}')
+            self.assertTrue(ledger.reserve(newer))
+        self.assertTrue(self.bridge.status(workflow='orders', version=2)['more'])
+        second = self.bridge.status(20, workflow='orders', version=2)
+        self.assertEqual(second['runs'], [run])
+        self.assertFalse(second['more'])
+        self.assertEqual(second['workflows'][0]['latest']['id'], newer['id'])
+
+        self.flow['max_rows'] += 1
+        changed = self.reload_bridge().status(workflow='orders', version=2)
+        self.assertEqual(changed['runs'], [])
+        self.assertIsNone(changed['workflows'][0]['latest'])
+
+    def test_batch_search_before_paging(self):
+        from dab.etl import ledger
+
+        run = self.successful()
+        original = ledger.load(run['id'])
+        failure = dict(original, id='f' * 32, batch='attention-day', date='2026-03-01', state='failed')
+        self.assertTrue(ledger.reserve(failure))
+        for i in range(21):
+            self.assertTrue(ledger.reserve(dict(original, id=f'{100 + i:032x}', batch=f'noise-{i}')))
+        page = self.bridge.status(workflow='orders', version=2, day='2026-03-01', group='attention')
+        self.assertEqual([r['id'] for r in page['runs']], [failure['id']])
+        self.assertFalse(page['more'])
+        self.assertEqual(self.bridge.status(day='2026-03-01', group='ready')['runs'], [])
+        self.assertEqual(page['workflows'], self.bridge.status()['workflows'])
+        opts = dict(workflow='orders', version=2, day=original['date'], group='ready')
+        first, second = self.bridge.status(**opts), self.bridge.status(20, **opts)
+        self.assertTrue(first['more'])
+        self.assertFalse(second['more'])
+        self.assertEqual((len(first['runs']), len(second['runs'])), (20, 2))
+        self.assertEqual(
+            [r['id'] for r in first['runs'] + second['runs']],
+            [f'{i:032x}' for i in range(120, 99, -1)] + [run['id']],
+        )
+
+    def test_batch_search_groups_and_previous_bindings(self):
+        from dab.etl import ledger
+
+        original = ledger.load(self.successful()['id'])
+        groups = {
+            'active': {'pending', 'running', 'stopping'},
+            'attention': {'unknown', 'paused', 'invalid', 'failed', 'conflict'},
+            'ready': {'ready'},
+            'closed': {'cancelled', 'discarded'},
+        }
+        for i, state in enumerate(sorted(set.union(*groups.values()))):
+            row = dict(original, id=f'{i:032x}', batch=state, date='2024-02-29', state=state)
+            self.assertTrue(ledger.reserve(row))
+        for group, expected in groups.items():
+            page = self.bridge.status(day='2024-02-29', group=group)
+            self.assertCountEqual([r['state'] for r in page['runs']], expected)
+        self.assertEqual(len(self.bridge.status(day='2024-02-29')['runs']), 11)
+        self.assertEqual(len(self.bridge.status(group='ready')['runs']), 2)
+
+        for key in ('max_rows', 'version'):
+            self.flow[key] += 1
+            bridge = self.reload_bridge()
+            page = bridge.status(
+                workflow='orders', version=self.flow['version'], day='2024-02-29', group='ready'
+            )
+            self.assertEqual(page['runs'], [])
+            (previous,) = bridge.status(day='2024-02-29', group='ready')['runs']
+            self.assertTrue(previous['historical'])
+            self.flow[key] -= 1
 
     def test_end_to_end_and_immutable_fanout(self):
         self.safe(self.bridge.status())
@@ -509,4 +607,310 @@ class ETL(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.call(dict(action='refresh', id=run['id']))
         self.assertEqual(self.call(self.start)['state'], 'unknown')
+        self.assertEqual(sum(m == 'POST' for m, _, _ in self.mock.calls), 1)
+
+    def setup_dag(self):
+        self.config.update(allow_bindings=True, workflows=[])
+        self.bridge = self.reload_bridge()
+        self.mock.definition['workflowDefinition']['name'] = 'DAG'
+        self.mock.definition['taskDefinitionList'] = [
+            dict(
+                code=k,
+                name=str(k),
+                projectCode=123,
+                version=1,
+                flag='YES',
+                failRetryTimes=0,
+                taskType='SEATUNNEL',
+                taskParams='private',
+            )
+            for k in (677, 678)
+        ]
+        self.mock.definition['workflowTaskRelationList'] = [
+            dict(
+                projectCode=123,
+                workflowDefinitionCode=456,
+                workflowDefinitionVersion=2,
+                conditionType='NONE',
+                preTaskCode=677,
+                postTaskCode=678,
+                preTaskVersion=1,
+                postTaskVersion=1,
+            )
+        ]
+        self.mock.tasks.append(dict(self.mock.tasks[0], id=6, taskCode=677))
+        desc = self.call(dict(action='definition', code='456'))
+        self.bind = dict(
+            action='bind',
+            code='456',
+            version=2,
+            output='678',
+            previous='',
+            fingerprint=desc['fingerprint'],
+            rules={k: self.flow[k] for k in ('key', 'columns', 'header', 'min_rows', 'max_rows')},
+        )
+
+    def test_binding_lifecycle(self):
+        with self.assertRaises(ValueError):
+            self.call(dict(action='catalog'))
+        self.setup_dag()
+        self.assertEqual(self.call(dict(action='catalog'))['items'], [dict(code='456', name='DAG')])
+        for bad in (
+            dict(path='/bad'),
+            dict(output='677'),
+            dict(version=3),
+            dict(rules=dict(self.bind['rules'], key='x')),
+        ):
+            with self.assertRaises(ValueError):
+                self.call(dict(self.bind, **bad))
+        workflow = self.call(self.bind)['workflow']
+        self.bridge = self.reload_bridge()
+        self.assertEqual(self.bridge.status()['workflows'][0]['id'], workflow)
+        self.safe(self.bridge.status())
+        with self.assertRaises(ValueError):
+            self.call(self.bind)
+        self.call(dict(action='unbind', workflow=workflow))
+        with self.assertRaises(ValueError):
+            self.call(dict(self.start, workflow=workflow))
+        self.assertFalse(any(m == 'POST' for m, _, _ in self.mock.calls))
+
+    def test_changed_dag_cannot_start(self):
+        self.setup_dag()
+        workflow = self.call(self.bind)['workflow']
+        for change in (
+            dict(name='677'),
+            dict(flag='NO'),
+            dict(version=3),
+            dict(projectCode=124),
+            dict(failRetryTimes=1),
+        ):
+            with patch.dict(self.mock.definition['taskDefinitionList'][1], change):
+                with self.assertRaises(ValueError):
+                    self.call(dict(self.start, workflow=workflow))
+        self.mock.definition['taskDefinitionList'].pop()
+        with self.assertRaises(ValueError):
+            self.call(dict(self.start, workflow=workflow))
+        self.assertFalse(any(m == 'POST' for m, _, _ in self.mock.calls))
+
+    def test_multi_node_handoff_and_previous_binding(self):
+        self.setup_dag()
+        workflow = self.call(self.bind)['workflow']
+        run = self.call(dict(self.start, workflow=workflow))
+        self.call(dict(action='unbind', workflow=workflow))
+        self.bridge = self.reload_bridge()
+        with self.assertRaises(ValueError):
+            self.bridge.status(workflow=workflow, version=2)
+        self.assertEqual(self.bridge.status()['runs'], [dict(run, historical=True)])
+        self.mock.instance['state'] = 'SUCCESS'
+        self.file(run)
+        refresh = dict(action='refresh', id=run['id'])
+        result = self.call(refresh)
+        self.assertEqual(result['state'], 'ready')
+        self.assertEqual(result['task_instance'], 7)
+        self.assertEqual([r['instance'] for r in result['receipts']], [6, 7])
+        self.assertEqual(result, self.call(refresh))
+        self.assertNotIn('contract', result)
+
+    def test_multi_node_requires_every_receipt_and_exact_output(self):
+        self.setup_dag()
+        workflow = self.call(self.bind)['workflow']
+        run = self.call(dict(self.start, workflow=workflow))
+        self.mock.instance['state'] = 'SUCCESS'
+        refresh = dict(action='refresh', id=run['id'])
+        self.file(run)
+        for node in self.mock.tasks:
+            for change in (
+                dict(state='SKIPPED'),
+                dict(state='FAILURE'),
+                dict(taskDefinitionVersion=2),
+                dict(retryTimes=1),
+                dict(workflowInstanceId=90),
+            ):
+                with patch.dict(node, change):
+                    self.assertEqual(self.call(refresh)['state'], 'invalid')
+        output = self.mock.tasks.pop(0)
+        self.assertEqual(self.call(refresh)['state'], 'invalid')
+        self.mock.tasks.append(output)
+        self.file(run, b'001,a,0')
+        self.assertEqual(self.call(refresh)['state'], 'invalid')
+        with storage.connect() as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM etl_snapshots').fetchone()[0], 0)
+
+    def test_unknown_recovers_beyond_first_page_and_refuses_ambiguity(self):
+        from dab.etl import worker
+
+        self.mock.drop = True
+        run = self.call(self.start)
+        self.mock.drop = False
+        self.mock.instance['state'] = 'SUCCESS'
+        self.file(run)
+
+        def candidates(route, timeout):
+            if '?' in route:
+                ids = range(1, 11) if 'pageNo=1&' in route else [91]
+                return dict(total=11, totalList=[dict(id=i) for i in ids])
+            i = int(route.split('/')[-1])
+            return dict(
+                self.mock.instance,
+                id=i,
+                globalParams=self.mock.instance['globalParams'] if i == 91 or ambiguous and i == 1 else '[]',
+            )
+
+        with patch.object(self.bridge.client, '_request', side_effect=candidates):
+            ambiguous = True
+            with self.assertRaises(ValueError):
+                self.call(dict(action='refresh', id=run['id']))
+            ambiguous = False
+            self.assertEqual(self.bridge.client.inspect(run), (91, 'SUCCESS'))
+        with storage.connect() as db:
+            db.execute("UPDATE etl_runs SET record=json_set(record,'$.created_at','2026-01-01')")
+        worker.reconcile(self.reload_bridge(), lambda actor: actor == 'admin')
+        self.assertEqual(self.call(dict(action='read', id=run['id']))['state'], 'ready')
+        self.assertEqual(sum(m == 'POST' for m, _, _ in self.mock.calls), 1)
+
+    def test_background_recovery_and_two_workers(self):
+        from dab.etl import worker
+
+        run = self.call(self.start)
+        bridge = self.reload_bridge()
+        self.mock.error = True
+        worker.reconcile(bridge, lambda actor: True)
+        read = dict(action='read', id=run['id'])
+        self.assertIn('check_error', self.call(read))
+        self.mock.error = False
+        self.mock.instance['state'] = 'SUCCESS'
+        worker.reconcile(bridge, lambda actor: True)
+        self.assertEqual(self.call(read)['state'], 'invalid')
+        self.file(run)
+        with concurrent.futures.ThreadPoolExecutor(2) as pool:
+            list(pool.map(lambda b: worker.reconcile(b, lambda actor: True), [self.bridge, bridge]))
+        self.assertEqual(self.call(read)['state'], 'ready')
+        self.assertEqual(sum(m == 'POST' for m, _, _ in self.mock.calls), 1)
+        with storage.connect() as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM etl_snapshots').fetchone()[0], 1)
+
+    def test_reconciliation_pauses_after_revocation_or_missing_files(self):
+        from dab.etl import worker
+
+        run = self.call(self.start)
+        worker.reconcile(self.bridge, lambda actor: False)
+        self.assertTrue(self.call(dict(action='read', id=run['id']))['suspended'])
+        self.mock.instance['state'] = 'SUCCESS'
+        self.call(dict(action='refresh', id=run['id']))
+        for _ in range(5):
+            worker.reconcile(self.bridge, lambda actor: True)
+        self.assertEqual(self.call(dict(action='read', id=run['id']))['checks'], 4)
+        self.file(run)
+        self.assertEqual(self.call(dict(action='refresh', id=run['id']))['state'], 'ready')
+
+    def native_flow(self):
+        self.setup_dag()
+        definition = self.mock.definition['workflowDefinition']
+        definition['globalParams'] = json.dumps(
+            [dict(prop='dab_run_id', value='native'), dict(prop='dab_date', value='$[yyyy-MM-dd]')]
+        )
+        for task in self.mock.tasks:
+            task['projectCode'] = 123
+        self.mock.instance.update(
+            runTimes=1,
+            startTime='2026-02-03 00:01:00',
+            scheduleTime='2026-02-02 23:59:58',
+            globalParams=definition['globalParams'],
+            state='SUCCESS',
+        )
+        desc = self.call(dict(action='definition', code='456'))
+        original = self.bridge.client._request
+        with patch.object(
+            self.bridge.client,
+            '_request',
+            side_effect=lambda route: dict(totalList=[]) if '?' in route else original(route),
+        ):
+            workflow = self.call(dict(self.bind, native=True, fingerprint=desc['fingerprint']))['workflow']
+        ident = hashlib.sha256(b'123.456.91').hexdigest()[:32]
+        self.file(dict(id=ident))
+        self.marker = self.landing / f'dab.123.456.91.6.2026-02-02.{ident}'
+        self.marker.touch()
+        return workflow
+
+    def test_native_schedule_replay_and_disabled_binding(self):
+        from dab.etl import worker
+
+        workflow = self.native_flow()
+
+        def tick():
+            worker.reconcile(self.reload_bridge(), lambda actor: actor == 'admin')
+            return self.bridge.status()['runs']
+
+        (run,) = tick()
+        self.assertEqual((run['date'], run['state'], run['trigger']), ('2026-02-02', 'ready', 'schedule'))
+        page = self.bridge.status(workflow=workflow, version=2)
+        self.assertEqual(page['runs'], [run])
+        flow = page['workflows'][0]
+        self.assertEqual(flow['latest']['id'], run['id'])
+        self.assertNotIn('after', flow)
+        self.assertNotIn('approved_by', flow)
+        self.assertEqual(tick(), [run])
+        self.call(dict(action='unbind', workflow=workflow))
+        self.assertEqual(tick(), [dict(run, historical=True)])
+        self.assertFalse(any(m == 'POST' for m, _, _ in self.mock.calls))
+
+    def test_native_requires_approved_instance_and_exact_reservation(self):
+        from dab.etl import worker
+
+        self.native_flow()
+
+        def check():
+            worker.reconcile(self.bridge, lambda actor: True)
+            self.assertFalse(self.bridge.status()['runs'])
+
+        for change in (
+            dict(projectCode=1),
+            dict(workflowDefinitionVersion=1),
+            dict(runTimes=2),
+            dict(scheduleTime='2026-02-01 08:00:00'),
+            dict(globalParams='[]'),
+        ):
+            with patch.dict(self.mock.instance, change):
+                check()
+        with patch.dict(self.mock.tasks[1], id=5):
+            check()
+        self.marker.unlink()
+        for name in (
+            'wrong',
+            'dab.123.456.91.6.2026-02-02.' + '0' * 32,
+            self.marker.name.replace('456', '455'),
+        ):
+            (self.landing / name).touch()
+        check()
+
+    def test_native_collision_keeps_the_original_and_does_not_publish_twice(self):
+        from dab.etl import ledger, worker
+
+        workflow = self.native_flow()
+        original = self.call(dict(self.start, workflow=workflow, date='2026-02-02'))
+        self.file(original)
+        self.mock.instance['state'] = 'SUCCESS'
+        self.call(dict(action='refresh', id=original['id']))
+        self.mock.instance.update(globalParams=self.mock.definition['workflowDefinition']['globalParams'])
+        worker.reconcile(self.bridge, lambda actor: True)
+        worker.reconcile(self.bridge, lambda actor: True)
+        conflict, ready = self.bridge.status()['runs']
+        self.assertEqual((conflict['state'], conflict['conflict']), ('conflict', ready['id']))
+        self.assertFalse(conflict.get('sha256'))
+        self.assertEqual(ledger.latest(ledger.load(ready['id'])['batch'])['id'], original['id'])
+        self.assertEqual(ready['state'], 'ready')
+
+    def test_wait_for_master_to_populate_parameters_after_submission(self):
+        from dab.etl import worker
+
+        run = self.call(self.start)
+        with patch.dict(self.mock.instance, state='SUBMITTED_SUCCESS', globalParams='[]'):
+            worker.reconcile(self.bridge, lambda actor: True)
+            current = self.call(dict(action='read', id=run['id']))
+            self.assertFalse(current['suspended'])
+            self.assertEqual(current['state'], 'pending')
+            with self.assertRaises(ValueError):
+                self.call(dict(action='cancel', id=run['id']))
+        worker.reconcile(self.bridge, lambda actor: True)
+        self.assertEqual(self.call(dict(action='read', id=run['id']))['state'], 'running')
         self.assertEqual(sum(m == 'POST' for m, _, _ in self.mock.calls), 1)

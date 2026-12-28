@@ -77,7 +77,7 @@ async function run(){
       external.push(url);return route.abort();
     });
     const el=selector=>page.locator(selector).first();
-    const click=selector=>el(selector).click();
+    const click=require('./rail.cjs').clickIn(page);
     const visible=selector=>el(selector).waitFor({state:'visible'});
     const has=(selector,part)=>page.locator(selector).filter({hasText:part}).first().waitFor({state:'visible'});
     async function unframed(selector){
@@ -144,13 +144,37 @@ async function run(){
     await visible('#dialog[open] #guide-welcome');
     await click('#close-dialog');
     await visible('.overview');
+    assert.equal(await page.getAttribute('#rail-toggle','aria-expanded'),'false');
+    assert.ok((await el('#rail').boundingBox()).width<=68);
+    assert.equal(await page.locator('#main .workspace-wordmark').count(),0);
+    await visible('.heading h1');
+    await page.setViewportSize({width:1366,height:768});
+    const centers=await page.locator('#workspace-nav [data-short] svg:first-child').evaluateAll(nodes=>nodes.map(el=>{
+      const r=el.getBoundingClientRect();
+      return [r.left+r.width/2,r.top+r.height/2];
+    }));
+    assert.equal(centers.length,7);
+    assert.ok(centers.every(([x,y],i)=>Math.abs(x-32)<=1&&Math.abs(y-centers[0][1]-i*(centers[1][1]-centers[0][1]))<1));
+    assert.ok(await el('.rail-body').evaluate(el=>el.scrollHeight<=el.clientHeight));
+    await el('[aria-controls=nav-data]').hover();
+    await visible('[data-nav=etl]');
+    await page.mouse.move(500,150);
+    await el('#nav-data').waitFor({state:'hidden'});
+    await el('[aria-controls=nav-data]').press('ArrowRight');
+    await visible('[data-nav=etl]:focus');
+    await page.keyboard.press('Escape');
+    await visible('[aria-controls=nav-data][aria-expanded=false]:focus');
+    await page.setViewportSize({width:1360,height:950});
+    await click('#rail-toggle');
+    await visible('#rail .brand-name');
     for(const [id,label] of Object.entries({
       reports:'报告中心',etl:'ETL 工作流与批次','training-data':'训练数据集',
       workbench:'表格处理',algorithms:'算法库',designer:'网络结构设计',
       training:'手动训练',automl:'自动选模',registry:'已训练模型',
       datasets:'评测题集',compute:'算力监控',scheduler:'队列与配额'
     })){
-      const link=page.locator('#workspace-nav [data-nav="'+id+'"]');
+      const link=await require('./rail.cjs').reveal(page,'[data-nav="'+id+'"]');
+      assert.ok(await page.locator('.nav-panel:visible').count()<=1);
       assert.equal(await link.getAttribute('href'),'#'+id);
       assert.equal(await link.getAttribute('aria-label'),label);
       assert.equal(await link.getAttribute('title'),label);
@@ -162,6 +186,7 @@ async function run(){
     }
     await click('[data-nav=home]');
     await visible('.overview');
+    await require('./etl_navigation.cjs')(page,base);
     await click('[data-nav=experiments]');
     await visible('.starter');
     await shot('starter');

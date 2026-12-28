@@ -15,7 +15,7 @@ from dab import storage as s
 from dab.agents import transport, workspace
 from dab.datasets import catalog, databases, invoice, official_dab
 from dab.datasets.catalog import public_dataset
-from dab.evaluation import engine, python_runtime
+from dab.evaluation import engine
 from dab.evaluation.experiments import (
     cancel,
     create_batch,
@@ -26,49 +26,32 @@ from dab.evaluation.experiments import (
     resume,
     unique_ids,
 )
-from dab.models import benchmark, connections, providers
+from dab.models import benchmark, connections
+from dab.platform.access import ProjectContext
 from dab.reports import analysis_report, demo, history_report, retest, summary_report, trials
 from dab.scenarios import agent, bridge, exchange, verification, workshop
-from dab.training import assessments, checks, queue
-from dab.training.catalog import public_catalog
+from dab.training import assessments, queue
 
-from . import assets, auth, operations
+from . import assets, auth, dolphin_ui, operations
+from . import catalog as web_catalog
+from .catalog import state as state
 
-
-def state():
-    official = catalog.status()
-    datasets = s.all_of('datasets')
-    warning = s.fixed_invoice_warning(any(d['id'] == invoice.DATASET for d in datasets))
-    experiments = s.history()
-    return {
-        'models': [dict(s.public_model(m), snapshot_id=s.digest(m)) for m in s.all_of('models')],
-        'invoice_warning': warning,
-        'datasets': [
-            public_dataset(d)
-            for d in datasets
-            if d['id'] != 'invoice-zh-v1' and not (warning and d['id'] == invoice.DATASET)
-        ],
-        'recent_dataset_ids': s.recent_dataset_ids(experiments, datasets),
-        'experiments': [public_experiment(e) for e in experiments],
-        'protocol': engine.PROTOCOL,
-        'official_dab': official,
-        'capabilities': {
-            'providers': providers.CATALOG,
-            'max_concurrency': engine.MAX_CONCURRENCY,
-            'ocr_prompt': invoice.default_prompt(),
-            'ocr_type_rule': invoice.TYPE_RULE,
-            'ocr_prompt_limit': invoice.PROMPT_LIMIT,
-            'thinking_levels': True,
-            'thinking': True,
-            'python': python_runtime.AVAILABLE,
-            'python_runtime': python_runtime.RUNTIME,
-            'official_validator': bool(official.get('datasets')),
-            'official_validator_scope': [
-                d['name'] + '/' + q for d in official.get('datasets', []) for q in d['task_ids']
-            ],
-            'databases': ['sqlite', 'duckdb', 'postgres', 'mongodb'],
-        },
+MEMBER_TRAINING_WRITES = frozenset(
+    {
+        '/api/training',
+        '/api/training/cancel',
+        '/api/training/checks',
+        '/api/training/workbench',
+        '/api/training/prepared',
+        '/api/training/evaluate',
+        '/api/training/assessments',
+        '/api/training/remove-assessment',
+        '/api/training/threshold',
+        '/api/training/delete',
+        '/api/training/datasets',
+        '/api/training/remove-dataset',
     }
+)
 
 
 def https_origin(key):
@@ -83,6 +66,8 @@ def https_origin(key):
 
 
 class Server(ThreadingHTTPServer):
+    dolphin_port = None
+
     def __init__(self, address, handler):
         self.training_origin = https_origin('DAB_TRAINING_ORIGIN')
         self.platform_origin = https_origin('DAB_PLATFORM_ORIGIN')
@@ -141,11 +126,16 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Cache-Control', 'no-store')
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('Referrer-Policy', 'no-referrer')
+        frames = ''
+        if self.server.dolphin_port and not terminal and ctype.startswith('text/html'):
+            port = self.server.dolphin_port
+            frames = f" frame-src 'self' http://127.0.0.1:{port} http://localhost:{port};"
         self.send_header(
             'Content-Security-Policy',
             "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'"
             if terminal
-            else "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+            else "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self';"
+            + frames,
         )
 
     def allowed(self, write=False):
@@ -170,6 +160,7 @@ class Handler(BaseHTTPRequestHandler):
                     '/',
                     '/training',
                     '/login.js',
+                    '/i18n.js',
                     '/retry.js',
                     '/app.js',
                     '/reports.js',
@@ -190,6 +181,10 @@ class Handler(BaseHTTPRequestHandler):
         ):
             return False
         return True
+
+    def project_context(self):
+        user, admin = self.server.accounts.principal(self.headers.get('Cookie'))
+        return ProjectContext(user, admin, bool(self.server.training_origin)) if user else None
 
     def do_GET(self):
         if not self.allowed():
@@ -219,7 +214,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, demo.example())
             if path in assets.PUBLIC:
                 return self.send(200, *assets.read_asset(assets.PUBLIC[path]))
-            user, admin = accounts.principal(self.headers.get('Cookie'))
+            project = self.project_context()
+            user = project.username if project else None
             if path == '/api/auth/status':
                 setup = accounts.needs_setup()
                 action = 'setup' if setup else 'password' if user else 'login'
@@ -234,112 +230,65 @@ class Handler(BaseHTTPRequestHandler):
                         'retry_after': accounts.retry_after(action),
                     },
                 )
-            if not user:
+            if not project:
                 return self.send(401, {'error': '请先登录。'})
-            scope = '' if admin else user
-            full_access = admin and not self.server.training_origin
-            if path in operations.ASSETS and full_access and self.server.operations.path:
+            session_key = accounts.key(self.headers.get('Cookie'))
+            payload = web_catalog.read(path, project, self.server, session_key)
+            if payload is not None:
+                return self.send(200, payload)
+            if path in operations.ASSETS and project.full_access and self.server.operations.path:
                 return self.send(200, *operations.asset(path))
-            if path == '/api/workspace' or (path == '/api/state' and full_access):
-                owner = accounts.key(self.headers.get('Cookie'))
-                return self.send(
-                    200,
-                    {
-                        **(state() if full_access else dict(models=[], datasets=[], experiments=[])),
-                        'username': user,
-                        'admin': admin,
-                        'can_evaluate': full_access,
-                        'ops_enabled': bool(full_access and self.server.operations.path),
-                        'training_enabled': bool(self.server.training),
-                        'agent_pending': self.server.agents.pending(owner) if full_access else 0,
-                        'agent_busy': self.server.agents.busy(owner) if full_access else False,
-                    },
-                )
-            if path == '/api/training/catalog':
-                return self.send(200, public_catalog())
             match = re.fullmatch(r'/api/training/datasets/([a-f0-9]{32})/csv', path)
             if match and self.server.training:
                 return self.send(
                     200,
-                    self.server.training.prepared_csv(match[1], scope),
+                    self.server.training.prepared_csv(match[1], project.training_scope),
                     'text/csv; charset=utf-8',
                     f'dab-prepared-{match[1]}.csv',
                 )
-            if path == '/api/training/assessments' and self.server.training:
-                return self.send(200, assessments.listing(self.server.training, scope))
-            match = re.fullmatch(r'/api/training/assessments/([a-f0-9]{32})', path)
-            if match and self.server.training:
-                return self.send(200, assessments.read(self.server.training, match[1], scope))
-            match = re.fullmatch(r'/api/training/checks/([a-f0-9]{32})', path)
-            if match and self.server.training:
-                return self.send(200, checks.get(self.server.training, match[1], scope))
-            match = re.fullmatch(r'/api/training/compare/([a-f0-9]{32})/([a-f0-9]{32})', path)
-            if match and self.server.training:
-                return self.send(200, self.server.training.compare(match[1], match[2], scope))
-            match = re.fullmatch(r'/api/training/submissions/([a-f0-9]{32})', path)
-            if match and self.server.training:
-                return self.send(200, self.server.training.submission(match[1], scope))
-            match = re.fullmatch(r'/api/training(?:/([a-f0-9]{32}))?', path)
-            if match:
-                training = self.server.training
-                result = (
-                    training.state(scope, match[1])
-                    if training
-                    else {'worker': None, 'jobs': [], 'datasets': []}
-                )
-                return self.send(
-                    200,
-                    dict(
-                        result,
-                        enabled=bool(training),
-                        username=user,
-                        training_only=not full_access,
-                    ),
-                )
             match = re.fullmatch(r'/api/training/([a-f0-9]{32})/model', path)
             if match and self.server.training:
-                artifact, filename = self.server.training.artifact(match[1], scope, download=True)
+                artifact, filename = self.server.training.artifact(
+                    match[1], project.training_scope, download=True
+                )
                 return self.send(
                     200,
                     artifact,
                     'application/octet-stream',
                     filename,
                 )
-            if not full_access:
+            if not project.full_access:
                 return self.send(403, {'error': '当前账号或入口仅允许访问训练功能'})
             if path == '/api/etl':
-                offset = parse_qs(urlparse(self.path).query).get('offset', ['0'])[0]
+                params = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+                if any(len(params.get(k, [])) > 1 for k in ('offset', 'workflow', 'version', 'day', 'group')):
+                    raise ValueError('重复的批次查询参数')
+                offset = params.get('offset', ['0'])[0]
+                workflow = params.get('workflow', [None])[0]
+                version = params.get('version', [None])[0]
                 if not re.fullmatch('[0-9]{1,9}', offset):
                     raise ValueError('无效的批次页码')
-                return self.send(200, self.server.etl.status(int(offset)))
-            if path == '/api/users':
-                return self.send(200, accounts.users())
-            if path.startswith('/api/agents/events/'):
-                return transport.events(
-                    self, accounts.key(self.headers.get('Cookie')), path.removeprefix('/api/agents/events/')
+                if workflow is not None or version is not None:
+                    if not workflow or not re.fullmatch('[1-9][0-9]{0,18}', version or ''):
+                        raise ValueError('请同时指定工作流与版本')
+                search = {k: params[k][0] for k in ('day', 'group') if k in params}
+                etl.ledger.check_search(**search)
+                result = self.server.etl.status(
+                    int(offset), workflow, int(version) if version else None, **search
                 )
+                if self.server.dolphin_port:
+                    result['studio'] = dict(
+                        port=self.server.dolphin_port, project=str(self.server.etl.client.project)
+                    )
+                return self.send(200, result)
+            if path.startswith('/api/agents/events/'):
+                return transport.events(self, session_key, path.removeprefix('/api/agents/events/'))
             if path == '/api/agents':
-                return self.send(200, self.server.agents.state(accounts.key(self.headers.get('Cookie'))))
+                return self.send(200, self.server.agents.state(session_key))
             parts = path.strip('/').split('/')
-            if len(parts) == 3 and parts[:2] == ['api', 'submissions']:
-                receipt = s.get('submissions', parts[2], missing_ok=True)
-                if not receipt:
-                    return self.send(200, {'experiment_ids': []})
-                ids = [
-                    ident
-                    for ident in receipt['experiment_ids']
-                    if s.get('experiments', ident, detail=False, missing_ok=True)
-                ]
-                return self.send(200, {'id': receipt['id'], 'experiment_ids': ids})
-            if path == '/api/scenarios':
-                return self.send(200, workshop.summaries())
-            if len(parts) == 3 and parts[:2] == ['api', 'scenarios']:
-                return self.send(200, workshop.get(parts[2]))
             if len(parts) == 3 and parts[:2] == ['api', 'invoices']:
                 return self.send(200, invoice.image(parts[2]), 'image/png')
-            if len(parts) == 3 and parts[:2] == ['api', 'datasets']:
-                return self.send(200, public_dataset(s.get('datasets', parts[2]), True))
-            if len(parts) >= 3 and parts[:2] == ['api', 'experiments']:
+            if len(parts) >= 4 and parts[:2] == ['api', 'experiments']:
                 if len(parts) == 4 and parts[3] == 'progress':
                     query = parse_qs(urlparse(self.path).query, max_num_fields=4)
                     seen = query.get('seen', [None])[0]
@@ -348,15 +297,7 @@ class Handler(BaseHTTPRequestHandler):
                             raise ValueError('无效的结果位置')
                         seen = int(seen)
                     return self.send(200, trials.progress(parts[2], seen, query.get('logs') == ['1']))
-                if len(parts) == 4 and parts[3] == 'snapshot':
-                    exp = s.get('experiments', parts[2], detail=False)
-                    snapshot = public_experiment(exp, True)
-                    for key in ('results', 'live_trace', 'live_trials', 'current', 'performance'):
-                        snapshot.pop(key, None)
-                    return self.send(200, snapshot)
                 exp = s.get('experiments', parts[2])
-                if len(parts) == 3:
-                    return self.send(200, public_experiment(exp, True))
                 if parts[3] == 'compare':
                     if exp.get('grading_kind') == 'benchmark':
                         return self.send(200, {})
@@ -540,40 +481,17 @@ class Handler(BaseHTTPRequestHandler):
         try:
             accounts = self.server.accounts
             header = self.headers.get('Cookie')
-            user, admin = accounts.principal(header)
-            if (
-                path
-                not in (
-                    '/api/auth/login',
-                    '/api/auth/setup',
-                    '/api/auth/logout',
-                )
-                and not user
-            ):
+            project = self.project_context()
+            if not project and path not in ('/api/auth/login', '/api/auth/setup', '/api/auth/logout'):
                 return self.send(401, {'error': '请先登录。'})
             if (
-                user
-                and not admin
-                and not (
-                    path.startswith('/api/auth/')
-                    or path
-                    in (
-                        '/api/training',
-                        '/api/training/cancel',
-                        '/api/training/checks',
-                        '/api/training/workbench',
-                        '/api/training/prepared',
-                        '/api/training/evaluate',
-                        '/api/training/assessments',
-                        '/api/training/remove-assessment',
-                        '/api/training/threshold',
-                        '/api/training/delete',
-                        '/api/training/datasets',
-                        '/api/training/remove-dataset',
-                    )
-                )
+                project
+                and not project.admin
+                and not (path.startswith('/api/auth/') or path in MEMBER_TRAINING_WRITES)
             ):
                 return self.send(403, {'error': '需要管理员权限'})
+            admin = bool(project and project.admin)
+            user = project.username if project else None
             size = int(self.headers.get('Content-Length', '0'))
             if (path.startswith(('/api/auth/', '/api/users/')) or path == '/api/etl') and size > 4096:
                 return self.send(413, {'error': '请求过大。'})
@@ -598,7 +516,7 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(body, dict):
                 raise ValueError('请求需要 JSON 对象')
             if path == '/api/etl':
-                if not self.headers.get('Origin') or self.server.training_origin or not admin:
+                if not self.headers.get('Origin') or not project.full_access:
                     return self.send(403, {'error': '需要管理员同源浏览器会话'})
 
                 def authorize_etl():
@@ -609,28 +527,14 @@ class Handler(BaseHTTPRequestHandler):
                 authorize_etl()
                 return self.send(200, result)
             if path == '/api/operations':
-                if not self.headers.get('Origin') or self.server.training_origin:
+                if not self.headers.get('Origin') or not project.full_access:
                     return self.send(403, {'error': '需要管理员同源浏览器会话'})
                 return self.send(200, self.server.operations.dispatch(accounts, header, body))
             if path in ('/api/users/create', '/api/users/active'):
                 return self.send(200, accounts.manage(path.rsplit('/', 1)[1], body))
-            if path in (
-                '/api/training',
-                '/api/training/cancel',
-                '/api/training/checks',
-                '/api/training/workbench',
-                '/api/training/prepared',
-                '/api/training/evaluate',
-                '/api/training/assessments',
-                '/api/training/remove-assessment',
-                '/api/training/threshold',
-                '/api/training/delete',
-                '/api/training/datasets',
-                '/api/training/remove-dataset',
-                '/api/training/schedule',
-            ):
+            if path in MEMBER_TRAINING_WRITES or path == '/api/training/schedule':
                 training = self.server.training
-                scope = '' if admin else user
+                scope = project.training_scope
                 if not training:
                     return self.send(503, {'error': '未启用训练服务'})
                 if path == '/api/training':
@@ -814,14 +718,26 @@ def main(after_bind=None):
         return
     server = Server(('0.0.0.0' if args.container else '127.0.0.1', args.port), Handler)
     server.container = args.container
+    console = dolphin_ui.start(server, os.getenv('DAB_DOLPHIN_UI_PORT'))
     if server.accounts.needs_setup():
         print('First sign-in requires the local code in', server.accounts.code, flush=True)
     if after_bind:
         after_bind()
+    stop_etl = None
     if not server.training_origin:
         engine.start_worker()
+        if server.etl.client:
+            from dab.etl import worker as etl_worker
+
+            stop_etl = etl_worker.start(server.etl, server.accounts)
     print(f'DAB Lab ready: http://127.0.0.1:{server.server_port}', flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         server.server_close()
+    finally:
+        if stop_etl:
+            stop_etl()
+        if console:
+            console.shutdown()
+            console.server_close()

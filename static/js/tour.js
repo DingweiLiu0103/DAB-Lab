@@ -72,6 +72,7 @@ function showGuideStep(tour,index){
   const {steps}=tour;
   const [selector,title,description,actionLabel]=steps[index];
   const anchor=$(selector);
+  if(anchor?.matches('[data-nav]'))showNavGroup(anchor.closest('.nav-group'));
   if(!anchor||!anchor.getClientRects().length){
     endGuide(false,false);
     toast('当前页面没有这个步骤，可以从使用引导重新开始。');
@@ -138,7 +139,7 @@ function startGuide(id){
   layer.id='guide-layer';
   if(layer.showPopover)layer.popover='manual';
   const abort=new AbortController(),observer=new ResizeObserver(queueGuidePosition);
-  const restoreRail=id==='workspace'&&document.body.classList.contains('rail-closed');
+  const restoreRail=isSidebarGuide(id)&&document.body.classList.contains('rail-closed');
   if(restoreRail)setRail(true);
   const tour=activeGuide={id,steps:guideSteps(id),layer,abort,observer,restoreRail,frame:0,trigger:document.activeElement};
   const options={signal:abort.signal};
@@ -162,7 +163,7 @@ function startGuide(id){
     }else if(event.key==='Tab'){
       const targets=[...layer.querySelectorAll('button:not([hidden])')];
       if(tour.anchor.matches('button:enabled,input:enabled,textarea:enabled,select:enabled,summary,a[href]'))targets.push(tour.anchor);
-      else targets.push(...tour.anchor.querySelectorAll('input:enabled,select:enabled,button:enabled'));
+      else targets.push(...tour.anchor.querySelectorAll('input:enabled,select:enabled,button:enabled,summary,a[href]'));
       const i=targets.indexOf(document.activeElement);
       event.preventDefault();
       targets[(i+(event.shiftKey?-1:1)+targets.length)%targets.length].focus({preventScroll:true});
@@ -175,9 +176,10 @@ function startGuide(id){
   document.addEventListener('keydown',navigate,{...options,capture:true});
   document.addEventListener('click',e=>{
     if(tour.anchor?.contains(e.target)){
-      if(id==='workspace'||tour.anchor.matches('#sc-create,#sc-save,#sc-reviewed,#assistant-mention')){
+      if(tour.anchor.matches('.rail-links'))tour.restoreRail=false;
+      if(isSidebarGuide(id)||tour.anchor.matches('#sc-create,#sc-save,#sc-reviewed,#assistant-mention')){
         // Hand off to the real control, including normal form validation.
-        endGuide(id==='workspace'||tour.index===tour.steps.length-1,false);
+        endGuide(isSidebarGuide(id)||tour.index===tour.steps.length-1,false);
         return;
       }
       if(id==='training'&&tour.anchor.id==='train-submit'){
@@ -197,7 +199,7 @@ function startGuide(id){
   layer.addEventListener('click',e=>{
     const op=e.target.closest('[data-tour]')?.dataset.tour;
     if(op==='fill'&&tour.anchor.id==='assistant-message'){
-      if(!tour.anchor.value)assistantPrompt('请为售后工单分流设计 6 道题，覆盖退款、换货和模糊表达。先给出评分规则，等我确认。');
+      if(!tour.anchor.value)assistantPrompt(uiText('请为售后工单分流设计 6 道题，覆盖退款、换货和模糊表达。先给出评分规则，等我确认。'));
       e.target.hidden=true;
     }
     if(op==='skip'||e.target.classList.contains('guide-cover'))endGuide();
@@ -211,7 +213,7 @@ function startGuide(id){
   $('#dialog').addEventListener('close',()=>{
     if(layer.parentNode===$('#dialog')&&!$('#dialog').open)endGuide(false,false);
   },options);
-  if(id==='workspace')smallScreen.addEventListener('change',()=>{
+  if(isSidebarGuide(id))smallScreen.addEventListener('change',()=>{
     tour.restoreRail=false;
     endGuide(false,false);
   },options);

@@ -1,0 +1,7 @@
+# Opt in only on a local sandbox whose administrators may run jobs on the worker.
+services:
+  web:
+    environment:
+      DAB_DOLPHIN_UI_PORT: "${DAB_DOLPHIN_UI_PORT:-8775}"
+    ports:
+      - "127.0.0.1:${DAB_DOLPHIN_UI_PORT:-8775}:${DAB_DOLPHIN_UI_PORT:-8775}"

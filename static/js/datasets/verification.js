@@ -86,7 +86,7 @@ function bindVerification(doc,reviewed,update){
     }
     const m=selected();
     if(fromStart||states.length===total){
-      if(!confirm('将清空本轮验题结果，重新检查全部 '+total+' 题，最多发起 '+total+' 次可能计费的调用。继续吗？'))return;
+      if(!uiConfirm('将清空本轮验题结果，重新检查全部 '+total+' 题，最多发起 '+total+' 次可能计费的调用。继续吗？'))return;
       reset();
     }
     running=select.disabled=restart.disabled=true;

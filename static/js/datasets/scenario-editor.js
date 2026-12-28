@@ -217,7 +217,7 @@ function scenarioEditor(doc,preferred='',undo=null){
   on('#sc-export',async()=>{
     savedOnly();
     const detail=doc.table?(doc.table.synthetic?'包括合成表格与参考 SQL。':'包括参考 SQL 和表格指纹，原始表格需另行提供。'):'包括文本题的标准答案。';
-    if(!confirm('场景包包含题目和标签。'+detail+'请检查题目中是否有敏感信息。确认导出吗？'))return;
+    if(!uiConfirm('场景包包含题目和标签。'+detail+'请检查题目中是否有敏感信息。确认导出吗？'))return;
     const pack=await scenarioApi('package',scenarioKey(doc));
     downloadLocalFile('DAB-'+doc.id+'.scenario.json',new Blob([JSON.stringify(pack)],{type:'application/json'}));
   });

@@ -4,6 +4,7 @@ function chartDocument() {
   const {width,height}=source.viewBox.baseVal;
   let y=height+18;
   for(const [i,caption] of $$('.journal-figure figcaption div').entries()){
+    if(uiLocale()==='en'&&caption.lang==='zh-CN')continue;
     const size=i?16:18;
     for(const line of figureLines(caption.textContent,width-24,size)){
       const text=document.createElementNS(copy.namespaceURI,'text');

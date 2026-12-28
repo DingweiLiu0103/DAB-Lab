@@ -10,12 +10,12 @@
 
 ## Global Constraints
 
-- [#64](../../../TODO.md#phase-a) 仍是规划项。下面代码仅用于验证设计，可在隔离副本中复现。不会创建产品模块、发布 API 或启用迁移。分配稳定 ID、回填、版本升级和回退属于 #65。
+- [#64](../../../TODO.md#ownership-check) 已实现为[离线命令](../../development.md#旧工作区归属预检)。下文保留设计时的代码样例，实际实现见 [legacy.py](../../../dab/platform/legacy.py)。没有新增 Web API。分配稳定 ID、回填、版本升级和回退属于 #65。
 - 先按[协作指南](../../../AGENTS.md)核对工作树。若有正式评测，在独立工作树实施。全程使用临时账号和合成数据，不在日常工作区运行预检。
 - 仅对已停写、一致、已完成 WAL 检查点且没有并发改动的本地备份使用 `immutable=1`。它不能证明两个文件来自同一恢复点。先核对备份批次，发现日志旁文件就拒绝打开，禁止手动删除旁文件来绕过检查。
 - 命令不导入存储初始化或训练队列，不生成设置码、打开密钥、查询正文、上传文件或写数据库。只有测试夹具调用原有构造器生成空库。
 - 本计划针对盘点时的表结构。更老的库缺少 `owner`、报告表或必需列时停止，保留原备份供 #65 单独识别版本。未配置训练与错误的训练路径必须明确区分。
-- [#111](../../../TODO.md#etl-done) 之后，启用过 ETL 的工作区还可能包含 [`etl_runs` 和 `etl_snapshots`](../../../dab/etl/ledger.py)。下方原型尚未覆盖这两表。实施时增加有表和无表两类夹具，按工作区管理员归属分别计数，核对快照与下游引用，避免读取 CSV 正文或外部凭据。
+- [#111](../../../TODO.md#etl-done) 之后，启用过 ETL 的工作区还可能包含 [`etl_runs` 和 `etl_snapshots`](../../../dab/etl/ledger.py)。[台账检查](../../../dab/platform/legacy_etl.py)已覆盖无表、两表以及含 `etl_bindings` 的三表工作区，按原管理员私有范围分别计数，核对快照摘要与下游引用，不读取 CSV 正文或外部凭据。
 
 ---
 
@@ -40,7 +40,7 @@
 
 **接口**　`preflight(workspace: Path, training: Path | None) -> dict`。返回 `workspace` 统计、`training` 各表分类或 `None`、排序去重后的 `blocked`。未出现的分类视为 0。各表分别计数，子表记录不能累加成唯一资产数。
 
-- [ ] **1.1** 在 `tests/test_legacy.py` 放入以下测试。仅在临时目录用现有表结构造数据，用无意义占位字节满足非空约束。
+- [x] **1.1** 在 `tests/test_legacy.py` 放入以下测试。仅在临时目录用现有表结构造数据，用无意义占位字节满足非空约束。
 
 ```python
 import io
@@ -131,7 +131,7 @@ class OwnershipTests(unittest.TestCase):
             legacy.preflight(self.state, self.jobs)
 ```
 
-- [ ] **1.2** 在根目录运行单测。首次应因找不到 `dab.platform` 或 `legacy` 而失败，核对失败原因。
+- [x] **1.2** 在根目录运行单测。首次应因找不到 `dab.platform` 或 `legacy` 而失败，核对失败原因。
 
 ```powershell
 $env:PYTHONUTF8 = '1'
@@ -139,7 +139,7 @@ $python = (Resolve-Path '.\.venv\Scripts\python.exe').Path
 & $python -m unittest tests.test_legacy -v
 ```
 
-- [ ] **1.3** 创建内容仅为 `"""Project and migration checks."""` 的包入口，在 `dab/platform/legacy.py` 实现预检。SQL 表名仅来自模块内的固定列表。
+- [x] **1.3** 创建内容仅为 `"""Project and migration checks."""` 的包入口，在 `dab/platform/legacy.py` 实现预检。SQL 表名仅来自模块内的固定列表。
 
 ```python
 """Read-only ownership preflight for stationary, checkpointed backups."""
@@ -211,7 +211,7 @@ def preflight(workspace: Path, training: Path | None) -> dict:
     return dict(workspace=state, training=rows, blocked=sorted(blocked))
 ```
 
-- [ ] **1.4** 再运行 `& $python -m unittest tests.test_legacy -v`，预期 4 项通过。核对重复扫描前后的文件集合和所有字节一致，检查未输出账号、路径、对象标识或正文。
+- [x] **1.4** 再运行 `& $python -m unittest tests.test_legacy -v`，预期 4 项通过。核对重复扫描前后的文件集合和所有字节一致，检查未输出账号、路径、对象标识或正文。
 
 - [ ] **1.5** 复核差异，单独提交本次预检逻辑和测试。提交前用 `git diff --cached --stat` 与 `git diff --cached --check` 确认范围。
 
@@ -228,7 +228,7 @@ git commit --only -m "feat(platform): inspect ownership on offline backups" -- d
 
 **接口**　`main(argv: list[str] | None = None) -> int` 调用任务 1 的 `preflight`。0 表示所选范围未发现归属阻断，1 表示发现要核对的记录，2 表示命令参数或备份不合要求。调用者以退出码判断，禁止将 0 当作迁移或共享许可。
 
-- [ ] **2.1** 在 `OwnershipTests` 中增加命令行测试。
+- [x] **2.1** 在 [test_legacy_cli.py](../../../tests/test_legacy_cli.py) 中增加命令行测试。
 
 ```python
     def test_command(self):
@@ -247,9 +247,9 @@ git commit --only -m "feat(platform): inspect ownership on offline backups" -- d
         self.assertEqual(check(2, '--training-db', missing), ['invalid_snapshot'])
 ```
 
-- [ ] **2.2** 运行 `& $python -m unittest tests.test_legacy.OwnershipTests.test_command -v`。预期失败且指出模块没有 `main`。
+- [x] **2.2** 运行 `& $python -m unittest tests.test_legacy_cli.LegacyCommandTests.test_main_status_and_fixed_snapshot_errors -v`。预期失败且指出模块没有 `main`。
 
-- [ ] **2.3** 在 `dab/platform/legacy.py` 文件末尾加入以下入口。对于操作系统和 SQLite 错误只提供通用原因码，避免回显文件路径。
+- [x] **2.3** 在 `dab/platform/legacy.py` 文件末尾加入以下入口。对于操作系统和 SQLite 错误只提供通用原因码，避免回显文件路径。
 
 ```python
 def main(argv: list[str] | None = None) -> int:
@@ -279,17 +279,17 @@ if __name__ == '__main__':
     raise SystemExit(main())
 ```
 
-- [ ] **2.4** 执行以下检查。帮助应说明两个训练参数互斥。第一条单测命令应有 5 项通过。其余结果与[当前基线](../../../TODO.md#baseline)按用例和环境核对，不能以主机跳过代替容器验收。
+- [x] **2.4** 执行以下检查。帮助应说明两个训练参数互斥。三组专项测试共 25 项。其余结果与[当前基线](../../../TODO.md#baseline)按用例和环境核对，不能以主机跳过代替容器验收。
 
 ```powershell
 & $python -m dab.platform.legacy --help
-& $python -m unittest tests.test_legacy -v
+& $python -m unittest tests.test_legacy tests.test_legacy_etl tests.test_legacy_cli -v
 $env:DAB_REQUIRE_DSH = '1'
 & $python -m unittest discover -s tests -v
 git diff --check
 ```
 
-- [ ] **2.5** 在开发指南的「回归检查」下增加「旧工作区归属预检」，记录以下用法。只有当备份清单明确证明没有启用训练时，才用 `--without-training`。
+- [x] **2.5** 在开发指南的「回归检查」下增加「旧工作区归属预检」，记录以下用法。只有当备份清单明确证明没有启用训练时，才用 `--without-training`。
 
 > 将两份同批次、停写且无日志旁文件的备份放在隔离目录 `.runtime/rehearsal`。在仓库根执行以下命令之一。命令不会修复或分配归属。退出码 1 时由管理员在隔离环境按原因核对，2 时重新核对备份批次、文件与表结构。没有阻断也需要另行验证数据完整性和访问范围。
 
@@ -298,7 +298,7 @@ git diff --check
 & $python -m dab.platform.legacy --workspace-db .runtime/rehearsal/state.sqlite --without-training
 ```
 
-- [ ] **2.6** 仅在代码已进入工程且验收通过后，更新 #64、统计、下一步与验证记录。只选择本次文档改动，检查其他人的暂存内容不混入本次提交。
+- [x] **2.6** 仅在代码已进入工程且验收通过后，更新 #64、统计、下一步与验证记录。只选择本次文档改动，检查其他人的暂存内容不混入本次提交。
 
 ```powershell
 git add -- dab/platform/legacy.py tests/test_legacy.py
@@ -310,4 +310,4 @@ git commit -m "feat(platform): report migration blockers from explicit backup pa
 
 ## 规划期验证
 
-2026-12-28 将代码块放入临时源码副本，按上述顺序确认缺模块和缺入口的失败，再用 Python 3.12 运行 4 项归属测试和新增的 1 项命令测试，最终 5/5 通过。使用项目现有的账号、存储和队列初始化器，全部为临时库。未在产品目录安装此命令，未接触实际用户备份。服务端迁移仍须单独验证账号重置历史、备份对应关系、报告引用、完整性及与旧入口的权限一致性。
+2026-12-28 将代码块放入临时源码副本，按上述顺序确认缺模块和缺入口的失败，再用 Python 3.12 运行 4 项归属测试和新增的 1 项命令测试，最终 5/5 通过。使用项目现有的账号、存储和队列初始化器，全部为临时库。原型阶段未在产品目录安装此命令，未接触实际用户备份。本次实现的验证见[回归记录](../../../TODO.md#ownership-check)。服务端迁移仍须单独验证账号重置历史、备份对应关系、报告引用、完整性及与旧入口的权限一致性。

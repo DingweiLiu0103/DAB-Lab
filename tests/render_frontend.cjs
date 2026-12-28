@@ -162,7 +162,17 @@ vm.runInContext(`
       [true,false,true,limited],
       [false,false,true,limited]
     ]){
-      const html=workspaceNavHtml({admin,can_evaluate,training_enabled});
+      const account={admin,can_evaluate,training_enabled};
+      const html=workspaceNavHtml(account);
+      const workspace=sidebarSteps('workspace',account),data=sidebarSteps('data',account);
+      for(const [target] of [...workspace,...data]){
+        if(target==='#rail .rail-links')continue;
+        const id=target.match(/data-nav="([^"]+)"/)[1];
+        assert.ok(html.includes('data-nav="'+id+'"'),target);
+      }
+      assert.equal(workspace.some(([target])=>target.includes('"reports"')),can_evaluate);
+      assert.equal(data.some(([target])=>target.includes('"etl"')),admin&&can_evaluate);
+      assert.equal(data.some(([target])=>target.includes('"compute"')),!training_enabled);
       const ids=Array.from(html.matchAll(/data-nav="([^"]+)"/g),m=>m[1]);
       assert.equal(ids.join(' '),order);
       assert.equal(new Set(ids).size,ids.length);
@@ -475,6 +485,7 @@ vm.runInContext(`
     querySelector:q=>q==='.form-actions'?pending:q==='#run-estimate'?controls[q]:q==='[type=submit]'?submit:q.includes('repeat-five')?five:all
   };
   globalThis.document={
+    documentElement:{lang:'zh-CN'},
     createElement(){return {remove(){pending.note=null}};},
     querySelector(q){
       if(q==='#modal-form')return form;

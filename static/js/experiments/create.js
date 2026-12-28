@@ -161,7 +161,7 @@ function newExperiment(clone,batch=[],datasetId=null,benchmark=null,options={}) 
     ${options.retest?`<div class="helper">已沿用原批次参数，复测新版全部题目。请核对思考模式、输出上限和调用预算。</div>`:''}
     ${clone?'':runToolbar()}${suggest?runShortcuts(bank):''}
     <div class="run-fields">
-      <label class="field">名称<input name="name" required maxlength="120" value="${esc(clone?(clone.batch_name||clone.name)+(clone.diagnostic?' · 诊断复跑':' · 复跑'):options.retest?target.name+' · 补题复测':target?.source?.startsWith('scenario-')?target.name+' · 模型对比':'实验 '+date(new Date().toISOString()))}"></label>
+      <label class="field">名称<input name="name" required maxlength="120" value="${esc(clone?(clone.batch_name||clone.name)+(clone.diagnostic?uiText(' · 诊断复跑'):uiText(' · 复跑')):options.retest?target.name+uiText(' · 补题复测'):target?.source?.startsWith('scenario-')?target.name+uiText(' · 模型对比'):(uiLocale()==='en'?'Experiment ':'实验 ')+date(new Date().toISOString()))}"></label>
       <div class="repeat-field"><div class="repeat-title"><label for="run-repeats">重复次数</label>${action('设为 5 次','repeat-five','','text-btn')}</div><input id="run-repeats" aria-label="每题重复次数" name="repeats" type="number" min="1" max="20" value="${cfg.repeats||1}" required></div>
       <label class="field" title="各模型共用并发名额，评测同时统计正确率和请求性能"><span>并发数</span><input type="number" name="concurrency" min="1" max="${state.capabilities?.max_concurrency||128}" step="1" value="${cfg.concurrency||benchmark?.concurrency||1}" required></label>
     </div>

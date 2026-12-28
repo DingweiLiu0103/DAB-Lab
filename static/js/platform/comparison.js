@@ -78,7 +78,7 @@ function modelComparisonPage(){
   const back=studioLink('registry','返回'+names.registry,'','btn');
   const pair=state.modelComparison;
   if(!pair||pair.baseline.id!==route.modelPair[0]||pair.candidate.id!==route.modelPair[1])
-    return heading('模型比较','',back)+(state.modelComparisonError?empty('暂时无法比较',state.modelComparisonError):'<div class="loading">正在核对验证集…</div>');
+    return heading('模型比较',back)+(state.modelComparisonError?empty('暂时无法比较',state.modelComparisonError):'<div class="loading">正在核对验证集…</div>');
   const {baseline:a,candidate:b,reason,delta,per_class:rows}=pair;
   const identity=(job,role)=>studioSection(role,`<a class="studio-title" href="#validation/${job.id}">${esc(job.name)}</a>
     <p>${esc(trainingAlgorithms[job.algorithm].name)} · ${trainingTasks[job.task]}</p>
@@ -101,7 +101,7 @@ function modelComparisonPage(){
       <td>${cvScore(a,key)}</td><td>${cvScore(b,key)}</td><td>${modelChange(key,pair.cv_delta[key])}</td></tr>`).join(''))):
     pair.cv_note?`<p class="note">${esc(pair.cv_note)}</p>`:'';
   const timing=(key,name)=>`<tr><td>${name}</td><td>${secondsText(a[key])}</td><td>${secondsText(b[key])}</td><td>—</td></tr>`;
-  return heading('模型比较','',back+studioLink('registry/compare/'+b.id+'/'+a.id,'互换基线','replay','btn')+
+  return heading('模型比较',back+studioLink('registry/compare/'+b.id+'/'+a.id,'互换基线','replay','btn')+
     action('导出比较','studio-export-pair','','btn primary'))+`<div class="studio">
     <div class="training-pair">${identity(a,'基线模型')}${identity(b,'候选模型')}</div>
     <div class="note ${reason?'warn':''}" role="status">${esc(reason||'数据、训练与验证划分已核对。差值使用未四舍五入的指标计算。')}</div>

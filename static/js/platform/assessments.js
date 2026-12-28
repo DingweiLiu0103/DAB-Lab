@@ -161,7 +161,7 @@ async function assessmentCenter(selected=''){
     if(!button)return;
     const {open,remove}=button.dataset;
     const r=sets[select.value][open??remove];
-    if(remove!==undefined&&!confirm('永久删除「'+r.name+'」的这份测试报告和逐样本结果？'))return;
+    if(remove!==undefined&&!uiConfirm('永久删除「'+r.name+'」的这份测试报告和逐样本结果？'))return;
     if(select.disabled)return;
     button.disabled=select.disabled=true;
     try{

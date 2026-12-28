@@ -1,4 +1,4 @@
-"""Create a single synthetic demo workflow in a new private standalone server."""
+"""Prepare the isolated synthetic single- and two-stage demo workflows."""
 
 import http.cookiejar
 import json
@@ -25,7 +25,7 @@ def request(route, *, access=None, **fields):
     return result.get('data')
 
 
-def publish(token, project):
+def publish(token, project, multi=False):
     base = f'projects/{project}/'
     code = request(base + 'task-definition/gen-task-codes?genNum=1', access=token)[0]
     parameters = [dict(prop=k, value='', direct='IN', type='VARCHAR') for k in ('dab_date', 'dab_run_id')]
@@ -60,14 +60,42 @@ def publish(token, project):
         conditionType='NONE',
         conditionParams={},
     )
+    tasks = [task]
+    edges = [link]
+    if multi:
+        task['taskParams']['rawScript'] = task['taskParams']['rawScript'].replace(
+            '/exchange/', '/exchange/staging-'
+        )
+        output = request(base + 'task-definition/gen-task-codes?genNum=1', access=token)[0]
+        tasks.append(
+            dict(
+                task,
+                code=output,
+                name='Calculate amount',
+                taskParams=dict(
+                    task['taskParams'], rawScript=Path(__file__).with_name('amount.conf').read_text('utf8')
+                ),
+            )
+        )
+        for stage, node in zip(('reserve', 'deliver'), tasks, strict=True):
+            params = node['taskParams']
+            marker = (
+                f'# DAB {stage} '
+                '${system.project.code} ${system.workflow.definition.code} ${system.workflow.instance.id} '
+                '${system.task.instance.id} ${dab_date} ${dab_run_id}\n'
+            )
+            params['rawScript'] = marker + params['rawScript']
+        edges.append(dict(link, preTaskCode=code, preTaskVersion=1, postTaskCode=output))
+        for param in parameters:
+            param['value'] = 'native' if param['prop'] == 'dab_run_id' else '$[yyyy-MM-dd]'
     workflow = request(
         base + 'workflow-definition',
         access=token,
-        name='daily_orders',
+        name='orders_with_amount' if multi else 'daily_orders',
         globalParams=json.dumps(parameters),
-        locations=json.dumps([dict(taskCode=code, x=200, y=150)]),
-        taskRelationJson=json.dumps([link]),
-        taskDefinitionJson=json.dumps([task]),
+        locations=json.dumps([dict(taskCode=t['code'], x=140 + 280 * i, y=150) for i, t in enumerate(tasks)]),
+        taskRelationJson=json.dumps(edges),
+        taskDefinitionJson=json.dumps(tasks),
     )
     request(base + f'workflow-definition/{workflow["code"]}/release', access=token, releaseState='ONLINE')
     return dict(
@@ -83,11 +111,26 @@ def publish(token, project):
     )
 
 
+def save_config(binding):
+    os.umask(0o077)
+    pending = CONFIG.with_suffix('.tmp')
+    pending.write_text(json.dumps(binding), encoding='utf8')
+    pending.replace(CONFIG)
+
+
 def setup():
     if CONFIG.is_file():
         config = json.loads(CONFIG.read_text('utf8'))
         flow = config['workflows'][0]
         request(f'projects/{config["project"]}/workflow-definition/{flow["code"]}', access=config['token'])
+        # Upgrade the isolated demo only. Never replace a workflow edited in the studio.
+        if 'allow_bindings' not in config and config.get('url') == URL and flow.get('id') == 'orders':
+            project = config['project']
+            items = request(f'projects/{project}/workflow-definition/simple-list', access=config['token'])
+            if not any(i['name'] == 'orders_with_amount' for i in items):
+                publish(config['token'], project, True)
+            config['allow_bindings'] = True
+            save_config(config)
         return
     # Only the fresh, unpublished demo uses the upstream initial login. Retire it after setup.
     request('login', userName='admin', userPassword='dolphinscheduler123')
@@ -109,11 +152,11 @@ def setup():
     cookies.clear()
     project = request('projects', access=token, projectName='DAB_ETL')['code']
     flow = publish(token, project)
-    binding = dict(url=URL, allow_http=True, project=project, token=token, workflows=[flow])
-    os.umask(0o077)
-    pending = CONFIG.with_suffix('.tmp')
-    pending.write_text(json.dumps(binding), encoding='utf8')
-    pending.replace(CONFIG)
+    publish(token, project, True)
+    binding = dict(
+        url=URL, allow_http=True, allow_bindings=True, project=project, token=token, workflows=[flow]
+    )
+    save_config(binding)
     request('login', userName='admin', userPassword='dolphinscheduler123')
     request(
         'users/update',

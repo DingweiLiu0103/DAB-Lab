@@ -13,7 +13,8 @@ document.addEventListener('click',async event=>{
     menu.open=false;
     menu.querySelector('summary').focus({preventScroll:true});
   }
-  const name=b.dataset.action,id=b.dataset.id, prior=b.textContent;
+  const name=b.dataset.action,id=b.dataset.id;
+  const prior=typeof dabLocale==='undefined'?b.textContent:dabLocale.sourceLabel(b);
   try {
     if(name==='guide-center')guideCenter();
     else if(name.startsWith('studio-'))await studioAction(name.slice(7),id,b);
@@ -265,6 +266,7 @@ const sessionEvents=!demoPage&&typeof BroadcastChannel==='function'?new Broadcas
 function lockView(){
   if(locking)return;
   locking=true;
+  $('#etl')?.dispose?.();
   clearTabWork();
   disposeAssistant();
   document.body.hidden=true;
@@ -299,7 +301,7 @@ function startWorkspace(){
   });
   window.addEventListener('hashchange',routeChanged);
   window.addEventListener('beforeunload',e=>{
-    if(!locking&&($('#sc-editor[data-dirty=true]')||[...scenarioJobs.values()].some(j=>!j.result&&!j.error))){
+    if(!locking&&($('#sc-editor[data-dirty=true],#etl[data-dirty=true]')||[...scenarioJobs.values()].some(j=>!j.result&&!j.error))){
       e.preventDefault();e.returnValue=true;
     }
   });
@@ -340,10 +342,11 @@ function startWorkspace(){
   },1000);
 
   function restoreRail(){
-    let expanded=true;
-    try{expanded=localStorage.getItem('dab.rail')!=='closed';}catch{}
+    let expanded=false;
+    try{expanded=localStorage.getItem('dab.rail')==='open';}catch{}
     setRail(!smallScreen.matches && expanded);
   }
+  bindNavGroups();
   restoreRail();
   smallScreen.addEventListener('change',restoreRail);
   $('#rail-open').onclick=()=>{

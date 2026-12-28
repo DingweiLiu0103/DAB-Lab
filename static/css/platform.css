@@ -1,28 +1,57 @@
 @media screen {
   #rail{background:color-mix(in srgb,var(--wash) 60%,var(--surface))}
-  #rail .rail-brand{padding:14px 13px 14px 20px}
+  #rail .rail-brand{padding:14px 13px 14px 17px}
   #rail .brand-name.latin-title{font-size:21px}
   #rail .rail-body{padding:2px 12px 12px;gap:0;overscroll-behavior:contain}
-  #rail #workspace-nav{gap:0;margin:0}
-  #workspace-nav .nav-group{flex:none;display:grid;gap:1px;min-width:0}
-  #rail #workspace-nav a{font-size:.94rem;letter-spacing:.01em;font-weight:500;min-height:clamp(31px,calc(5vh - 11px),42px);gap:11px;border-radius:8px;padding:4px 12px}
-  #rail #workspace-nav a:hover{background:var(--surface)}
+  #rail #workspace-nav{gap:4px;margin:0;justify-content:flex-start}
+  #workspace-nav .nav-group{flex:none;min-width:0}
+  #rail #workspace-nav :is(a,.nav-caption){
+    display:flex;align-items:center;justify-content:flex-start;position:relative;gap:10px;width:100%;
+    min-height:42px;padding:5px 10px;border:0;border-radius:8px;background:none;
+    font:500 .94rem/1.4 var(--ui);letter-spacing:.01em;text-align:left;white-space:normal;color:var(--secondary)
+  }
+  #rail #workspace-nav :is(a,.nav-caption):hover{background:var(--surface);color:var(--accent)}
   #rail #workspace-nav a.active{font-weight:600;color:var(--accent);background:var(--soft)}
-  #rail #workspace-nav a svg{width:17px;height:17px}
-  #rail #workspace-nav .nav-caption{display:flex;align-items:center;justify-content:space-between;padding:0 6px 0 12px;min-height:clamp(28px,3.5vh,44px);margin-top:4px;color:var(--muted);font-size:.8rem;font-weight:550}
-  #rail .nav-caption button{display:grid;place-items:center;border:0;color:var(--secondary);background:none;border-radius:6px;padding:5px}
-  #rail .nav-caption button:hover{background:var(--soft);color:var(--accent)}
-  #rail #job-pending{margin-left:auto;color:var(--on-primary);background:var(--primary);font-size:12px;border-radius:12px;padding:1px 6px}
+  #rail #workspace-nav svg,#rail .rail-links svg{width:20px;height:20px;flex:none}
+  #rail #workspace-nav .nav-caption svg:last-child{width:15px;height:15px;margin-left:auto}
+  #rail .nav-caption[aria-expanded=true] svg:last-child{transform:rotate(90deg)}
+  #rail #workspace-nav .nav-group:has(a.active) .nav-caption{color:var(--accent);font-weight:600}
+  #rail #workspace-nav .nav-panel:not([hidden]){display:grid;gap:2px}
+  #rail #workspace-nav .nav-panel a{min-height:36px;font-size:.89rem;padding-left:40px}
+  #rail #workspace-nav .nav-panel a svg{display:none}
+  #rail .nav-panel-heading{display:flex;align-items:center;justify-content:space-between;margin:0 4px 5px 10px;min-height:28px}
+  #rail .nav-panel-heading strong{font:600 14px/1.4 var(--ui)}
+  #rail .nav-panel-heading button{display:grid;place-items:center;border:0;color:var(--secondary);background:none;border-radius:6px;padding:5px}
+  #rail .nav-panel-heading button:hover{background:var(--soft);color:var(--accent)}
+  #rail :is(#job-pending,.nav-caption b){margin-left:auto;color:var(--on-primary);background:var(--primary);font:600 12px/18px var(--ui);border-radius:12px;padding:0 5px}
+  #rail .nav-caption[aria-expanded=true] b{display:none}
+  body:not(.rail-closed) #rail .nav-panel-heading{display:none}
+  body:not(.rail-closed) #rail .nav-panel-heading:has(button){display:flex;position:absolute;right:30px;top:6px;margin:0}
+  body:not(.rail-closed) #rail .nav-panel-heading strong{display:none}
+  body:not(.rail-closed) #rail .nav-group{position:relative}
+  body:not(.rail-closed) #rail #workspace-nav .nav-group:has(.nav-panel-heading button) .nav-caption[aria-expanded=true]{padding-right:60px}
+  body:not(.rail-closed) #rail #workspace-nav .nav-caption svg:last-child{position:absolute;right:10px}
+  body:not(.rail-closed) #rail #workspace-nav .nav-caption{padding-right:32px}
   .rail-history{padding:0 12px;color:var(--muted);font-size:.88rem;margin:8px 0 0}
   .rail-history summary{padding-block:9px}
   .rail-history #rail-list{max-height:225px}
-  #rail .rail-footer{padding:6px 12px 10px;background:transparent}
-  #rail .rail-links{display:flex;align-items:center;gap:6px}
-  #rail .rail-links .icon-button{min-height:34px;font-size:.88rem}
-  #rail .rail-links .project-link{width:36px;flex:none;justify-content:center;padding:0}
-  #rail .rail-links .project-link span{display:none}
-  #rail .account-menu summary.icon-button{background:var(--surface);border:1px solid var(--line);margin-top:4px;min-height:38px}
-  #rail #account-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #rail .rail-footer{padding:8px 10px;background:transparent}
+  #rail .rail-links{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+  #rail .rail-links .icon-button{
+    position:relative;display:flex;align-items:center;flex-direction:column;justify-content:center;
+    width:100%;min-height:52px;gap:4px;margin:0;padding:0;border:0;border-radius:8px;
+    background:transparent;color:var(--secondary);font:500 12px/16px var(--ui);letter-spacing:0
+  }
+  #rail .rail-links .icon-button:is(:hover,:focus-visible),#rail .rail-links details[open] summary{background:var(--soft);color:var(--accent)}
+  .rail-closed #rail #workspace-nav [data-short]::before{content:attr(data-short);order:1}
+  html:lang(en) .rail-closed #rail #workspace-nav [data-short]::before{content:attr(data-en);font-size:11px}
+  #rail .rail-links .icon-button::before{
+    position:absolute;bottom:calc(100% + 5px);left:50%;transform:translateX(-50%);z-index:3;
+    padding:5px 9px;border-radius:6px;white-space:nowrap;pointer-events:none;
+    color:var(--surface);background:var(--ink);font:500 13px/18px var(--ui)
+  }
+  #rail .rail-links:not(:has(details[open])) .icon-button:focus-visible::before{content:attr(data-short)}
+  html:lang(en) #rail .rail-links:not(:has(details[open])) .icon-button:focus-visible::before{content:attr(data-en)}
   #rail .rail-footer .sync-state:empty{display:none}
   #rail .rail-footer .sync-state:not(:empty){margin:0;overflow-wrap:anywhere}
   #rail .rail-footer .sync-state .text-btn{font-size:13px;text-align:left}
@@ -123,23 +152,56 @@
   .studio progress::-webkit-progress-bar{background:var(--track);border-radius:6px}
   .studio progress::-webkit-progress-value{background:var(--accent);border-radius:6px}
 }
+@media screen and (hover:hover){
+  #rail .rail-links:not(:has(details[open])) .icon-button:hover::before{content:attr(data-short)}
+  html:lang(en) #rail .rail-links:not(:has(details[open])) .icon-button:hover::before{content:attr(data-en)}
+}
 @media screen and (min-width:1100px){
-  .rail-closed #rail .rail-brand{padding:12px 5px}
-  .rail-closed #rail .brand-name.latin-title{font-size:12px}
-  .rail-closed #rail #workspace-nav a{justify-content:center;padding-inline:0}
-  .rail-closed #rail #workspace-nav .nav-caption{min-height:0;height:1px;margin:7px 8px;border-top:1px solid var(--line)}
-  .rail-closed #rail :is(.nav-caption button,.rail-history,.rail-links .project-link){display:none}
-  .rail-closed #rail .rail-links .icon-button{justify-content:center}
+  .rail-closed #rail .rail-links .icon-button::before{left:calc(100% + 12px);bottom:50%;transform:translateY(50%)}
+  body:not(.rail-closed) #rail .rail-body{padding-inline:8px}
+  body:not(.rail-closed) #rail .rail-brand{padding:0 8px 0 13px;min-height:var(--bar-height);flex:none}
+  body:not(.rail-closed) #rail .rail-footer{padding-inline:4px}
+  body:not(.rail-closed) #rail .rail-links{gap:2px}
+  .rail-closed #rail .rail-brand{padding:0 0 5px;gap:0}
+  .rail-closed #rail .brand{height:var(--bar-height);justify-content:center;flex:none}
+  .rail-closed #rail .brand-wordmark{display:none}
+  .rail-closed #rail .rail-body{padding:0 5px 6px;scrollbar-width:none}
+  .rail-closed #rail{--rail-item-height:clamp(52px,6.85vh,60px);--rail-label-height:20px;--rail-gap:4px}
+  .rail-closed #rail :is(#workspace-nav,.rail-links){gap:var(--rail-gap)}
+  .rail-closed #rail #workspace-nav [data-short]{
+    flex-direction:column;justify-content:center;padding:0;gap:4px;min-height:var(--rail-item-height);
+    font:500 12px/16px var(--ui);letter-spacing:0
+  }
+  .rail-closed #rail #workspace-nav .nav-caption svg:last-child,.rail-closed #rail .rail-history{display:none}
+  .rail-closed #rail #workspace-nav :is(.nav-group:has(a.active) .nav-caption,[aria-expanded=true],a.active){
+    color:var(--accent);background:var(--soft)
+  }
+  .rail-closed #rail .nav-caption b{position:absolute;top:1px;right:0;min-width:16px;padding:0 4px;text-align:center;font-size:11px;line-height:16px}
+  .rail-closed #rail #workspace-nav .nav-panel{
+    position:fixed;left:calc(var(--rail) + 5px);z-index:2;width:236px;max-height:calc(100dvh - 16px);
+    overflow:auto;padding:9px;background:var(--surface);border:1px solid var(--line);border-radius:11px;
+    box-shadow:0 6px 24px #11284c1f
+  }
+  .rail-closed #rail #workspace-nav .nav-panel a{padding-left:10px;min-height:40px}
+  .rail-closed #rail #workspace-nav .nav-panel a svg{display:block;width:18px;height:18px}
+  .rail-closed #rail #workspace-nav .nav-panel a:hover{background:var(--wash)}
+  .rail-closed #rail #workspace-nav .nav-panel span:not([hidden]){display:block}
+  .rail-closed #rail .rail-footer{padding:5px}
+  .rail-closed #rail .rail-links{grid-template-columns:1fr}
+  /* Match the space below a menu label without reserving a missing label row. */
+  .rail-closed #rail .rail-links .icon-button{min-height:max(32px,calc(var(--rail-item-height) - var(--rail-label-height)))}
+  .rail-closed #rail .rail-footer .sync-state:not(:empty){flex-direction:column}
   body:has(#workspace-nav [data-nav=experiments]) #main .heading-actions [data-action=new]{display:inline-flex}
 }
 @media screen and (max-height:820px) and (min-width:1100px){
-  #rail .rail-brand{padding-block:10px}
-  #rail #workspace-nav a{min-height:30px;font-size:.91rem}
-  #rail #workspace-nav .nav-caption{min-height:27px;margin-top:2px}
-  #rail .rail-footer{padding-block:2px 7px}
+  #rail #workspace-nav :is(a,.nav-caption){min-height:38px;font-size:.91rem}
 }
 @media screen and (max-width:1099px){
-  #rail #workspace-nav a{min-height:40px}
+  #rail #workspace-nav :is(a,.nav-caption),#rail #workspace-nav .nav-panel a{min-height:44px}
+}
+@media screen and (min-width:1100px) and (max-height:639px){
+  .rail-closed #rail{--rail-item-height:36px;--rail-label-height:0px}
+  .rail-closed #rail #workspace-nav [data-short]::before{display:none}
 }
 @media screen and (max-width:820px){
   .overview-body{grid-template-columns:minmax(0,1fr)}

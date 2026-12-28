@@ -1,0 +1,66 @@
+/* The native console and batch history share one header and a persistent frame. */
+@media screen{
+  body:has(#etl .etl-console){--workspace-pad:0px}
+  main#main:has(#etl .etl-console){width:auto;padding:0}
+  #main>.heading:has(+ #etl .etl-console){position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  #etl:has(.etl-console){display:flex;flex-direction:column;gap:0;background:var(--surface)}
+  #etl:has(.etl-console:not([hidden])),#etl.etl-wide{height:100dvh}
+  #etl.etl-wide{position:fixed;inset:0;z-index:45;overflow:auto}
+  body:has(.etl-wide){overflow:hidden}
+  #etl:has(.etl-console) #etl-batches{padding:clamp(14px,2vw,32px)}
+  .etl-switch,.etl-tools,.etl-project summary,.etl-binding,.etl-trace,.etl-frame-error{
+    display:flex;align-items:center;min-width:0;gap:14px
+  }
+  .etl-switch{flex:none;border-bottom:1px solid var(--line);padding:0 18px 0 22px}
+  #etl-workflows{border:0;background:none;font-size:1.14rem;font-weight:600;padding:0 6px 0 0;height:44px}
+  #etl-workflows[aria-pressed=false]{color:var(--accent)}
+  #etl-workflows[aria-pressed=false]::before{content:"← ";font-weight:400}
+  .etl-tools{height:auto;flex:1;gap:clamp(10px,1.65vw,30px);overflow-x:auto;scrollbar-width:thin;font-size:1rem}
+  .etl-tools button{
+    align-self:stretch;flex:none;min-height:var(--bar-height);white-space:nowrap;
+    padding:3px 3px 0;border:0;border-bottom:3px solid transparent;background:none;color:var(--secondary);font-weight:500
+  }
+  .etl-tools button:hover,.etl-project summary:hover,.etl-project[open] summary{color:var(--accent)}
+  .etl-tools button[aria-pressed=true]{color:var(--accent);border-color:var(--accent);font-weight:650}
+  .etl-tools button:focus-visible{outline-offset:-3px}
+  .etl-project{position:relative;flex:none}
+  .etl-project summary{gap:9px;min-height:38px;color:var(--secondary);font-weight:500}
+  .etl-project summary svg{color:var(--accent)}
+  .etl-project>div{
+    position:absolute;z-index:4;top:calc(100% + 6px);right:0;width:min(340px,100vw - 86px);display:grid;gap:6px;
+    color:var(--secondary);padding:16px;background:var(--surface);border:1px solid var(--line);
+    border-radius:8px;box-shadow:0 8px 24px #0b162219;overflow-wrap:anywhere
+  }
+  #etl-expand[aria-pressed=true]{color:var(--accent);background:var(--soft)}
+  .etl-console{display:flex;flex-direction:column;flex:1;min-height:0;overflow:auto}
+  .etl-viewport{flex:1;min-height:340px;overflow:auto}
+  .etl-viewport iframe{display:block;width:100%;height:100%;border:0}
+  .etl-binding,.etl-trace,.etl-frame-error{
+    flex-wrap:wrap;gap:6px 16px;padding:8px 18px;border-bottom:1px solid var(--line);
+    background:var(--wash);font-size:.92rem;overflow-wrap:anywhere
+  }
+  #etl .etl-binding select{width:auto;max-width:min(100%,325px);text-overflow:ellipsis}
+  .etl-binding>span,.etl-trace span{flex:1 1 200px;color:var(--secondary)}
+  .etl-quick{display:flex;align-items:center;gap:14px;margin-inline-start:auto}
+  .etl-quick .text-btn{min-height:42px}
+}
+@media screen and (max-width:1240px){
+  .etl-project summary span{display:none}
+}
+@media screen and (max-width:1099px){
+  #main:has(#etl .etl-console){margin:0}
+  .rail-closed:has(#etl .etl-console) #rail-open{top:7px;left:10px;border:0;background:none}
+  #etl:not(.etl-wide) .etl-switch{padding-left:64px}
+}
+@media screen and (max-width:760px){
+  .etl-switch{flex-wrap:wrap;padding:0 12px;gap:0 10px;min-height:56px}
+  #etl-workflows{margin-right:auto;height:56px}
+  .etl-project summary,#etl-expand{width:44px;justify-content:center}
+  .etl-tools{order:1;flex:1 0 100%;gap:18px}
+  .etl-tools button{min-height:44px}
+  #etl:not(.etl-wide) .etl-switch{padding:0 12px}
+  #etl:not(.etl-wide) #etl-workflows{margin-left:48px}
+  .etl-binding,.etl-trace{padding:8px 12px}
+  #etl .etl-binding select{width:100%;max-width:100%}
+  .etl-quick{flex-wrap:wrap;gap:4px 12px}
+}
