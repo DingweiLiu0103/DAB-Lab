@@ -67,19 +67,19 @@
 <a id="demo"></a>
 ## 独立演示
 
-使用 Docker Compose 和一个未使用的项目名、端口。下面的 PowerShell 命令在仓库根目录执行。首次构建会下载海豚、PostgreSQL、Java 和约 500 MB 的 SeaTunnel 发行包，并校验发行包和连接器摘要。含训练入口的示例需要 CPU 训练镜像。
+示例使用 Compose 项目 `data-forge`。如该名称已被其他工作区使用，请先更换项目名和端口，避免共用工作区与密钥卷。下面的 PowerShell 命令在仓库根目录执行。首次构建会下载海豚、PostgreSQL、Java 和约 500 MB 的 SeaTunnel 发行包，并校验发行包和连接器摘要。含训练入口的示例需要 CPU 训练镜像。
 
 ```powershell
 $env:DATAFORGE_PORT = '8773'
 $env:DATAFORGE_DOLPHIN_UI_PORT = '8775'
 $env:DATAFORGE_TRAINING_ORIGIN = ''
 $env:DATAFORGE_PLATFORM_ORIGIN = ''
-$demo = @('-p','dab-etl-demo','-f','compose.yaml','-f','compose.training.yaml','-f','compose.etl-demo.yaml','-f','compose.dolphin.yaml')
+$demo = @('-p','data-forge','-f','compose.yaml','-f','compose.training.yaml','-f','compose.etl-demo.yaml','-f','compose.dolphin.yaml')
 docker compose @demo up -d --build --wait --wait-timeout 180
 docker compose @demo ps -a
 ```
 
-打开[演示工作台](http://127.0.0.1:8773/#etl)。新工作区按[首次登录说明](docker.md)创建管理员。Docker 登录框需要粘贴一次性初始化码。使用同一个 `$demo` 指定演示项目，不要从默认项目读取。可在本机 PowerShell 直接复制到剪贴板，粘贴后清空剪贴板，不要把初始化码写入日志或聊天。
+打开[演示工作台](http://127.0.0.1:8773/#etl)。新工作区按[首次登录说明](docker.md)创建管理员。Docker 登录框需要粘贴一次性初始化码。使用同一个 `$demo` 指定演示项目和完整配置。可在本机 PowerShell 直接复制到剪贴板，粘贴后清空剪贴板，不要把初始化码写入日志或聊天。
 
 ```powershell
 docker compose @demo exec -T web cat /var/lib/dab/setup-code.txt | Set-Clipboard

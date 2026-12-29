@@ -14,11 +14,11 @@ function checkDefaults(){
   const spec=JSON.parse(execFileSync('docker',['compose','-f','compose.yaml','config','--format','json'],{
     encoding:'utf8',windowsHide:true,env,timeout:30000
   }));
-  assert.equal(spec.name,'dataforge');
+  assert.equal(spec.name,'data-forge');
   assert.ok(spec.services.web&&!spec.services.web.container_name);
-  assert.equal(spec.volumes.workspace.name,'dataforge_workspace');
-  assert.equal(spec.volumes['model-keys'].name,'dataforge_model-keys');
-  assert.equal(spec.networks.default.name,'dataforge_default');
+  assert.equal(spec.volumes.workspace.name,'data-forge_workspace');
+  assert.equal(spec.volumes['model-keys'].name,'data-forge_model-keys');
+  assert.equal(spec.networks.default.name,'data-forge_default');
   // Resolve old project names without starting or touching an existing deployment.
   delete env.DATAFORGE_PORT;
   env.DAB_PORT='18791';

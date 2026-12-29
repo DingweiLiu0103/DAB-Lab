@@ -1,6 +1,6 @@
 # Keep the project identity stable when the source folder is renamed.
 # Compose derives <project>-web-1 and separate volumes for every -p override.
-name: dataforge
+name: data-forge
 
 services:
   web:

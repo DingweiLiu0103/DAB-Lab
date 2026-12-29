@@ -18,7 +18,7 @@
 - **Python 包**　新代码从 `dataforge` 导入，模块命令示例为 `python -m dataforge.reports.demo --help`。`dab/` 仅兼容旧导入与模块命令，业务实现放在 `dataforge/`，确保新旧入口共享同一份运行状态。
 - **运行配置**　新配置使用 `DATAFORGE_*`。Python 通过 [dataforge/env.py](dataforge/env.py) 读取，优先使用新变量，未设置时兼容旧 `DAB_*`。外部数据库目录用 `DATAFORGE_HOME`，旧名为 `DAB_LAB_HOME`。
 - **历史兼容**　保留已有数据库、报告协议标识、浏览器存储键和官方 DataAgentBench（DAB）基准标识。不要对 `DAB` 或 `dab` 做全局替换。
-- **部署迁移**　新安装默认 Compose 项目名为 `dataforge`。升级沿用实际项目名、数据卷和挂载路径。若已有工作区意外出现初始化页面，先核对项目名和卷，详见[迁移说明](docs/docker.md#upgrade-dataforge)。
+- **部署迁移**　新安装默认 Compose 项目名为 `data-forge`。升级沿用实际项目名、数据卷和挂载路径。若已有工作区意外出现初始化页面，先核对项目名和卷，详见[迁移说明](docs/docker.md#upgrade-dataforge)。
 
 ## 启动隔离工作台
 
@@ -36,7 +36,7 @@ $env:DATAFORGE_DATA_DIR = Join-Path (Get-Location) '.runtime/dev'
 
 浏览器打开 [本地开发工作台](http://127.0.0.1:8771/)。在页面选择当前工作区生成的 `setup-code.txt`。`/healthz` 检查服务，`/demo` 提供免登录的模拟报告。不要把一次性码或凭据写入测试输出。
 
-保留 Compose 自动命名。默认项目的 `web` 服务容器为 `dataforge-web-1`。测试或并行部署时同时换项目名和端口，例如设置 `$env:DATAFORGE_PORT = '8772'` 后运行 `docker compose -p dataforge-dev up -d --build --wait`。后续管理命令沿用同一项目名。工作区和模型密钥分别存放在两个命名卷。切勿删除正在使用的卷。[部署和备份](docs/docker.md)
+保留 Compose 自动命名。默认项目的 `web` 服务容器为 `data-forge-web-1`。测试或并行部署时同时换项目名和端口，例如设置 `$env:DATAFORGE_PORT = '8772'` 后运行 `docker compose -p dataforge-dev up -d --build --wait`。后续管理命令沿用同一项目名。工作区和模型密钥分别存放在两个命名卷。切勿删除正在使用的卷。[部署和备份](docs/docker.md)
 
 已有工作区升级时保留实际 Compose 项目名、卷与网络配置。记录镜像版本，备份配置和数据后完整启动项目。核对工作区、登录、调度和重启恢复。破坏性回归仅在临时卷运行。主机地址、凭据及专用部署说明保留在本机。
 

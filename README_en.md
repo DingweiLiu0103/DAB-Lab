@@ -69,7 +69,7 @@ cd data-forge
 
 **Upgrading an existing workspace?** Keep the previous Compose project name (for example, `-p dab-lab`) and back up its volumes before upgrading. The new default points to separate volumes. See the [migration guide](docs/docker.md#upgrade-dataforge).
 
-Choose **one** of the following commands. Both configurations use the same web interface and the default Compose project `dataforge`.
+Choose **one** of the following commands. Both configurations use the same web interface and the default Compose project `data-forge`.
 
 **Training and evaluation** — Start the web service and CPU worker with Docker Compose v2.
 

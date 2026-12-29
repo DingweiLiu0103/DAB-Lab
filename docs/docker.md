@@ -10,14 +10,14 @@
 ## 从 DAB Lab 升级
 
 1. 在原部署目录运行 `docker compose ls -a`，核对实际项目名、配置文件顺序和卷。等正式实验完成并备份工作区、模型密钥、训练数据及已有扩展卷。原实验与报告仍可查阅。源码指纹变更后，中断实验需要复制配置重新运行。
-2. 在部署目录现有的 `.env` 中保留或添加 `COMPOSE_PROJECT_NAME=dab-lab`（以实际旧项目名为准），也可每次使用 `-p 原项目名`。已有 `dab-etl-demo`、`dab-ubuntu-test` 继续用各自项目名，保留原有全部配置文件和服务。无需改卷名或复制密钥。若登录页意外要求初始化，先检查项目名和卷，避免误建新工作区。
+2. 在部署目录现有的 `.env` 中保留或添加 `COMPOSE_PROJECT_NAME=dab-lab`（以实际旧项目名为准），也可每次使用 `-p 原项目名`。旧项目（包括 `dataforge`）在迁移前沿用原名。若统一改为 `data-forge`，先停写并备份全部卷，再将同一批数据恢复到 `data-forge_` 前缀的空卷，保留文件属主和权限。比对通过后再切换项目名、更新挂载和续期脚本并启动完整服务。保留旧卷用于回退。若登录页意外要求初始化，先检查项目名和卷，避免误建新工作区。
 3. 用原配置组合运行 `docker compose config --services` 与 `docker compose config --volumes` 核对服务、卷，再按原部署流程完整构建、启动并检查 `docker compose ps -a`。确认原账号、历史报告和模型连接可用。回退时沿用相同的项目名、卷和旧版镜像，保留原配置备份。
 4. 新命令使用 `python -m dataforge.reports.demo` 等入口。旧 `python -m dab.reports.demo` 仍可用。运行变量将 `DAB_` 前缀换为 `DATAFORGE_`，例如 `DAB_DATA_DIR` 改为 `DATAFORGE_DATA_DIR`。外部数据库目录从 `DAB_LAB_HOME` 改为 `DATAFORGE_HOME`。同一项请只配置一个名称，应用优先读取新名称。Compose 的端口等参数兼容旧变量。
 5. 容器内源码目录为 `/opt/dataforge`，保留 `/opt/dab` 兼容链接。卷挂载点、UID、数据库、会话与报告格式保持不变。旧版外部助手配置仍可连接，新导出的 MCP 配置使用 `dataforge` 作为服务名。
 
 ## 项目和容器命名
 
-默认项目名为 `dataforge`，服务名为 `web`。Compose 生成容器 `dataforge-web-1`、镜像 `dataforge-web`、网络 `dataforge_default` 和命名卷 `dataforge_workspace`、`dataforge_model-keys`。移动源码目录不会改变默认项目名。没有设置全局固定的 `container_name`，同一台机器可以运行多个实例。
+默认项目名为 `data-forge`，服务名为 `web`。Compose 生成容器 `data-forge-web-1`、镜像 `data-forge-web`、网络 `data-forge_default` 和命名卷 `data-forge_workspace`、`data-forge_model-keys`。移动源码目录不会改变默认项目名。没有设置全局固定的 `container_name`，同一台机器可以运行多个实例。
 
 项目名也决定使用哪组数据卷。旧版若按目录名部署过，请先在原目录用原配置执行 `docker compose ls -a` 和 `docker compose ps -a`，记下原项目名。确认没有运行中的实验并备份两卷后，用旧配置执行 `docker compose -p 原项目名 down` 保留卷。换用新配置时在所有命令加 `-p 原项目名` 即可复用旧卷。若直接改用新的项目名，平台会使用另一组卷，看起来像全新工作区。
 
