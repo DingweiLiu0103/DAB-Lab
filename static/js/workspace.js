@@ -1,5 +1,5 @@
 // Workspace identity. Only normalized PNG pixels and plain text are persisted.
-const BRAND_DEFAULT = Object.freeze({name:'DAB Lab', logo:''});
+const BRAND_DEFAULT = Object.freeze({name:'DataForge', logo:''});
 const BRAND_KEY = 'dab-lab.identity.v1';
 const DEFAULT_SYMBOL = '<img src="/logo.png" alt="">';
 let identity=BRAND_DEFAULT;

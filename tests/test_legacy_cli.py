@@ -13,11 +13,11 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-from dab import storage
-from dab.etl import ledger
-from dab.platform import legacy
-from dab.training.queue import Queue
-from dab.web.auth import Accounts
+from dataforge import storage
+from dataforge.etl import ledger
+from dataforge.platform import legacy
+from dataforge.training.queue import Queue
+from dataforge.web.auth import Accounts
 
 
 class LegacyCommandTests(unittest.TestCase):
@@ -32,9 +32,9 @@ class LegacyCommandTests(unittest.TestCase):
     def command(self, *args):
         runtime = self.root / 'unused_runtime'
         result = subprocess.run(
-            [sys.executable, '-S', '-m', 'dab.platform.legacy', *args],
+            [sys.executable, '-S', '-m', 'dataforge.platform.legacy', *args],
             cwd=Path(__file__).resolve().parents[1],
-            env=dict(os.environ, PYTHONUTF8='1', DAB_DATA_DIR=str(runtime)),
+            env=dict(os.environ, PYTHONUTF8='1', DATAFORGE_DATA_DIR=str(runtime)),
             capture_output=True,
             encoding='utf-8',
             timeout=15,

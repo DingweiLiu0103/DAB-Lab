@@ -6,7 +6,7 @@ const {execFileSync}=require('node:child_process');
 const {createServer}=require('node:net');
 const assert=require('node:assert/strict');
 const {chromium}=require('playwright');
-const project='dab-lab-qa-'+randomUUID().replaceAll('-','').slice(0,12);
+const project='dataforge-qa-'+randomUUID().replaceAll('-','').slice(0,12);
 
 function checkDefaults(){
   const env={...process.env};
@@ -14,11 +14,24 @@ function checkDefaults(){
   const spec=JSON.parse(execFileSync('docker',['compose','-f','compose.yaml','config','--format','json'],{
     encoding:'utf8',windowsHide:true,env,timeout:30000
   }));
-  assert.equal(spec.name,'dab-lab');
+  assert.equal(spec.name,'dataforge');
   assert.ok(spec.services.web&&!spec.services.web.container_name);
-  assert.equal(spec.volumes.workspace.name,'dab-lab_workspace');
-  assert.equal(spec.volumes['model-keys'].name,'dab-lab_model-keys');
-  assert.equal(spec.networks.default.name,'dab-lab_default');
+  assert.equal(spec.volumes.workspace.name,'dataforge_workspace');
+  assert.equal(spec.volumes['model-keys'].name,'dataforge_model-keys');
+  assert.equal(spec.networks.default.name,'dataforge_default');
+  // Resolve old project names without starting or touching an existing deployment.
+  delete env.DATAFORGE_PORT;
+  env.DAB_PORT='18791';
+  const legacy=()=>JSON.parse(execFileSync('docker',[
+    'compose','-p','dab-lab','-f','compose.yaml','-f','compose.training.yaml','config','--format','json'
+  ],{encoding:'utf8',windowsHide:true,env,timeout:30000}));
+  const upgrade=legacy();
+  for(const volume of ['workspace','model-keys','training']){
+    assert.equal(upgrade.volumes[volume].name,'dab-lab_'+volume);
+  }
+  assert.equal(upgrade.services.web.environment.DATAFORGE_PORT,'18791');
+  env.DATAFORGE_PORT='18792';
+  assert.equal(legacy().services.web.ports[0].published,'18792');
 }
 
 async function freePort(){
@@ -41,7 +54,7 @@ function startModel(compose){
     '  assert self.headers.get("Authorization")=="Bearer fixture-only-container"',
     '  data=json.loads(self.rfile.read(int(self.headers["Content-Length"])))',
     '  assert "private-row" not in str(data)',
-    '  if "DAB_LAB_ASSISTANT" in data["messages"][0]["content"]:',
+    '  if "DATAFORGE_ASSISTANT" in data["messages"][0]["content"]:',
     '   assert "DeepSeek Harness" in data["messages"][0]["content"]',
     '   assert "lab_catalog" in [t["function"]["name"] for t in data["tools"]]',
     '   if data["messages"][-1]["role"]=="tool":',
@@ -72,7 +85,7 @@ async function test(){
   checkDefaults();
   const port=String(await freePort()), base='http://127.0.0.1:'+port;
   const compose=(...args)=>execFileSync('docker',['compose','-f','compose.yaml','-p',project,...args],{
-    encoding:'utf8',windowsHide:true,env:{...process.env,DAB_PORT:port},timeout:600000,
+    encoding:'utf8',windowsHide:true,env:{...process.env,DATAFORGE_PORT:port},timeout:600000,
     stdio:['ignore','pipe','inherit']
   }).trim();
   const run=(...args)=>compose('exec','-T','web',...args);
@@ -83,10 +96,10 @@ async function test(){
     assert.equal(compose('ps','--format','{{.Name}}','web'),project+'-web-1');
     assert.equal(run('id','-u'),'10001');
     assert.ok(compose('port','web',port).includes('127.0.0.1:'+port));
-    run('python','-c','from dab.datasets import official_dab as d;d.verify_sources()');
+    run('python','-c','from dataforge.datasets import official_dab as d;d.verify_sources()');
     run('python','-m','pip','check');
     const code=run('cat','/var/lib/dab/setup-code.txt');
-    browser=await chromium.launch({channel:process.env.DAB_CHROME_CHANNEL||'chrome'});
+    browser=await chromium.launch({channel:process.env.DATAFORGE_CHROME_CHANNEL||'chrome'});
     const page=await browser.newPage();
     page.setDefaultTimeout(15000);
     const issues=[];
@@ -146,7 +159,7 @@ async function test(){
     assert.equal(state.models[0].name,'Container sample');
     assert.ok(!JSON.stringify(state).includes('fixture-only-container'));
     run('python','-c',[
-      "from dab import storage as s",
+      "from dataforge import storage as s",
       "from pathlib import Path",
       "key = Path('/var/lib/dab-keys/models.key')",
       "assert key.stat().st_mode & 0o077 == 0",
@@ -192,13 +205,13 @@ async function test(){
     assert.deepEqual(issues,[]);
     console.log('PASS Docker CSV persistence, blind author call, local SQL grading and paired experiment');
     console.log('PASS Docker health, published loopback port, public data, sign-in, encrypted storage and recreation');
-    if(process.env.DAB_TEST_RESTORE==='1'){
+    if(process.env.DATAFORGE_TEST_RESTORE==='1'){
       await page.close();
       await require('./restore.cjs')({project,port,browser,password,experiment,draft:draft.id,startModel});
     }
   }finally{
     try{await browser?.close();}finally{
-      if(process.env.DAB_TEST_RESTORE==='1'){
+      if(process.env.DATAFORGE_TEST_RESTORE==='1'){
         compose('-f','compose.training.yaml','down','--volumes','--rmi','local');
       }else compose('down','--volumes','--rmi','local');
     }

@@ -12,12 +12,12 @@ from unittest.mock import patch
 
 from openpyxl import Workbook
 
-from dab import storage as s
-from dab.datasets import catalog
-from dab.evaluation import engine, experiments, grading
-from dab.models import client
-from dab.reports import analysis_report
-from dab.scenarios import agent, bridge, exchange, questions, tables, verification, workshop
+from dataforge import storage as s
+from dataforge.datasets import catalog
+from dataforge.evaluation import engine, experiments, grading
+from dataforge.models import client
+from dataforge.reports import analysis_report
+from dataforge.scenarios import agent, bridge, exchange, questions, tables, verification, workshop
 from tests import test_auth
 
 TEXT = dict(title='工单路由', kind='text', quantity=1, brief='private-note')
@@ -46,7 +46,7 @@ def model_reply(data):
 class ScenarioTests(unittest.TestCase):
     def setUp(self):
         self.enterContext(patch.object(s, 'DATA', Path(self.enterContext(tempfile.TemporaryDirectory()))))
-        self.enterContext(patch.dict(os.environ, {'DAB_API_KEY': 'fixture-only'}))
+        self.enterContext(patch.dict(os.environ, {'DATAFORGE_API_KEY': 'fixture-only'}))
         s.seed()
         s.put('models', {**s.get('models', 'default'), 'id': 'candidate', 'model': 'model-b', 'name': 'B'})
 

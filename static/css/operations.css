@@ -15,7 +15,10 @@
 .ops-tabs button{cursor:pointer;background:transparent;color:var(--muted);font-weight:550;border:0;border-bottom:2px solid transparent;padding:12px}
 .ops-tabs button[aria-pressed=true]{color:var(--accent);border-bottom-color:currentColor}
 .ops-meter,.ops-item,.ops-check{padding:14px 0;border-top:1px solid var(--line)}
-.ops-meter svg{width:100%;height:32px;margin-top:6px;display:block;background:var(--wash);border-radius:4px}
+.ops-meter{display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.ops-meter .resource-dial{width:74px}
+.ops-history{min-width:0;flex:1 1 105px;overflow-wrap:anywhere}
+.ops-history svg{width:100%;height:32px;margin-top:6px;display:block;background:var(--wash);border-radius:4px}
 .ops-meter polyline{stroke:var(--accent);stroke-width:2;fill:none;vector-effect:non-scaling-stroke}
 #ops-stats>small{display:block;overflow-wrap:anywhere}
 #ops-stats,#ops-list,#ops-results,#ops-term-tabs{margin-top:16px}
@@ -39,7 +42,8 @@
 #ops.ops-expanded .ops-layout{grid-template-columns:minmax(0,1fr)}
 #ops.ops-expanded #ops-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px}
 #ops.ops-expanded #ops-stats>b,#ops.ops-expanded #ops-stats>small{grid-column:1/-1}
-#ops.ops-expanded .ops-meter svg{height:84px}
+#ops.ops-expanded .ops-history svg{height:84px}
+#ops.ops-expanded .resource-dial{width:110px}
 @media(max-width:1000px){
   .ops-layout{grid-template-columns:minmax(0,1fr)}
   #ops-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:16px}

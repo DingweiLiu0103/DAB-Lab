@@ -8,10 +8,80 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 from urllib.parse import urlsplit
 
-from dab.web import dolphin_ui as ui
+from dataforge.web import dolphin_ui as ui
 
 
 class ConsoleTests(unittest.TestCase):
+    def test_gateway_objects_must_belong_to_current_project(self):
+        from dataforge.web import dolphin_scope
+
+        client = Mock(project=42)
+        protected = {123}
+        prefix = 'projects/42/'
+
+        def owned(method, path, params=None):
+            return dolphin_scope.owned(client, method, prefix + path, protected, params or {})
+
+        client._request.return_value = dict(id=8, projectCode=34, workflowDefinitionCode=456)
+        self.assertFalse(owned('GET', 'workflow-instances/8/tasks'))
+        self.assertFalse(owned('POST', 'schedules/8/online'))
+        self.assertFalse(
+            dolphin_scope.owned(client, 'GET', 'log/detail', protected, dict(taskInstanceId=['8']))
+        )
+        client._request.return_value = dict(id=8, projectCode=42, workflowDefinitionCode=123)
+        self.assertTrue(owned('GET', 'workflow-instances/8/tasks'))
+        self.assertFalse(owned('PUT', 'schedules/8', dict(workflowDefinitionCode=['456'])))
+        self.assertFalse(
+            owned('POST', 'workflow-definition/batch-copy', dict(targetProjectCode=['42'], codes=['123']))
+        )
+        client._request.return_value = dict(workflowDefinition=dict(code=456, projectCode=42))
+        self.assertTrue(
+            owned('POST', 'workflow-definition/batch-copy', dict(targetProjectCode=['42'], codes=['456']))
+        )
+        self.assertFalse(
+            owned(
+                'POST', 'workflow-definition/batch-copy', dict(targetProjectCode=['42'], codes=['456', '123'])
+            )
+        )
+        self.assertFalse(owned('GET', 'workflow-definition', dict(projectCode=['123'])))
+        self.assertFalse(
+            owned('POST', 'workflow-definition', dict(taskDefinitionJson=['[{"projectCode":33}]']))
+        )
+        self.assertFalse(
+            owned(
+                'POST',
+                'workflow-definition',
+                dict(taskDefinitionJson=['[{"taskParams":{"resourceList":[{"id":3}]}}]']),
+            )
+        )
+        client._request.return_value = dict(
+            workflowDefinition=dict(code=123, projectCode=42), taskDefinitionList=[dict(code=55)]
+        )
+        self.assertFalse(owned('POST', 'workflow-definition', dict(taskDefinitionJson=['[{"code":55}]'])))
+
+    def test_resource_and_instance_scope(self):
+        from dataforge.web import dolphin_scope
+
+        client = Mock(project=42)
+        client._request.return_value = dict(id=8, projectCode=42, workflowDefinitionCode='123')
+        self.assertFalse(
+            dolphin_scope.owned(
+                client, 'POST', 'projects/42/executors/execute', {123}, dict(workflowInstanceId=['8'])
+            )
+        )
+        response = dict(data=[dict(code=42), dict(code=43)])
+        self.assertTrue(dolphin_scope.restrict(response, 'projects/created-and-authed', 42))
+        self.assertEqual(response['data'], [dict(code=42)])
+        for path in ('resources/list', 'data-sources/list'):
+            response = dict(data=[dict(name='private')])
+            self.assertTrue(dolphin_scope.restrict(response, path, 42))
+            self.assertEqual(response['data'], [])
+        self.assertFalse(
+            dolphin_scope.restrict(
+                dict(data=dict(tasks=[dict(projectCode=43)])), 'projects/42/workflow-instances', 42
+            )
+        )
+
     def test_scope(self):
         for path in (
             'access-tokens',
@@ -142,6 +212,40 @@ class GatewayTests(unittest.TestCase):
         self.request('access-tokens', status=403)
         self.request('ui/', headers={'Host': 'other.invalid'}, status=403)
         self.assertEqual(self.calls, [])
+
+    def test_https_console_requires_explicit_matching_host_and_admin_origin(self):
+        web = self.gateway.web
+        web.training_origin = ''
+        web.platform_origin = 'https://lab.example:8773'
+        web.dolphin_origin = ''
+        self.assertIsNone(ui.start(web, '8775'))
+        for origin in ('https://other.example:8775', 'https://lab.example:8773'):
+            web.dolphin_origin = origin
+            with self.assertRaises(ValueError):
+                ui.start(web, '8775')
+        host = f'lab.example:{self.gateway.server_port}'
+        web.dolphin_origin = 'https://' + host
+        self.request('ui/', status=403)
+        route = 'projects/42/workflow-definition'
+        self.request(route, 'POST', {'Host': host, 'Origin': web.platform_origin}, 403)
+        self.request(route, 'POST', {'Host': host, 'Origin': 'http://' + host}, 403)
+        self.request(route, 'POST', {'Host': host, 'Origin': web.dolphin_origin})
+        web.platform_alias = 'https://public.example:8773'
+        web.platform_domain = 'https://domain.example:8773'
+        web.platform_https = 'https://domain.example'
+        domain = f'domain.example:{self.gateway.server_port}'
+        html = self.request('ui/?parent=443', headers={'Host': domain})
+        self.assertIn(b'data-parent-origin="https://domain.example"', html)
+        html = self.request('ui/?parent=443', headers={'Host': host})
+        self.assertIn(b'data-parent="8773" data-parent-origin=""', html)
+        self.request(route, 'POST', {'Host': domain, 'Origin': 'https://' + domain})
+        self.request(route, 'POST', {'Host': domain, 'Origin': web.dolphin_origin}, 403)
+        second = f'public.example:{self.gateway.server_port}'
+        self.request(route, 'POST', {'Host': second, 'Origin': 'https://' + second})
+        self.request(route, 'POST', {'Host': second, 'Origin': web.dolphin_origin}, 403)
+        self.request(route, 'POST', {'Host': host, 'Origin': 'https://' + second}, 403)
+        web.training_origin = web.platform_origin
+        self.assertIsNone(ui.start(web, str(self.gateway.server_port)))
 
     def test_asset_separation_and_created_response(self):
         self.assertIn(b'dab.js', self.request('ui/projects/42/workflow-definition'))

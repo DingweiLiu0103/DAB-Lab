@@ -3,8 +3,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from dab import storage as s
-from dab.evaluation import experiments
+from dataforge import storage as s
+from dataforge.evaluation import experiments
 
 
 class DeleteTests(unittest.TestCase):

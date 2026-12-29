@@ -1,4 +1,4 @@
-"""Start a disposable DAB Lab and local OpenAI-compatible fixture for browser_smoke.cjs."""
+"""Start a disposable DataForge and local OpenAI-compatible fixture for browser_smoke.cjs."""
 
 import base64
 import io
@@ -259,7 +259,7 @@ class Model(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         content = body['messages'][1 if not body.get('stream') else 0]['content']
         self.server.calls += 1
-        if body.get('stream') and 'DAB_LAB_ASSISTANT' in body['messages'][0]['content']:
+        if body.get('stream') and 'DATAFORGE_ASSISTANT' in body['messages'][0]['content']:
             return assistant_stream(self, body)
         if body.get('stream'):
             tokens = len(content.splitlines()[0].split()) - 1 + 24
@@ -273,7 +273,7 @@ class Model(BaseHTTPRequestHandler):
             time.sleep(0.04)
         else:
             system = body['messages'][0]['content']
-            assistant = isinstance(system, str) and 'DAB_LAB_ASSISTANT' in system
+            assistant = isinstance(system, str) and 'DATAFORGE_ASSISTANT' in system
             if assistant:
                 message = assistant_reply(body)
             elif isinstance(system, str) and system.startswith('DAB_SCENARIO_AUTHOR'):
@@ -363,22 +363,22 @@ class Model(BaseHTTPRequestHandler):
 
 
 def main():
-    data = os.environ.get('DAB_TEST_FILES')
-    first_run = os.environ.get('DAB_TEST_FIRST_RUN') == '1'
+    data = os.environ.get('DATAFORGE_TEST_FILES')
+    first_run = os.environ.get('DATAFORGE_TEST_FIRST_RUN') == '1'
     for var in tuple(os.environ):
-        if var.startswith('DAB_'):
+        if var.startswith(('DATAFORGE_', 'DAB_')):
             os.environ.pop(var)
     with tempfile.TemporaryDirectory() as folder, ThreadingHTTPServer(('127.0.0.1', 0), Model) as model:
-        os.environ['DAB_DATA_DIR'] = folder
+        os.environ['DATAFORGE_DATA_DIR'] = folder
         if not first_run:
-            os.environ['DAB_API_KEY'] = 'local-fixture'
+            os.environ['DATAFORGE_API_KEY'] = 'local-fixture'
         if data:
-            os.environ['DAB_OFFICIAL_DATA_DIR'] = str(Path(data).resolve())
-        from dab import storage
-        from dab.datasets import official_dab
-        from dab.evaluation import engine
-        from dab.reports import demo
-        from dab.web import server
+            os.environ['DATAFORGE_OFFICIAL_DATA_DIR'] = str(Path(data).resolve())
+        from dataforge import storage
+        from dataforge.datasets import official_dab
+        from dataforge.evaluation import engine
+        from dataforge.reports import demo
+        from dataforge.web import server
         from tests.test_invoice_import import sample
 
         # Exercising the installer in this fixture never fetches a missing database.
@@ -412,7 +412,7 @@ def main():
             model.shutdown()
             verified = 0
             if data:
-                from dab.reports import offline_report, verify_report
+                from dataforge.reports import offline_report, verify_report
 
                 for run in storage.history():
                     if run.get('grading_kind') == 'official-dab' and run['status'] == 'completed':

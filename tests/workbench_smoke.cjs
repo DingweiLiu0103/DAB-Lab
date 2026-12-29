@@ -10,7 +10,7 @@ module.exports=async function workbenchSmoke({page,base,shot,navigate,click,gpu,
   const noOverflow=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),page.url()+' overflow');
   const field=id=>page.locator('#'+id);
   const capture=async name=>{
-    if(!process.env.DAB_TEST_SHOTS)return;
+    if(!process.env.DATAFORGE_TEST_SHOTS)return;
     await page.mouse.move(1,1);
     await page.evaluate(()=>{document.activeElement.blur();window.scrollTo({top:0,behavior:'instant'});});
     await page.waitForFunction(()=>!document.querySelector('#toast.show')&&getComputedStyle(document.querySelector('#toast')).opacity==='0');
@@ -107,6 +107,18 @@ module.exports=async function workbenchSmoke({page,base,shot,navigate,click,gpu,
   assert.match((await exported.text()).split('\n')[0],/客单价,入会月,客户流失/);
   assert.equal(await page.locator('#auto-methods input:checked').count(),4);
   assert.equal(await page.locator('#auto-methods input').count(),28);
+  await field('auto-strategy').selectOption('bayes');
+  await field('auto-blend').check();
+  await field('auto-interactions').check();
+  await field('auto-budget').fill('6');
+  await click('#auto-preview');
+  await awaitResult('.auto-review','#auto-error');
+  assert.match(await page.innerText('.auto-review'),/动态选取/);
+  assert.match(await page.innerText('.auto-review'),/折外等权融合/);
+  assert.match(await page.innerText('.auto-review'),/二阶特征交互/);
+  await field('auto-blend').uncheck();
+  await field('auto-interactions').uncheck();
+  assert.ok(await field('auto-submit').isDisabled());
   await field('auto-strategy').selectOption('random');
   await page.fill('#auto-name','客户流失预测 · AutoML');
   await field('auto-budget').fill('5');

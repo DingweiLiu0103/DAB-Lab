@@ -2,7 +2,6 @@
 
 import base64
 import contextlib
-import fcntl
 import hashlib
 import io
 import json
@@ -14,7 +13,11 @@ import sys
 import zipfile
 
 MAX = 2 * 1024 * 1024
-DIRECTORY = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+# SFTP uses the platform-independent path and archive validators only.
+if sys.platform == 'linux':
+    import fcntl
+
+    DIRECTORY = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 
 
 def parts(path):
@@ -152,6 +155,8 @@ def browse(fd):
 
 
 def operate(root, action, data):
+    if sys.platform != 'linux':
+        raise ValueError('目标文件操作仅适用于 Linux')
     path = data.get('path', '')
     items = parts(path) if path != '' else []
     if not items and action != 'list':

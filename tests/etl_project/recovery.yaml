@@ -1,0 +1,57 @@
+# Add only to this directory's disposable test stack. Never point these volumes at a deployment.
+services:
+  dsbeta:
+    volumes: ["metadata:/state"]
+  restored:
+    image: dataforge-selection:test
+    init: true
+    environment:
+      WORKER_GROUP: beta
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [beta]
+    healthcheck:
+      test: [CMD, curl, -fsS, -o, /dev/null, http://127.0.0.1:12345/dolphinscheduler/actuator/health]
+      interval: 4s
+      timeout: 4s
+      retries: 28
+    volumes: !override ["new-metadata:/state","new-landing:/exchange","b-in:/inputs:ro"]
+  init:
+    volumes: ["drill:/drill","new-metadata:/restore","new-landing:/landing","test-vault:/vault"]
+    entrypoint: ["sh","-ec","chown 10001:10001 /b /drill /restore /landing /vault && chmod 700 /b /drill /restore /landing /vault"]
+  check:
+    entrypoint: ["python","-B","-m","tests.etl_project.recovery"]
+    networks: !override [beta]
+    volumes: !override
+      - b-in:/beta
+      - out-b:/out-b:ro
+      - drill:/drill
+      - test-vault:/vault
+      - ../../tests:/opt/dataforge/tests:ro
+      - ../../dataforge:/opt/dataforge/dataforge:ro
+      - ../../provision/etl-demo:/demo:ro
+      - ../../maintenance:/opt/dataforge/maintenance:ro
+  offline:
+    image: dataforge-orders-check:test
+    entrypoint: ["python","-B","-m","tests.etl_project.recovery","offline"]
+    network_mode: none
+    read_only: true
+    tmpfs: [/tmp:mode=1777]
+    cap_drop: [ALL]
+    volumes:
+      - out-b:/out-b:ro
+      - drill:/drill
+      - test-vault:/vault
+      - ../../tests:/opt/dataforge/tests:ro
+      - ../../dataforge:/opt/dataforge/dataforge:ro
+      - ../../provision/etl-demo:/demo:ro
+      - ../../maintenance:/opt/dataforge/maintenance:ro
+      - metadata:/metadata:ro
+      - new-metadata:/restore
+      - new-landing:/landing
+volumes:
+  metadata:
+  new-metadata:
+  new-landing:
+  drill:
+  test-vault:

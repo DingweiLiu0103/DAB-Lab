@@ -24,9 +24,10 @@ import pymongo
 
 if not __package__:  # Support python provision/<script>.py
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from dab.datasets.validator_runner import PINNED_COMMIT
+from dataforge import env as runtime_env
+from dataforge.datasets.validator_runner import PINNED_COMMIT
 
-BASE = Path(os.environ.get('DAB_LAB_HOME') or r'F:\DAB-Lab\bf0751f801da')
+BASE = runtime_env.database_home()
 HOME = BASE / 'mongo'
 DATA = BASE / 'data' / PINNED_COMMIT
 CLUSTER = HOME / 'db'
@@ -120,7 +121,7 @@ def install_package():
 
 
 def specs():
-    from dab.datasets import official_dab as dab
+    from dataforge.datasets import official_dab as dab
 
     result = {}
     for spec in dab._index(dab.OFFICIAL_ROOT, dab.SOURCE_ROOT).values():
@@ -133,7 +134,7 @@ def specs():
 
 
 def credentials():
-    from dab.storage import protect
+    from dataforge.storage import protect
 
     if not PRIVATE.exists():
         data = {'commit': PINNED_COMMIT, ADMIN: secrets.token_urlsafe(36), USER: secrets.token_urlsafe(36)}
@@ -240,7 +241,7 @@ def start(material, catalog):
             out.write(uri + '\n')
     if READER.read_text(encoding='ascii').strip() != uri:
         raise RuntimeError('Unexpected readonly.env content, refusing to overwrite')
-    os.environ['DAB_MONGO_URI'] = uri
+    os.environ['DATAFORGE_MONGO_URI'] = uri
     print(f'MongoDB ready on {HOST}:{PORT}', flush=True)
     return admin
 
@@ -304,8 +305,8 @@ def load_collection(db, name, path, meta, source):
 
 
 def process_dumps(admin, catalog, action, requested):
-    from dab.datasets import databases
-    from dab.datasets import official_dab as dab
+    from dataforge.datasets import databases
+    from dataforge.datasets import official_dab as dab
 
     names = list(dict.fromkeys(requested)) if requested else list(catalog)
     if set(names) - catalog.keys():
@@ -360,8 +361,8 @@ def main():
     parser.add_argument('command', choices=['start', 'stop', 'status', 'restore', 'verify'])
     parser.add_argument('datasets', nargs='*')
     args = parser.parse_args()
-    os.environ['DAB_DATA_DIR'] = str(HOME)
-    os.environ['DAB_OFFICIAL_DATA_DIR'] = str(DATA.parent)
+    os.environ['DATAFORGE_DATA_DIR'] = str(HOME)
+    os.environ['DATAFORGE_OFFICIAL_DATA_DIR'] = str(DATA.parent)
     private_folder()
     with (HOME / 'provision.lock').open('a+b') as lock:
         lock.seek(0)

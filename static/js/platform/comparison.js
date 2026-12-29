@@ -1,9 +1,11 @@
 const modelMetrics={
+  box_f1:'检测 F1（IoU ≥ 0.5）',box_recall:'检测召回率',presence_accuracy:'有无目标准确率',
+  dice:'平均 Dice',mask_iou:'平均掩码 IoU',joint_accuracy:'双任务全对率',refund_accuracy:'退款准确率',late_accuracy:'延迟准确率',
   accuracy:'验证准确率',macro_f1:'宏平均 F1',balanced_accuracy:'平衡准确率',macro_auc:'宏平均 ROC AUC',macro_ap:'宏平均 AP',
   mae:'平均绝对误差 MAE',rmse:'均方根误差 RMSE',r2:'决定系数 R²',pinball:'分位数损失',
   silhouette:'轮廓系数',reconstruction_mse:'重构均方误差',outlier_rate:'异常检出比例'
 };
-const primaryMetrics={classification:'accuracy',regression:'rmse',clustering:'silhouette',
+const primaryMetrics={detection:'box_f1',segmentation:'dice',multitask:'joint_accuracy',classification:'accuracy',regression:'rmse',clustering:'silhouette',
   reduction:'reconstruction_mse',anomaly:'outlier_rate'};
 function modelNumber(value){
   return Number.isFinite(value)?String(Number(value.toPrecision(5))):'—';

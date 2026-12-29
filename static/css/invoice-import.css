@@ -28,4 +28,7 @@
 .prompt-pair dt{color:var(--muted)}
 .prompt-pair dd{margin:2px 0 0;font-variant-numeric:tabular-nums}
 @media(max-width:680px){.prompt-pair{grid-template-columns:minmax(0,1fr)}}
+#visual-pages fieldset{min-width:0;margin:12px 0;border:1px solid var(--line);border-radius:8px;padding:12px}
+#visual-pages canvas{display:block;width:100%;height:auto;cursor:crosshair;touch-action:none;margin-block:12px}
+#visual-pages input{min-width:0;width:100%}
 @media(max-width:620px){#invoice-grid th:first-child{min-width:100px}#invoice-grid thead th{min-width:135px}}

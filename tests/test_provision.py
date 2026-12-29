@@ -8,9 +8,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from dab import storage as s
-from dab.datasets import official_dab as dab
-from dab.evaluation import engine, experiments
+from dataforge import storage as s
+from dataforge.datasets import official_dab as dab
+from dataforge.evaluation import engine, experiments
 from provision import fetch, managed
 from provision.postgres import execute_dump
 

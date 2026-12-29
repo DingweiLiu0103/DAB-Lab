@@ -2,17 +2,17 @@
 services:
   web:
     environment:
-      DAB_ETL_CONFIG: /run/dab-etl/config.json
-      DAB_ETL_LANDING: /exchange
+      DATAFORGE_ETL_CONFIG: /run/dab-etl/config.json
+      DATAFORGE_ETL_LANDING: /exchange
     volumes:
       - type: bind
-        source: ${DAB_ETL_CONFIG_DIR:?Set DAB_ETL_CONFIG_DIR to the directory containing config.json}
+        source: ${DATAFORGE_ETL_CONFIG_DIR:-${DAB_ETL_CONFIG_DIR:?Set DATAFORGE_ETL_CONFIG_DIR to the directory containing config.json}}
         target: /run/dab-etl
         read_only: true
         bind:
           create_host_path: false
       - type: bind
-        source: ${DAB_ETL_LANDING:?Set DAB_ETL_LANDING to the shared SeaTunnel output directory}
+        source: ${DATAFORGE_ETL_LANDING:-${DAB_ETL_LANDING:?Set DATAFORGE_ETL_LANDING to the shared SeaTunnel output directory}}
         target: /exchange
         read_only: true
         bind:

@@ -1,6 +1,6 @@
-"""Command-line entry point for dab.reports.check_report."""
+"""Command-line entry point for dataforge.reports.check_report."""
 
-from dab.reports.check_report import main
+from dataforge.reports.check_report import main
 
 if __name__ == '__main__':
     raise SystemExit(main())

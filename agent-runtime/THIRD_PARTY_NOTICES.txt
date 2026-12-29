@@ -1,4 +1,4 @@
-DAB Lab assistant runtime
+DataForge assistant runtime
 
 The packages pinned in package-lock.json are distributed under these notices.
 

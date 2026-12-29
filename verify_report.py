@@ -1,6 +1,6 @@
-"""Command-line entry point for dab.reports.verify_report."""
+"""Command-line entry point for dataforge.reports.verify_report."""
 
-from dab.reports.verify_report import main
+from dataforge.reports.verify_report import main
 
 if __name__ == "__main__":
     main()

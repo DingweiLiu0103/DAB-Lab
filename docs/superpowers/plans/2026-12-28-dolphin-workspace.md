@@ -4,14 +4,14 @@
 
 **Goal**　首次使用能从设计走到可用快照，回访能直接找到原批次，排错后能回到同一条记录。
 
-**Architecture**　沿用 [#123 侧栏](../../platform-architecture.md#sidebar)的 `#etl` 和[海豚网关](../../../dab/web/dolphin_ui.py)。原生画布负责定义、上线、调度和实例。DAB 负责绑定、按版本查询批次、核对结果和使用快照。页面布局与五条路径见[页面分工](../../platform-architecture.md#dolphin-workspace)。
+**Architecture**　沿用 [#123 侧栏](../../platform-architecture.md#sidebar)的 `#etl` 和[海豚网关](../../../dataforge/web/dolphin_ui.py)。原生画布负责定义、上线、调度和实例。DataForge 负责绑定、按版本查询批次、核对结果和使用快照。页面布局与五条路径见[页面分工](../../platform-architecture.md#dolphin-workspace)。
 
 **Tech Stack**　原生 JavaScript、CSS、Python 3.12、SQLite、Node.js 24、Playwright、Docker Compose、DolphinScheduler 3.4.3 与 SeaTunnel 3.1.0。
 
 ## Global Constraints
 
 - [#120](../../../TODO.md#dolphin-workspace) 为 P1。#112–#116 和 #123 已完成。页面可先实施，#13 负责基础自动回归。升级检查纳入开发流程后才能关闭 #120。#117 管项目授权，#119 管连接器表单，#122 管目标环境验收。
-- 开始前运行 `git status --short --branch`。核对当前工作区包含 #112–#116 的 [绑定](../../../dab/etl/bindings.py)、[原生接收](../../../dab/etl/native.py)、[画布配置](../../../compose.dolphin.yaml)及网关。仅从 #123 提交检出会缺这些文件。保留已有改动，遵循[协作指南](../../../AGENTS.md)。
+- 开始前运行 `git status --short --branch`。核对当前工作区包含 #112–#116 的 [绑定](../../../dataforge/etl/bindings.py)、[原生接收](../../../dataforge/etl/native.py)、[画布配置](../../../compose.dolphin.yaml)及网关。仅从 #123 提交检出会缺这些文件。保留已有改动，遵循[协作指南](../../../AGENTS.md)。
 - 只对完整工作台管理员开放。沿用独立来源、项目限制、现有接口白名单及消息的来源窗口与来源地址双校验。只在临时项目运行合成订单，不向 8773 演示项目提交测试或改动定时计划。
 - 切页、预选、刷新、重连、浏览器后退均不提交操作。保留已有确认、防重、快照指纹和停用历史。页面状态只在本次访问保存，退出账号即清除。禁存初始化码、令牌、节点脚本和样例数据。
 - 每步先加失败用例，记录失败原因，完成后重跑。每个任务只提交本步差异，提交前检查 `git diff --cached --stat` 和 `git diff --cached --check`。同步 [TODO](../../../TODO.md#dolphin-workspace) 的实测结果。验收不全时保持未勾选。
@@ -102,13 +102,13 @@ bar.querySelector('#etl-workflows').onclick=()=>{if(panel.hidden)select(selected
 
 ## 任务 2 · 按绑定查询批次，再分页
 
-**接口**　修改 [server.py 的 GET /api/etl](../../../dab/web/server.py)、[Integration.status](../../../dab/etl/__init__.py)、[ledger.listing](../../../dab/etl/ledger.py)、[ETL 用例](../../../tests/test_etl.py)。增加可选 `workflow` 和 `version` 参数。省略两者保持原工作区历史，包括已停用绑定。
+**接口**　修改 [server.py 的 GET /api/etl](../../../dataforge/web/server.py)、[Integration.status](../../../dataforge/etl/__init__.py)、[ledger.listing](../../../dataforge/etl/ledger.py)、[ETL 用例](../../../tests/test_etl.py)。增加可选 `workflow` 和 `version` 参数。省略两者保持原工作区历史，包括已停用绑定。
 
 - [x] **2.1** 在 `ETL` 测试类中加入下例。运行 `python -m unittest tests.test_etl.ETL.test_binding_pages -v`，先确认旧版拒绝新参数。
 
 ```python
 def test_binding_pages(self):
-    from dab.etl import ledger
+    from dataforge.etl import ledger
     run = self.successful()
     original = ledger.load(run['id'])
     for i in range(21):
@@ -312,18 +312,18 @@ await page.frameLocator('#etl iframe').locator('.dab-batch').waitFor();
 ```powershell
 $env:PYTHON = (Resolve-Path '.\.venv\Scripts\python.exe').Path
 $env:PYTHONUTF8 = '1'
-$env:NODE_PATH = Join-Path $env:TEMP 'dab-lab-ui-test\node_modules'
-$env:DAB_CHROME_CHANNEL = 'chrome'
+$env:NODE_PATH = Join-Path $env:TEMP 'dataforge-ui-test\node_modules'
+$env:DATAFORGE_CHROME_CHANNEL = 'chrome'
 & $env:PYTHON -m unittest tests.test_etl tests.test_dolphin_ui tests.test_auth tests.test_frontend tests.test_layout -v
 node tests/browser_smoke.cjs
 node tests/agents_smoke.cjs
-$env:DAB_TEST_DOLPHIN = '0'
-$env:DAB_TEST_SCHEDULE = '0'
+$env:DATAFORGE_TEST_DOLPHIN = '0'
+$env:DATAFORGE_TEST_SCHEDULE = '0'
 node tests/etl_smoke.cjs
-$env:DAB_TEST_DOLPHIN = '1'
-$env:DAB_TEST_SCHEDULE = '1'
+$env:DATAFORGE_TEST_DOLPHIN = '1'
+$env:DATAFORGE_TEST_SCHEDULE = '1'
 node tests/etl_smoke.cjs
-Remove-Item Env:DAB_TEST_DOLPHIN, Env:DAB_TEST_SCHEDULE
+Remove-Item Env:DATAFORGE_TEST_DOLPHIN, Env:DATAFORGE_TEST_SCHEDULE
 git diff --check
 ```
 

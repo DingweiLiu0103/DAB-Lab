@@ -2,8 +2,8 @@
 
 import unittest
 
-from dab.datasets import official_dab, scopes
-from dab.reports.analysis_report import build_report
+from dataforge.datasets import official_dab, scopes
+from dataforge.reports.analysis_report import build_report
 from tests.test_full_export import fixture
 
 

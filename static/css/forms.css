@@ -148,6 +148,18 @@ dialog:has(.identity-form){width:min(525px,calc(100vw - 28px))}
   .metrics .metric-value{font-size:23px}
   .detail-meta{margin-top:0}
 }
+#sft-jobs{overflow-wrap:anywhere}
+#sft-jobs .panel{padding:14px;margin:12px 0;min-width:0}
+#sft-jobs p{margin:9px 0}
+#sft-jobs code,.selection-report .sft-digest{white-space:normal;word-break:break-all;font-size:12px}
+#sft-jobs .sft-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+#sft-jobs table{width:100%;min-width:0;table-layout:fixed;margin:12px 0}
+#sft-jobs :is(td,th){padding:8px 4px;white-space:normal;font-size:13px}
+#sft-jobs :is(td,th):first-child{width:44px}
+#private-rollout .panel{padding:14px 16px;margin:12px 0}
+#private-rollout :is(p,b,label,code){white-space:normal;overflow-wrap:anywhere;word-break:break-word}
+#private-rollout textarea{min-height:85px;resize:vertical;margin-bottom:12px}
+#private-rollout .form-actions{flex-wrap:wrap}
 @media(max-width:395px){
   .run-form .arch-choices{grid-template-columns:1fr 1fr}
   .run-form .arch-choices .check:last-child{grid-column:1/-1}

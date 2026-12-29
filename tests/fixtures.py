@@ -4,7 +4,7 @@ import hashlib
 import json
 from unittest.mock import patch
 
-from dab.datasets import invoice
+from dataforge.datasets import invoice
 
 
 def experiment(eid='e1', models=('a', 'b'), sizes=(10,), repeats=2, source='custom'):

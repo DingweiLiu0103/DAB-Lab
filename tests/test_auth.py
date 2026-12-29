@@ -10,10 +10,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from dab import storage
-from dab.models import providers
-from dab.web import auth
-from dab.web import server as app
+from dataforge import storage
+from dataforge.models import providers
+from dataforge.web import auth
+from dataforge.web import server as app
 
 
 class LocalClient(http.client.HTTPConnection):
@@ -146,7 +146,7 @@ class LoginTests(unittest.TestCase):
         ]:
             with self.subTest(path=path):
                 self.assertIn(marker, self.request(path)[0])
-        for path in ["/bundles.json", "/js/main.js", "/../dab/storage.py", "/index.html"]:
+        for path in ["/bundles.json", "/js/main.js", "/../dataforge/storage.py", "/index.html"]:
             self.request(path, status=401)
 
     def test_training_gateway_and_workspace_separation(self):
@@ -182,7 +182,17 @@ class LoginTests(unittest.TestCase):
         cookie = self.create()
         self.request('/training', cookie=cookie, status=302)
         self.server.platform_origin = 'https://lab.example.org'
+        self.server.platform_alias = 'https://public.example.org'
+        self.server.platform_domain = 'https://domain.example.org'
+        self.server.platform_https = 'https://domain.example.org'
+        domain = {'Host': 'domain.example.org', 'Origin': self.server.platform_domain}
+        self.request('/api/auth/touch', {}, cookie, domain)
+        self.request('/api/auth/touch', {}, cookie, dict(domain, Origin=self.server.platform_alias), 403)
         fields = {'Host': 'lab.example.org', 'Origin': self.server.platform_origin}
+        alternate = {'Host': 'public.example.org', 'Origin': self.server.platform_alias}
+        self.request('/api/auth/touch', {}, cookie, alternate)
+        self.request('/api/auth/touch', {}, cookie, dict(alternate, Origin=fields['Origin']), 403)
+        self.request('/api/auth/touch', {}, cookie, dict(fields, Origin=alternate['Origin']), 403)
         self.request('/api/workspace', cookie=cookie, status=403)
         workspace = json.loads(self.request('/api/workspace', cookie=cookie, headers=fields)[0])
         self.assertTrue(workspace['can_evaluate'])

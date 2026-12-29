@@ -15,7 +15,7 @@ async function run(){
   try{
     const {port,code,preview}=JSON.parse((await output.next()).value);
     const base='http://127.0.0.1:'+port;
-    browser=await chromium.launch({channel:process.env.DAB_CHROME_CHANNEL||'chrome'});
+    browser=await chromium.launch({channel:process.env.DATAFORGE_CHROME_CHANNEL||'chrome'});
     const context=await browser.newContext({viewport:{width:1360,height:900}});
     const errors=[],writes=[];
     context.on('weberror',e=>errors.push(e.error().message));
@@ -35,6 +35,8 @@ async function run(){
     };
     await page.goto(base);
     await page.locator('#login-submit').waitFor();
+    await check('.entry-mark b','DataForge');
+    assert.match(await page.title(),/ · DataForge$/);
     await check('h1','设置管理员');
     await page.fill('#username','模型连接');
     await flip();
@@ -59,9 +61,9 @@ async function run(){
     await check('#login-submit','Create account and sign in');
     await page.click('#login-submit');
     await page.waitForSelector('#guide-welcome');
-    await check('#dialog-title','Welcome to DAB Lab');
+    await check('#dialog-title','Welcome to DataForge');
     await flip('#dialog');
-    await check('#dialog-title','欢迎使用 DAB Lab');
+    await check('#dialog-title','欢迎使用 DataForge');
     await flip('#dialog');
     await page.click('#close-dialog');
     const checkToolbar=async(vertical=false)=>{

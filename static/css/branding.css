@@ -28,10 +28,10 @@
 .rail-closed #rail .brand-wordmark{flex-direction:column;gap:4px}
 .rail-closed #rail .brand-name{font-size:12px;letter-spacing:0}
 .rail-closed #rail .benchmark-tag{font-size:9px;line-height:14px}
-.entry-mark b{font-size:26px}
+.entry-mark b{font-size:30px}
 .entry-mark .brand-wordmark{column-gap:9px}
 .entry-mark .benchmark-tag{font-size:13px;line-height:20px;padding-inline:6px}
-@media(max-width:520px){.entry-mark b{font-size:21px}.entry-mark .benchmark-tag{font-size:11px;line-height:17px}}
+@media(max-width:520px){.entry-mark b{font-size:23px}.entry-mark .benchmark-tag{font-size:11px;line-height:17px}}
 
 /* GitHub Octicons mark-github-16 · https://github.com/primer/octicons
 MIT License

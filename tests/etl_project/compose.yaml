@@ -1,0 +1,104 @@
+# Disposable integration cluster. No exposed ports, host socket, or existing service volumes.
+x-db: &db
+  image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+  environment:
+    POSTGRES_INITDB_ARGS: --encoding=UTF8
+  entrypoint: ["/bin/sh","-ec",'export POSTGRES_PASSWORD=$$(cat /proc/sys/kernel/random/uuid) && printf %s "$$POSTGRES_PASSWORD" > /fixture/db && exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/tls/cert -c ssl_key_file=/tls/key']
+  tmpfs: [/var/lib/postgresql/data]
+  healthcheck:
+    test: [CMD, pg_isready, -h, 127.0.0.1, -U, postgres]
+    interval: 3s
+    timeout: 3s
+    retries: 25
+  networks: [inputs]
+
+x-ds: &ds
+  image: dataforge-selection:test
+  init: true
+  stop_grace_period: 40s
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  cpus: 2
+  mem_limit: 2600m
+  pids_limit: 640
+  healthcheck:
+    test: [CMD, curl, -fsS, -o, /dev/null, http://127.0.0.1:12345/dolphinscheduler/actuator/health]
+    interval: 5s
+    timeout: 4s
+    start_period: 75s
+    retries: 18
+
+services:
+  sales:
+    <<: *db
+    volumes: ["sales-key:/fixture", "test-tls:/tls:ro"]
+  buyers:
+    <<: *db
+    volumes: ["buyers-key:/fixture", "test-tls:/tls:ro"]
+  dsalpha:
+    <<: *ds
+    environment:
+      WORKER_GROUP: alpha
+    networks: [alpha, inputs]
+    volumes: ["out-a:/exchange", "a-in:/inputs:ro", "readers:/run/dab-readers:ro"]
+  dsbeta:
+    <<: *ds
+    environment:
+      WORKER_GROUP: beta
+    networks: [beta]
+    volumes: ["out-b:/exchange", "b-in:/inputs:ro"]
+  init:
+    image: dataforge-orders-check:test
+    network_mode: none
+    user: "0:0"
+    entrypoint:
+      - sh
+      - -ec
+      - |
+        openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=sales -addext subjectAltName=DNS:sales,DNS:buyers -keyout /tls/key -out /tls/cert 2>/dev/null
+        chown 70:70 /tls/key && chmod 600 /tls/key
+        cp /tls/cert /refs/root.crt
+        chown 10001:10001 /a /b /refs && chmod 700 /a /b /refs
+    volumes: ["a-in:/a", "b-in:/b", "readers:/refs", "test-tls:/tls"]
+  check:
+    image: dataforge-orders-check:test
+    entrypoint: ["python","-B","-m","tests.etl_project.run"]
+    networks: [alpha, beta, inputs]
+    environment:
+      DATAFORGE_DATA_DIR: /tmp/users
+      DATAFORGE_KEY_DIR: /tmp/keys
+      DATAFORGE_TRAINING_DIR: /tmp/jobs
+      DATAFORGE_ETL_PROJECTS_FILE: /tmp/link.json
+      DATAFORGE_SOURCE_SECRETS: /tmp/local.json
+      DATAFORGE_SOURCES_FILE: /tmp/sources.json
+      PGSSLROOTCERT: /run/dab-readers/root.crt
+      MPLCONFIGDIR: /tmp/mpl
+    volumes:
+      - sales-key:/sales:ro
+      - buyers-key:/buyers:ro
+      - a-in:/alpha
+      - b-in:/beta
+      - readers:/run/dab-readers
+      - out-a:/out-a:ro
+      - out-b:/out-b:ro
+      - ../../tests:/opt/dataforge/tests:ro
+      - ../../dataforge:/opt/dataforge/dataforge:ro
+      - ../../provision/etl-demo:/demo:ro
+    tmpfs: [/tmp:mode=1777]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+networks:
+  alpha: {internal: true}
+  beta: {internal: true}
+  inputs: {internal: true}
+volumes:
+  test-tls:
+  sales-key:
+  buyers-key:
+  a-in:
+  b-in:
+  out-a:
+  out-b:
+  readers:

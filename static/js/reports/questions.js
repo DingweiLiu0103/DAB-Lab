@@ -39,7 +39,7 @@ function fieldMistakes(row,field){
 }
 function reviewRows(panel,reversed){
   const names=new Map(panel.g.scope.map(d=>[d.id,shortDataset(d.name)]));
-  const prompts=new Map((state.datasets||[]).filter(d=>['scenario-text','scenario-table'].includes(d.source))
+  const prompts=new Map(route.sftRun?[]:(state.datasets||[]).filter(d=>['scenario-text','scenario-table'].includes(d.source))
     .flatMap(d=>(d.questions||[]).map(q=>[questionKey({dataset_id:d.id,task_id:q.id}),q])));
   const files=new Map((reportView.ocrTrials||[]).filter(r=>r.grading?.filename).map(r=>[questionKey(r),r.grading.filename]));
   const [base,candidate]=reversed&&panel.b?[panel.b,panel.a]:[panel.a,panel.b];
@@ -123,6 +123,7 @@ function outcomeCount(q){
   return known.length?known.filter(Boolean).length+' / '+known.length:'—';
 }
 function questionsPanel(){
+  const readOnly=route.demo||route.sftRun;
   const ctx=reviewState();
   if(!ctx)return empty('暂无逐题数据','请先完成评测。');
   const {options,view,panel,rows,models,names,matches,visible}=ctx;
@@ -143,7 +144,7 @@ function questionsPanel(){
     const status=[...r.issues,...r.fixes.map(x=>x+' 有改善'),...r.fields.map(x=>x+(r.added.includes(x)?' 新增错误':' 有误'))].join(' · ')||(r.missing?'未完整判分':r.wrong?'答案未通过':'');
     const change=r.change?questionFilters[r.change]:'未配对';
     return `<tr>
-      ${route.demo?'':`<td class="q-mark"><input type="checkbox" data-q-check="${r.i}" aria-label="选择 ${esc(r.label+' '+r.a.task_id)}" ${view.chosen.has(r.key)?'checked':''}></td>`}
+      ${readOnly?'':`<td class="q-mark"><input type="checkbox" data-q-check="${r.i}" aria-label="选择 ${esc(r.label+' '+r.a.task_id)}" ${view.chosen.has(r.key)?'checked':''}></td>`}
       <td class="q-title"><button type="button" class="text-btn row-title" data-action="q-detail" data-id="${r.i}">${esc(r.file||r.a.task_id)}</button>${r.prompt?`<div class="q-brief">${esc(r.prompt.question)}</div>`:''}<div class="subline">${esc(r.file?r.label+' · '+r.a.task_id:r.label)}</div></td>
       <td class="numeric q-a" data-title="${pair?'基线':'通过 / 已评分'}">${outcomeCount(r.a)}</td>
       ${pair?`<td class="numeric q-b" data-title="候选">${r.b?outcomeCount(r.b):'—'}</td><td class="numeric q-change q-${r.change}" data-title="差值"><b>${deltaText(r.delta)}</b><div class="subline">${change}${r.missing&&r.paired?' · 配对 '+r.paired+' 次':''}</div></td>`:''}
@@ -166,11 +167,11 @@ function questionsPanel(){
       <div class="q-toolbar">${filterButtons(categories,view.filter,'q-filter')}
         <input id="q-query" type="search" aria-label="搜索题号、场景题干、标签、文件名、数据集或错误" placeholder="${panel.g.grading_kind==='invoice'||panel.prompts?'文件名、题号或字段':rows.some(r=>r.prompt)?'题干、能力标签或题号':'题号、数据集或错误'}" value="${esc(view.query)}"></div>
       <div class="q-toolbar"><p class="helper">${esc(panel.note||'')} ${compact} ${pair?'错题按候选统计。':''}运行异常单列，可与已判分结果重合。</p>
-      ${route.demo?'':`<div class="q-run">${retries.join('')}${supplementButton(reportView.result,ctx)}${view.chosen.size?action('清空勾选','q-clear','','text-btn'):''}
+      ${readOnly?'':`<div class="q-run">${retries.join('')}${supplementButton(reportView.result,ctx)}${view.chosen.size?action('清空勾选','q-clear','','text-btn'):''}
         <button type="button" class="btn small" data-action="q-replay" ${!canRun||live||(!visible.length&&!view.chosen.size)?'disabled':''}>${live?'实验进行中':canRun?replay:'勾选或筛选后复跑'}</button></div>`}</div>
     </div>
     ${visible.length?`<div class="table-wrap"><table class="q-table" data-pair="${pair}"><thead><tr>
-      ${route.demo?'':`<th class="q-mark"><input type="checkbox" id="q-all" aria-label="选择全部筛选结果" ${chosen===visible.length?'checked':''}></th>`}
+      ${readOnly?'':`<th class="q-mark"><input type="checkbox" id="q-all" aria-label="选择全部筛选结果" ${chosen===visible.length?'checked':''}></th>`}
       <th>题目 / 数据集</th><th class="numeric">${pair?'基线':'通过 / 已评分'}</th>
       ${pair?'<th class="numeric">候选</th><th class="numeric">差值（百分点）</th>':''}<th>问题</th><th></th></tr></thead>
       <tbody>${table}</tbody></table></div>
@@ -215,6 +216,11 @@ function showQuestion(index){
   const {models,rows,names}=reviewState(),row=rows[index];
   if(!row)return;
   const {a,b}=row,count=Math.max(a.scores.length,b?.scores.length||0);
+  if(route.sftRun){
+    const sides=[a,b].map((q,i)=>[esc(names[i]),q.scores[0]?'通过':'未通过',q.latency_ms.toFixed(2)+' ms']);
+    modal(row.label+' · '+a.task_id,reportTable(['模型','末轮精确匹配','生成耗时'],sides,'离线独立评测只保留题号、判分和耗时。'));
+    return;
+  }
   let first=a.scores.findIndex((v,i)=>v!=null&&b?.scores[i]!=null&&v!==b.scores[i]);
   const field=reportView.review?.field;
   if(field&&b)first=a.scores.findIndex((_,i)=>fieldMistakes(a,field).includes(i)!==fieldMistakes(b,field).includes(i));
@@ -266,7 +272,7 @@ function cutoffKeys(model){
   return new Set((model.questions||[]).filter(q=>Object.values(q.errors).includes('输出截断')).map(questionKey));
 }
 async function replayCutoff(index){
-  if(route.demo)return;
+  if(route.demo||route.sftRun)return;
   const current=route,m=reviewState().models[index],keys=originalQuestionKeys(cutoffKeys(m),m);
   const snap=await api('/api/experiments/'+encodeURIComponent(m.experiment_id)+'/snapshot');
   if(current!==route||$('#dialog').open)return;
@@ -289,7 +295,7 @@ function diagnosticForm(snapshot,keys,kind,ids,models){
     diagnostic:{experiment_ids:[...new Set(ids)],kind}});
 }
 async function replayQuestions(){
-  if(route.demo)return;
+  if(route.demo||route.sftRun)return;
   const {view,models,visible,panel}=reviewState();
   const keys=view.chosen.size?view.chosen:new Set(visible.map(r=>r.key));
   const kind=view.chosen.size?'selection':({loss:'regressions',wrong:'wrong',errors:'errors'}[view.filter]||'selection');

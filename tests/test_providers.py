@@ -9,11 +9,11 @@ from unittest.mock import patch
 
 import httpx
 
-from dab import storage as s
-from dab.evaluation import engine, experiments
-from dab.models import client, providers
-from dab.reports import analysis_report
-from dab.scenarios import agent, workshop
+from dataforge import storage as s
+from dataforge.evaluation import engine, experiments
+from dataforge.models import client, providers
+from dataforge.reports import analysis_report
+from dataforge.scenarios import agent, workshop
 
 
 class ProviderTests(unittest.TestCase):
@@ -123,7 +123,7 @@ class ProviderTests(unittest.TestCase):
 
     def test_secrets_and_no_retries(self):
         m = self.model('deepseek')
-        with patch.dict(os.environ, {'DAB_API_KEY': 'unrelated'}):
+        with patch.dict(os.environ, {'DATAFORGE_API_KEY': 'unrelated'}):
             self.assertFalse(s.model_key({**m, 'secret': ''}))
         with self.assertRaises(ValueError):
             providers.endpoint('qwen', 'https://evil.example')

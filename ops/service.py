@@ -1,16 +1,21 @@
-"""Private, single-destination SSH broker. No TCP listener, workspace mounts or Docker socket."""
+"""Private SSH broker for operator-approved targets. No TCP listener, workspace mounts or Docker socket."""
 
 import asyncio
 import base64
 import json
 import os
-import re
 import secrets
 import shlex
 import time
+from collections import deque
 from pathlib import Path
 
 import asyncssh
+
+if __package__:
+    from . import targets
+else:
+    import targets
 
 SOCKET = Path('/run/dab-ops/control.sock')
 LIMIT = 3_000_000
@@ -31,7 +36,21 @@ PYTHON = os.getenv('OPS_PYTHON', 'python3')
 SCOPE = os.getenv('OPS_SCOPE', 'host')
 
 
-def audit(actor, action, ok):
+def defaults():
+    return dict(
+        id='default',
+        host=HOST,
+        user=USER,
+        port=PORT,
+        root=ROOT,
+        scope=SCOPE,
+        python=PYTHON,
+        sftp_only=SFTP_ONLY,
+    )
+
+
+def audit(actor, action, ok, target=None):
+    target = target or defaults()
     if action not in ('exchange', 'sample', 'keepalive'):
         print(
             json.dumps(
@@ -39,10 +58,11 @@ def audit(actor, action, ok):
                     at=int(time.time()),
                     actor=actor,
                     action=action,
-                    target=HOST,
-                    port=PORT,
-                    user=USER,
-                    scope=SCOPE,
+                    target=target['id'],
+                    host=target['host'],
+                    port=target['port'],
+                    user=target['user'],
+                    scope=target['scope'],
                     success=ok,
                 )
             ),
@@ -96,7 +116,10 @@ class Terminal:
 
 
 class Session:
-    def __init__(self, connection, owner, actor):
+    def __init__(self, connection, owner, actor, target=None):
+        self.target = target or defaults()
+        self.events = deque(maxlen=100)
+        self.log('connect', True)
         self.conn = connection
         self.owner = owner
         self.actor = actor
@@ -105,7 +128,17 @@ class Session:
         self.opening = 0
         self.busy = set()
 
+    def log(self, action, ok):
+        if action not in ('exchange', 'events', 'sample', 'keepalive'):
+            self.events.append(dict(target=self.target['id'], at=int(time.time()), action=action, success=ok))
+
     def expired(self):
+        if targets.ENABLED:
+            try:
+                if targets.inventory().get(self.target['id']) != self.target:
+                    return True
+            except ValueError:
+                return True
         now = time.monotonic()
         return (
             now - self.contact > 60
@@ -125,7 +158,9 @@ class Session:
             self.active = self.contact
         if action == 'keepalive':
             return {}
-        if SFTP_ONLY:
+        if action == 'events':
+            return dict(items=list(reversed(self.events)))
+        if self.target['sftp_only']:
             if action not in FILES:
                 raise ValueError('目标仅开放 SFTP 文件管理')
         if action == 'open':
@@ -161,15 +196,17 @@ class Session:
             raise ValueError('上一项操作仍在进行，请稍后再试')
         self.busy.add(slot)
         try:
-            if SFTP_ONLY:
+            if self.target['sftp_only']:
                 if __package__:
                     from .sftp_files import operate
                 else:
                     from sftp_files import operate
 
                 async with SFTP_LOCK, self.conn.start_sftp_client() as client:
-                    return await operate(client, ROOT, action, data)
-            payload = json.dumps(dict(root=ROOT, action=action, data=data, python=PYTHON))
+                    return await operate(client, self.target['root'], action, data)
+            payload = json.dumps(
+                dict(root=self.target['root'], action=action, data=data, python=self.target['python'])
+            )
             response = await self.conn.run(COMMANDS[group], input=payload, timeout=20, encoding='utf-8')
             if response.exit_status != 0:
                 raise ValueError('目标主机无法运行检查程序，请检查 Python 3 和 SSH 权限')
@@ -184,7 +221,7 @@ class Session:
 def remove(key, reason):
     session = SESSIONS.pop(key)
     session.close()
-    audit(session.actor, reason, True)
+    audit(session.actor, reason, True, session.target)
 
 
 async def dispatch(owner, actor, action, data):
@@ -193,18 +230,34 @@ async def dispatch(owner, actor, action, data):
             if item.owner == owner or (action == 'revoke_account' and item.actor == actor):
                 remove(key, 'revoked')
         return {}
+    if action == 'targets':
+        return dict(targets=targets.listing() if targets.ENABLED else [])
     if action == 'connect':
+        if targets.ENABLED:
+            target = targets.choose(data)
+        else:
+            if data:
+                raise ValueError('目标选择无效')
+            target = defaults()
+        for key, item in list(SESSIONS.items()):
+            if targets.ENABLED and item.owner == owner:
+                remove(key, 'switched')
         if len(SESSIONS) + len(CONNECTING) >= 6 or owner in CONNECTING:
             raise ValueError('已达到连接上限或正在连接，请稍后再试')
         CONNECTING.add(owner)
         try:
+            keys, hosts = (
+                await asyncio.to_thread(targets.keys, target)
+                if targets.ENABLED
+                else (['/keys/id'], '/keys/known_hosts')
+            )
             conn = await asyncssh.connect(
-                HOST,
-                port=PORT,
-                username=USER,
+                target['host'],
+                port=target['port'],
+                username=target['user'],
                 config=None,
-                known_hosts='/keys/known_hosts',
-                client_keys=['/keys/id'],
+                known_hosts=hosts,
+                client_keys=keys,
                 agent_path=None,
                 preferred_auth='publickey',
                 connect_timeout=10,
@@ -214,38 +267,50 @@ async def dispatch(owner, actor, action, data):
         finally:
             CONNECTING.discard(owner)
         key = secrets.token_hex(24)
-        SESSIONS[key] = Session(conn, owner, actor)
-        return dict(
-            session=key,
-            host=HOST,
-            port=PORT,
-            user=USER,
-            root=ROOT,
-            scope=SCOPE,
-            python=PYTHON,
-            sftp_only=SFTP_ONLY,
-        )
+        session = Session(conn, owner, actor, target)
+        if session.expired():
+            session.close()
+            raise ValueError('目标已撤销或更新，请重新核对')
+        SESSIONS[key] = session
+        return dict(session=key, **{k: v for k, v in target.items() if k != 'host_key'})
     key = data.pop('session', '')
     current = SESSIONS.get(key)
-    if not current or current.owner != owner or current.expired():
+    if current and current.owner == owner and current.expired():
+        remove(key, 'expired')
+        current = None
+    if not current or current.owner != owner:
         return dict(error='运维连接已结束，请重新验证', expired=True)
     if action == 'disconnect':
         remove(key, 'closed')
         return {}
-    if action not in FILES | {'keepalive', 'diagnose', 'sample', 'open', 'close', 'exchange'}:
+    if action not in FILES | {'events', 'keepalive', 'diagnose', 'sample', 'open', 'close', 'exchange'}:
         raise ValueError('不支持此操作')
-    return await current.call(action, data)
+    try:
+        result = await current.call(action, data)
+    except Exception:
+        current.log(action, False)
+        raise
+    if SESSIONS.get(key) is not current or current.expired():
+        return dict(error='运维连接已结束，请重新验证', expired=True)
+    current.log(action, 'error' not in result)
+    return result
 
 
 async def client(reader, writer):
     async with LIMITER:
         actor = action = ''
+        target = None
         try:
             raw = await asyncio.wait_for(reader.readline(), 5)
             if not raw:
                 return
             req = json.loads(raw)
             actor, action = req['actor'], req['action']
+            existing = SESSIONS.get(req['data'].get('session'))
+            if existing and existing.owner == req['owner']:
+                target = existing.target
+            if action == 'connect' and targets.ENABLED:
+                target = targets.choose(req['data'])
             result = await asyncio.wait_for(dispatch(**req), 22)
         except asyncssh.HostKeyNotVerifiable:
             result = dict(error='SSH 主机指纹不匹配或未登记，已停止连接，请核实 known_hosts')
@@ -264,7 +329,7 @@ async def client(reader, writer):
         finally:
             if not action:
                 writer.close()
-        audit(actor, action, 'error' not in result)
+        audit(actor, action, 'error' not in result, target)
         try:
             encoded = json.dumps(result).encode()
             if len(encoded) >= LIMIT:
@@ -279,17 +344,9 @@ LIMITER = asyncio.Semaphore(16)
 
 
 async def main():
-    if not (
-        re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,252}', HOST)
-        and re.fullmatch(r'[a-z_][a-z0-9_-]{0,31}', USER)
-        and USER != 'root'
-        and ROOT.startswith('/')
-        and '..' not in ROOT.split('/')
-        and ROOT.strip('/')
-        and SCOPE in ('host', 'container', 'sandbox')
-        and 0 < PORT < 65536
-        and (PYTHON == 'python3' or PYTHON.startswith('/'))
-    ):
+    if targets.ENABLED:
+        targets.inventory()
+    elif not targets.valid(HOST, USER, PORT, ROOT, SCOPE, PYTHON):
         raise SystemExit('请核对 OPS_HOST、OPS_USER、OPS_PORT、OPS_ROOT 和 OPS_SCOPE')
     os.umask(0o077)
     server = await asyncio.start_unix_server(client, path=str(SOCKET), limit=LIMIT)

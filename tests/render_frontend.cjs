@@ -393,7 +393,7 @@ vm.runInContext(`
   assert.equal(savedIdentity().name,'定制工作台');
   assert.equal(savedIdentity().logo,'');
   localStorage.getItem=()=>'{';
-  assert.equal(savedIdentity().name,'DAB Lab');
+  assert.equal(savedIdentity().name,'DataForge');
   await assert.rejects(readLogo({type:'image/svg+xml',size:14}),/PNG/);
   await assert.rejects(readLogo({type:'image/png',size:3000000}),/2 MB/);
   views.detail=detailPage(e,{models:[],pairs:[]});
@@ -748,7 +748,11 @@ vm.runInContext(`
   const makeText=value=>({value,maxLength:12000,focus(){},setSelectionRange(){},setCustomValidity(s){this.error=s;}});
   const systemInput=nodes['#ocr-system']=makeText(defaults.system);
   const userInput=nodes['#ocr-instructions']=makeText(defaults.user);
-  const promptBox=nodes['#ocr-prompt']={};
+  const shortcuts={};
+  const promptBox=nodes['#ocr-prompt']={querySelector(selector){
+    assert.equal(selector,'.ocr-shortcuts');
+    return shortcuts;
+  }};
   const pressRule=rule=>promptBox.onclick({target:{closest(){return {dataset:{rule}};}}});
   const sourceNode=nodes['#data-source'];
   sourceNode.dispatchEvent=()=>form.change({target:sourceNode});
@@ -763,6 +767,8 @@ vm.runInContext(`
   assert.equal(architectures.some(a=>a.checked),false);
   assert.equal(controls['#python-options'].hidden,true);
   assert.equal(promptBox.hidden,false);
+  assert.equal(shortcuts.hidden,false);
+  assert.equal(userInput.readOnly,false);
   pressRule('types');pressRule('zeros');pressRule('zeros');
   assert.equal((userInput.value.match(/连续的 0/g)||[]).length,1);
   assert.match(userInput.value,/电子发票（铁路电子客票）/);

@@ -8,10 +8,10 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from unittest.mock import patch
 
-from dab import storage as s
-from dab.datasets import invoice
-from dab.evaluation import engine, experiments
-from dab.reports import analysis_report, offline_report, summary_report
+from dataforge import storage as s
+from dataforge.datasets import invoice
+from dataforge.evaluation import engine, experiments
+from dataforge.reports import analysis_report, offline_report, summary_report
 from tests.fixtures import make_invoices
 
 
@@ -19,7 +19,7 @@ class ThinkingTests(unittest.TestCase):
     def setUp(self):
         root = self.enterContext(tempfile.TemporaryDirectory())
         self.enterContext(patch.object(s, 'DATA', Path(root)))
-        self.enterContext(patch.dict(os.environ, {'DAB_API_KEY': 'local-stub'}))
+        self.enterContext(patch.dict(os.environ, {'DATAFORGE_API_KEY': 'local-stub'}))
         s.seed()
         self.body = dict(
             model_ids=['default'],

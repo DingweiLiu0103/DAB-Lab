@@ -1,0 +1,12 @@
+# Optional multi-target overlay. Add after compose.ops.yaml.
+services:
+  ops:
+    environment:
+      OPS_INVENTORY: "1"
+    volumes:
+      - type: bind
+        source: "${OPS_UNLOCK_DIR:-./.runtime/ops-unlock}"
+        target: /run/dab-unlock
+        read_only: true
+        bind:
+          create_host_path: false

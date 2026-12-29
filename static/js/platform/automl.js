@@ -16,7 +16,12 @@ function autoMLPage(){
       <label class="field">最终留出比例（%）<input type="number" id="auto-percent" min="10" max="40" value="20" required></label></div>
     <label class="field">划分与搜索种子<input type="number" min="0" max="2147483647" value="42" id="auto-seed" required></label>
     <small id="auto-split-hint"></small>
-    <label class="field">搜索策略<select id="auto-strategy"><option value="grid">网格搜索 · 轮流覆盖各算法</option><option value="random">随机搜索 · 按种子打乱各算法的组合</option></select></label>
+    <label class="field">搜索策略<select id="auto-strategy"><option value="grid">网格搜索 · 轮流覆盖各算法</option><option value="random">随机搜索 · 按种子打乱各算法的组合</option>
+      <option value="bayes">贝叶斯搜索 · 根据已完成的分折得分选下一组</option></select></label>
+    <label><input type="checkbox" id="auto-interactions"> 尝试二阶特征交互</label>
+    <small>额外候选使用编码后不同特征的两两乘积。每折限 2–24 个特征。</small>
+    <label><input type="checkbox" id="auto-blend"> 保留一组预算做折外融合</label>
+    <small>在支持的不同算法中取前两名，平均各折的类别概率或回归值。时间不足时跳过。</small>
     <div class="training-pair">
       <label class="field">配置上限（2–${autoMLCatalog.max_trials}）<input type="number" id="auto-budget" value="8" min="2" max="${autoMLCatalog.max_trials}" required></label>
       <label class="field">搜索预算（秒）<input type="number" id="auto-seconds" value="600" min="30" max="1200" required></label></div>
@@ -24,7 +29,7 @@ function autoMLPage(){
     <div class="training-pair" id="auto-neural" hidden>
       <label class="field">PyTorch 设备<select id="auto-device"><option value="cpu">CPU</option><option value="cuda">GPU</option></select></label>
       <label class="field">每次训练轮数<input type="number" id="auto-epochs" value="8" min="1" max="30" required></label>
-    </div></div>`;
+    </div>${allocationFields('auto')}</div>`;
   const methods=`<div class="studio-actions auto-presets">${[['start','推荐组合'],['trees','提升树'],['torch','PyTorch'],['all','全选'],['none','清空']].map(([k,name])=>
     `<button type="button" class="text-btn" data-auto-pick="${k}">${name}</button>`).join('')}</div>
     <div id="auto-methods"></div>
@@ -84,6 +89,8 @@ function autoParameters(settings){
     const field=trainingFields[k];
     return (field?.label||k)+' '+(field?.options?.[v]??v);
   });
+  if(settings.interactions)parts.push('二阶特征交互');
+  if(settings.blend)parts.push('折外等权融合',...(settings.members||[]).map(m=>trainingAlgorithms[m.algorithm].name+(m.interactions?'（交互）':'')));
   if(settings.epochs)parts.push('学习率 '+modelNumber(settings.lr),settings.epochs+' 轮',settings.device.toUpperCase());
   return parts.join(' · ')||'默认配置';
 }
@@ -164,6 +171,7 @@ function autoPreview(result,settings,folds){
   const actual=result.planned.length;
   return `<div class="auto-review">
     <h2>搜索计划 · ${actual} 组配置</h2>
+    ${settings.strategy==='bayes'?'<p>下表为初始候选示例。每种算法先试一组，再根据已完成的分折得分动态选取，实际参数见排行榜。</p>':''}
     <p>${folds} 折 · ${autoMetric(settings.metric)} · ${settings.seconds} 秒搜索预算。
       最多拟合 ${actual*folds+1} 次，含最终重训。${actual<settings.budget?'参数组合已全部列出，实际配置少于上限。':''}</p>
     <div class="table-wrap" tabindex="0"><table aria-label="AutoML 搜索计划">
@@ -209,7 +217,7 @@ function autoMLBoard(job){
   const b=job.validation?.automl;
   const label=autoMetric(a.metric);
   const header=`<p>${label} · ${autoMLCatalog.minimize.includes(a.metric)?'越低越好':'越高越好'} · ${job.config.split.folds} 折均值
-    · ${a.strategy==='grid'?'网格搜索':'随机搜索'} · 上限 ${a.budget} 组 / ${fmt(a.seconds)} 秒</p>`;
+    · ${a.strategy==='bayes'?'贝叶斯搜索':a.strategy==='grid'?'网格搜索':'随机搜索'} · 上限 ${a.budget} 组 / ${fmt(a.seconds)} 秒</p>`;
   const replay=studioLink('automl?from='+job.id,'复用搜索方案','replay');
   if(!b)return studioSection('AutoML 排行榜',header+`<small>${esc(a.algorithms.map(k=>trainingAlgorithms[k]?.name||k).join('、'))}</small>
     <p>${liveStatus(job.status)?'完成第一组配置后将在这里显示结果。':'没有已完成的搜索记录。'}</p>`,replay);
@@ -220,7 +228,7 @@ function autoMLBoard(job){
     const more=valid?`<p>各折${label}　${row.fold_scores.map(v=>formatModelMetric(a.metric,v)).join(' / ')}</p>
       <p>${Object.entries(row.summary).filter(([k,v])=>k!==a.metric&&v).map(([k,v])=>
         autoMetric(k)+' '+formatModelMetric(k,v.mean)).join(' · ')}</p>
-      ${studioLink('training?from='+job.id+'&trial='+row.id,'复用这组参数','arrow')}`:'';
+      ${s.interactions||s.blend?'请通过复用搜索方案保留特征与融合设置。':studioLink('training?from='+job.id+'&trial='+row.id,'复用这组参数','arrow')}`:'';
     return `<tr class="${winner&&row===best?'auto-best':''}">
       <th scope="row">${row.rank||'—'}</th>
       <td><details data-preserve="trial-${job.id}-${row.id}"><summary>${esc(title)} · #${row.id}</summary>
@@ -252,9 +260,11 @@ function autoRequest(ranges){
   const neural=algorithms.some(k=>trainingAlgorithms[k].engine==='torch');
   return {
     name:$('#auto-name').value.trim(),
+    ...requestedResources('auto',neural&&$('#auto-device').value==='cuda'),
     ...(['upload','sample'].includes(source)?{source}:{source:'dataset',dataset_id:source}),
     split:{folds:Number($('#auto-folds').value),percent:$('#auto-percent').valueAsNumber,seed:$('#auto-seed').valueAsNumber},
     automl:{task,algorithms,ranges:ranges.read(algorithms),metric:$('#auto-metric').value,strategy:$('#auto-strategy').value,
+      interactions:$('#auto-interactions').checked,blend:$('#auto-blend').checked,
       budget:$('#auto-budget').valueAsNumber,seconds:$('#auto-seconds').valueAsNumber,
       epochs:neural?$('#auto-epochs').valueAsNumber:8,neural_device:neural?$('#auto-device').value:'cpu',version:autoMLCatalog.version}
   };
@@ -323,24 +333,29 @@ function syncAutoML(){
     const body=autoRequest(ranges),options=body.automl,selected=options.algorithms,n=selected.length;
     const neural=selected.some(k=>trainingAlgorithms[k].engine==='torch');
     const unsupported=w&&(w.automl_version!==autoMLCatalog.version||selected.some(k=>!w.algorithms?.includes(k)));
+    syncAllocation('auto',neural&&device.value==='cuda');
     const unavailable=neural&&device.value==='cuda'&&!w?.gpu;
     device.options[1].disabled=!w?.gpu;
     device.options[1].textContent=w?.gpu?'GPU · '+w.gpu:'GPU 不可用';
     device.disabled=epochs.disabled=$('#auto-neural').hidden=!neural;
-    budget.min=String(Math.max(2,n));
+    budget.min=String(Math.max(2,n+Number(options.blend)));
+    const supported=selected.filter(id=>autoMLCatalog.blend.includes(id)).length;
+    const incompatible=options.blend&&supported<2?'融合至少需要两种兼容算法，如随机森林与直方图梯度提升。':
+      options.interactions&&!selected.some(id=>autoMLCatalog.interactions.includes(id))?'请选用支持交互特征的算法，如岭回归或随机森林。':'';
     $('#auto-goal').textContent=autoMetric(metric.value)+(autoMLCatalog.minimize.includes(metric.value)?' 越小越好。':' 越大越好。')+
       (task.value==='classification'?'类别不均衡时建议用宏平均 F1。':'RMSE 对较大的误差更敏感。');
     $('#auto-notice').innerHTML=trainingAlert()+(unsupported?'<div class="note warn">请升级训练容器后再使用 AutoML。</div>':'')+
       (unavailable?'<div class="note warn">GPU 暂不可用，请切换为 CPU。</div>':'');
     $('#auto-selected').textContent='已选 '+n+' / '+autoMLCatalog.methods[task.value].length;
     ranges.sync(selected);
-    const maximum=selected.reduce((sum,id)=>sum+autoSize(id,options.ranges),0);
+    const maximum=selected.reduce((sum,id)=>sum+autoSize(id,options.ranges)*
+      (options.interactions&&autoMLCatalog.interactions.includes(id)?2:1),Number(options.blend));
     const planned=Math.min(options.budget,maximum);
-    const msg=!n?'请至少选择一种算法':!budget.validity.valid?'配置上限应为 '+budget.min+'–'+budget.max+'，需要覆盖所选算法':
+    const msg=incompatible?incompatible:!n?'请至少选择一种算法':!budget.validity.valid?'配置上限应为 '+budget.min+'–'+budget.max+'，需要覆盖所选算法':
       n+' 种算法 · '+planned+' 组配置 × '+body.split.folds+' 折 + 1 次重训';
-    $('#auto-count').textContent=msg+(n&&budget.validity.valid?'，最多 '+(planned*body.split.folds+1)+' 次拟合。':'');
+    $('#auto-count').textContent=msg+(!incompatible&&n&&budget.validity.valid?'，最多 '+(planned*body.split.folds+1)+' 次拟合。':'');
     $('#auto-pending').hidden=!pendingTraining()||submittingTraining;
-    const blocked=busy||submittingTraining||!w?.previews||unsupported||unavailable||!source.value||!n;
+    const blocked=busy||submittingTraining||!w?.previews||unsupported||unavailable||!source.value||!n||!!incompatible;
     settings.inert=busy;
     button.disabled=blocked;
     submit.disabled=blocked||!checked||!!pendingTraining();
@@ -354,6 +369,9 @@ function syncAutoML(){
     name.addEventListener('input',()=>delete name.dataset.defaultLabel,{once:true});
   }
   if(a){
+    syncAllocation('auto',a.neural_device==='cuda',prior);
+    $('#auto-blend').checked=!!a.blend;
+    $('#auto-interactions').checked=!!a.interactions;
     for(const [key,value] of Object.entries({strategy:a.strategy,device:a.neural_device,budget:a.budget,seconds:a.seconds,epochs:a.epochs,
       percent:prior.split.percent,folds:prior.split.folds,seed:prior.split.seed}))$('#auto-'+key).value=value;
   }
@@ -361,7 +379,7 @@ function syncAutoML(){
   source.onchange=()=>{requested=source.value;file.value='';chooseSource();};
   task.onchange=()=>{setMethods();chooseSource();};
   function ensureBudget(){
-    const count=autoSelections(task.value).length;
+    const count=autoSelections(task.value).length+Number($('#auto-blend').checked);
     if(budget.valueAsNumber<count)budget.value=count;
   }
   for(const el of $$('[data-auto-pick]'))el.onclick=()=>{
@@ -376,7 +394,7 @@ function syncAutoML(){
   };
   settings.addEventListener('input',e=>{
     if(e.target!==name&&e.target.id!=='auto-space-method')invalidate();
-    if(e.target.hasAttribute('data-auto-algorithm'))ensureBudget();
+    if(e.target.hasAttribute('data-auto-algorithm')||e.target.id==='auto-blend')ensureBudget();
     update();
   });
   settings.addEventListener('change',e=>{

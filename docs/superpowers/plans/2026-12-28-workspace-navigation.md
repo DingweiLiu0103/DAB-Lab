@@ -166,7 +166,7 @@ assert.ok(!memberHome.includes('href="#reports"'));
 ```powershell
 $env:PYTHON = (Resolve-Path '.\.venv\Scripts\python.exe').Path
 $env:PYTHONUTF8 = '1'
-$env:NODE_PATH = Join-Path $env:TEMP 'dab-lab-ui-test\node_modules'
+$env:NODE_PATH = Join-Path $env:TEMP 'dataforge-ui-test\node_modules'
 & $env:PYTHON -m unittest tests.test_frontend tests.test_layout -v
 node tests/browser_smoke.cjs
 node tests/agents_smoke.cjs

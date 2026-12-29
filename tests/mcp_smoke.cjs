@@ -14,10 +14,10 @@ async function harness(origin,token,lab=false){
   const {Context}=ds('cordis');
   class Memory extends ds('dsh-session-data').SessionDataService {}
   const ctx=new Context();
-  const config={serverName:'dab',transport:'streamable-http',url:origin+(lab?'/mcp/lab':'/mcp/scenario'),
+  const config={serverName:'dataforge',transport:'streamable-http',url:origin+(lab?'/mcp/lab':'/mcp/scenario'),
     headers:{Authorization:'Bearer '+token},toolCallTimeoutMs:5000,failOnStartupError:true};
   async function call(tool,args={}){
-    const calls=[{id:randomUUID(),type:'tool-call',name:'mcp__dab__'+tool,arguments:JSON.stringify(args)}];
+    const calls=[{id:randomUUID(),type:'tool-call',name:'mcp__dataforge__'+tool,arguments:JSON.stringify(args)}];
     const {results}=await ctx.tools.execute({calls,signal:AbortSignal.timeout(8000)});
     const result=results[0].result;
     assert.equal(result.isError,false,String(result.content[0]?.text).slice(0,100));
@@ -29,14 +29,14 @@ async function harness(origin,token,lab=false){
     const client=await ctx.plugin(ds('dsh-mcp-client'),config);
     const names=ctx.tools.getAll().map(t=>t.name);
     if(lab){
-      assert.ok(names.includes('mcp__dab__request_experiment')&&!names.includes('mcp__dab__list_experiments'));
+      assert.ok(names.includes('mcp__dataforge__request_experiment')&&!names.includes('mcp__dataforge__list_experiments'));
       assert.equal((await call('lab_catalog')).models.length,2);
       const doc=await call('create_draft',{title:'DSH 试验草稿',kind:'text',brief:'识别退款和物流'});
       const result=await call('write_questions',{draft_id:doc.draft_id,version:1,mode:'replace',
         tasks:[{question:'催快递。选择物流或退款。',validator:'exact',expected:'物流'}]});
       assert.equal(result.task_count,1);
     }else{
-      assert.deepEqual(names.sort(),['mcp__dab__get_scenario','mcp__dab__propose_questions']);
+      assert.deepEqual(names.sort(),['mcp__dataforge__get_scenario','mcp__dataforge__propose_questions']);
       assert.equal((await call('get_scenario')).request.quantity,1);
       const result=await call('propose_questions',{
         tasks:[{question:'申请退款。分类为开票或退款。',validator:'exact',expected:'退款'}]});
@@ -68,7 +68,7 @@ async function labTools(origin,web){
     assert.equal(spec.openapi,'3.1.0');
     assert.deepEqual(tools.map(t=>t.name),Object.values(spec.paths).map(p=>p.post.operationId));
     assert.ok(!tools.some(t=>t.name==='list_experiments'));
-    if(process.env.DAB_TEST_DSH)await harness(origin,grant.token,true);
+    if(process.env.DATAFORGE_TEST_DSH)await harness(origin,grant.token,true);
     const info=await call('lab_catalog');
     assert.deepEqual(info.models.map(m=>m.model_id).sort(),['default','second']);
     assert.ok(!JSON.stringify(info).includes('base_url'));
@@ -152,7 +152,7 @@ async function run(){
     assert.equal(after.published,undefined);
     assert.equal(after.version,doc.version+1);
     await assert.rejects(client.listTools());
-    if(process.env.DAB_TEST_DSH){
+    if(process.env.DATAFORGE_TEST_DSH){
       const grant=await web('scenarios/link',{id:after.id,version:after.version});
       await harness(origin,grant.token);
       const saved=await web('scenarios/'+after.id);

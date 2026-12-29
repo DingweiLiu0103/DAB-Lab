@@ -5,11 +5,11 @@ import secrets
 import unittest
 from unittest.mock import patch
 
-from dab import storage
-from dab.evaluation import engine
-from dab.platform.access import ProjectContext
-from dab.training.queue import Queue
-from dab.web import catalog
+from dataforge import storage
+from dataforge.evaluation import engine
+from dataforge.platform.access import ProjectContext
+from dataforge.training.queue import Queue
+from dataforge.web import catalog
 from tests import test_auth
 from tests.fixtures import experiment
 
@@ -52,6 +52,7 @@ class AccessTests(unittest.TestCase):
             for path in (
                 '/api/state',
                 '/api/datasets/demo-retail',
+                '/api/reports/index',
                 '/api/experiments/private/snapshot',
                 '/api/experiments/private/export',
                 '/api/experiments/private/csv',
@@ -68,7 +69,32 @@ class AccessTests(unittest.TestCase):
             limited = json.loads(self.request('/api/workspace', cookie=admin, headers=fields)[0])
             self.assertEqual(limited, dict(response, username=self.login['username'], admin=True))
             self.request('/api/state', cookie=admin, headers=fields, status=403)
+            self.request('/api/reports/index', cookie=admin, headers=fields, status=403)
             private.assert_not_called()
+
+    def test_report_index_only_classifies_frozen_retests(self):
+        admin = self.create()
+        storage.put(
+            'experiments',
+            dict(
+                id='r',
+                models=[],
+                manifest=dict(
+                    datasets=[
+                        dict(
+                            source='scenario-table',
+                            retest_source=dict(experiment_id='parent'),
+                            tasks=['private'],
+                        )
+                    ]
+                ),
+            ),
+        )
+        storage.put('experiments', dict(id='s', models=[], name='补题复测', manifest=dict(datasets=[])))
+        index = json.loads(self.request('/api/reports/index', cookie=admin)[0])
+        self.assertEqual(
+            index, dict(username=self.login['username'], enabled=False, retests=['r'], assessments=[])
+        )
 
     def test_training_receipt_detail_download_and_revocation_use_session_owner(self):
         with self.assertRaises(ValueError):
@@ -108,13 +134,50 @@ class AccessTests(unittest.TestCase):
         admin = self.create()
         # Reproduce the previous file set and both digests recorded before extraction.
         previous = engine.source_fingerprints()
-        for path in ('dab/platform/access.py', 'dab/web/catalog.py'):
+        for path in (
+            'dataforge/evaluation/prompts.py',
+            'dataforge/evaluation/dialogues.py',
+            'dataforge/evaluation/tool_tasks.py',
+            'dataforge/datasets/visual_qa.py',
+            'dataforge/agents/project_read.py',
+            'dataforge/agents/flows.py',
+            'dataforge/models/endpoints.py',
+            'dataforge/platform/access.py',
+            'dataforge/web/catalog.py',
+            'dataforge/platform/projects.py',
+            'dataforge/platform/commands.py',
+            'dataforge/assets/questions.py',
+            'dataforge/assets/files.py',
+            'dataforge/assets/quality.py',
+            'dataforge/assets/controls.py',
+            'dataforge/assets/transforms.py',
+            'dataforge/assets/catalog.py',
+            'dataforge/assets/receipts.py',
+            'dataforge/ingestion/sources.py',
+            'dataforge/ingestion/operations.py',
+            'dataforge/ingestion/forecast.py',
+            'dataforge/assets/forecast.py',
+            'dataforge/ingestion/graph_v1.py',
+            'dataforge/ingestion/graph_v2.py',
+            'dataforge/assets/graphs.py',
+            'dataforge/ingestion/worker.py',
+            'dataforge/ingestion/isolation.py',
+            'dataforge/ingestion/postgres.py',
+            'dataforge/ingestion/selection.py',
+            'dataforge/ingestion/snapshots.py',
+            'dataforge/ingestion/queries.py',
+            'dataforge/platform/project_items.py',
+            'dataforge/platform/audit.py',
+            'dataforge/web/audit_events.py',
+        ):
             self.assertIn(path, previous)
             del previous[path]
-        previous['dab/web/server.py'] = '27124801c881b4a090fee96dfd45a0d86131925da2c23d1a868b8aab47fb7712'
-        previous['dab/evaluation/engine.py'] = (
+        previous['dataforge/web/server.py'] = '27124801c881b4a090fee96dfd45a0d86131925da2c23d1a868b8aab47fb7712'
+        previous['dataforge/evaluation/engine.py'] = (
             '6f82a5066a225b005ecc9c191d1e2f6a0df01921f744a3015440b2ce14c3023d'
         )
+        previous.pop('dataforge/env.py')
+        previous = {key.replace('dataforge/', 'dab/', 1): value for key, value in previous.items()}
         saved = experiment('old', ('a',), (2,), repeats=1)
         saved['manifest']['source_fingerprints'] = previous
         saved['results'].pop()
@@ -144,7 +207,7 @@ class AccessTests(unittest.TestCase):
 
     def test_on_disk_changes_block_creation_before_queueing(self):
         admin = self.create()
-        changed = {**engine.LOADED_SOURCE_FINGERPRINTS, 'dab/web/server.py': '0' * 64}
+        changed = {**engine.LOADED_SOURCE_FINGERPRINTS, 'dataforge/web/server.py': '0' * 64}
         with patch.object(engine, 'source_fingerprints', return_value=changed):
             denied = self.request('/api/experiments', {}, admin, status=400)[0]
             self.assertEqual(json.loads(denied), {'error': '服务端代码已更新，请重启服务后创建实验'})

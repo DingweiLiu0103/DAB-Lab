@@ -117,7 +117,7 @@ async function openScenarios(initialKind='text',existingDrafts){
       if(file.size>4*1024*1024)throw Error('文件超过 4 MB，请缩小范围后重试。');
       payload.file={name:file.name,content:await readFileBase64(file)};
     }
-    const draft=await scenarioApi('create',payload);
+    const draft=await submitLocalOnce(form,'/api/scenarios/create','draft',payload);
     rememberWork('scenario.'+payload.kind,null);
     scenarioEditor(draft);
   });
@@ -156,7 +156,7 @@ function restoreScenario(onReady=scenarioEditor,back=openScenarios){
       summary.textContent=pack.title+' · '+scenarioTypes[pack.kind].name+' · '+pack.tasks.length+' 题';
       $('#sc-match').hidden=pack.kind!=='table'||!!pack.synthetic;
       load.disabled=false;
-    }catch{error.textContent='请选择 DAB Lab 导出的场景包（上限 4 MB）。';}
+    }catch{error.textContent='请选择 DataForge 导出的场景包（上限 4 MB）。';}
   };
   $('#sc-restore').onsubmit=scenarioJob(load,async()=>{
     const payload={package:pack};
@@ -177,10 +177,10 @@ function scenarioTableInfo(table){
     <p class="helper">表名 records · ${table.synthetic?'以上为全部虚构数据。出题后表格固定。':'仅显示前三行。'}发布时会核对文件指纹。</p></details>`;
 }
 function scenarioGrant(token){
-  return `- id: mcp-dab
+  return `- id: mcp-dataforge
   name: '@deepseek-ai/dsh-mcp-client'
   config:
-    serverName: dab
+    serverName: dataforge
     transport: streamable-http
     url: http://127.0.0.1:${location.port}/mcp/scenario
     headers:

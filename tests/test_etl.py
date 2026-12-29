@@ -12,9 +12,9 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
-from dab import storage
-from dab.scenarios import workshop
-from dab.training.queue import Queue
+from dataforge import storage
+from dataforge.scenarios import workshop
+from dataforge.training.queue import Queue
 
 
 class Scheduler(BaseHTTPRequestHandler):
@@ -37,10 +37,15 @@ class Scheduler(BaseHTTPRequestHandler):
             self.send_header('Location', '/not-allowed')
             self.end_headers()
             return
-        base = '/dolphinscheduler/projects/123/'
+        base = f'/dolphinscheduler/projects/{getattr(mock, "project", 123)}/'
         route = url.path.removeprefix(base)
         failure = dict(code=42, msg='jdbc:private never-display-token')
-        if not url.path.startswith(base) or self.headers.get('token') != 'never-display-token':
+        if self.headers.get('token') != getattr(mock, 'token', 'never-display-token'):
+            result = failure
+        elif url.path == '/dolphinscheduler/users/get-user-info':
+            identity = dict(userName='service_a', tenantCode='isolated', state=1, userType='GENERAL_USER')
+            result = dict(code=0, data=dict(identity, **getattr(mock, 'identity', {})))
+        elif not url.path.startswith(base):
             result = failure
         elif route == 'workflow-definition/simple-list':
             result = dict(code=0, data=[mock.definition['workflowDefinition']])
@@ -76,7 +81,7 @@ class Scheduler(BaseHTTPRequestHandler):
 
 class ETL(unittest.TestCase):
     def setUp(self):
-        from dab.etl import Integration
+        from dataforge.etl import Integration
 
         self.Integration = Integration
         temp = tempfile.TemporaryDirectory()
@@ -178,7 +183,7 @@ class ETL(unittest.TestCase):
         return self.call(dict(action='refresh', id=run['id']))
 
     def test_binding_pages(self):
-        from dab.etl import ledger
+        from dataforge.etl import ledger
 
         run = self.successful()
         original = ledger.load(run['id'])
@@ -220,7 +225,7 @@ class ETL(unittest.TestCase):
         self.assertIsNone(changed['workflows'][0]['latest'])
 
     def test_batch_search_before_paging(self):
-        from dab.etl import ledger
+        from dataforge.etl import ledger
 
         run = self.successful()
         original = ledger.load(run['id'])
@@ -244,7 +249,7 @@ class ETL(unittest.TestCase):
         )
 
     def test_batch_search_groups_and_previous_bindings(self):
-        from dab.etl import ledger
+        from dataforge.etl import ledger
 
         original = ledger.load(self.successful()['id'])
         groups = {
@@ -737,7 +742,7 @@ class ETL(unittest.TestCase):
             self.assertEqual(db.execute('SELECT COUNT(*) FROM etl_snapshots').fetchone()[0], 0)
 
     def test_unknown_recovers_beyond_first_page_and_refuses_ambiguity(self):
-        from dab.etl import worker
+        from dataforge.etl import worker
 
         self.mock.drop = True
         run = self.call(self.start)
@@ -769,7 +774,7 @@ class ETL(unittest.TestCase):
         self.assertEqual(sum(m == 'POST' for m, _, _ in self.mock.calls), 1)
 
     def test_background_recovery_and_two_workers(self):
-        from dab.etl import worker
+        from dataforge.etl import worker
 
         run = self.call(self.start)
         bridge = self.reload_bridge()
@@ -790,7 +795,7 @@ class ETL(unittest.TestCase):
             self.assertEqual(db.execute('SELECT COUNT(*) FROM etl_snapshots').fetchone()[0], 1)
 
     def test_reconciliation_pauses_after_revocation_or_missing_files(self):
-        from dab.etl import worker
+        from dataforge.etl import worker
 
         run = self.call(self.start)
         worker.reconcile(self.bridge, lambda actor: False)
@@ -833,7 +838,7 @@ class ETL(unittest.TestCase):
         return workflow
 
     def test_native_schedule_replay_and_disabled_binding(self):
-        from dab.etl import worker
+        from dataforge.etl import worker
 
         workflow = self.native_flow()
 
@@ -855,7 +860,7 @@ class ETL(unittest.TestCase):
         self.assertFalse(any(m == 'POST' for m, _, _ in self.mock.calls))
 
     def test_native_requires_approved_instance_and_exact_reservation(self):
-        from dab.etl import worker
+        from dataforge.etl import worker
 
         self.native_flow()
 
@@ -884,7 +889,7 @@ class ETL(unittest.TestCase):
         check()
 
     def test_native_collision_keeps_the_original_and_does_not_publish_twice(self):
-        from dab.etl import ledger, worker
+        from dataforge.etl import ledger, worker
 
         workflow = self.native_flow()
         original = self.call(dict(self.start, workflow=workflow, date='2026-02-02'))
@@ -901,7 +906,7 @@ class ETL(unittest.TestCase):
         self.assertEqual(ready['state'], 'ready')
 
     def test_wait_for_master_to_populate_parameters_after_submission(self):
-        from dab.etl import worker
+        from dataforge.etl import worker
 
         run = self.call(self.start)
         with patch.dict(self.mock.instance, state='SUBMITTED_SUCCESS', globalParams='[]'):

@@ -179,7 +179,7 @@ function experimentsPage() {
     return text.includes(keyword) && byStatus;
   });
   const filtered=keyword || home.architecture!=='all' || ui.filter!=='all';
-  const controls=(groups.some(g=>g.first.grading_kind!=='benchmark')?action(icon('compare')+'对比已有实验','compare-runs'):'')+action(icon('plus')+'新建实验','new','','btn primary');
+  const controls=action(projectLabel('多轮对话','Multi-turn dialogue'),'dialogues')+action(projectLabel('提示词版本','Prompt versions'),'prompt-versions')+(groups.some(g=>g.first.grading_kind!=='benchmark')?action(icon('compare')+'对比已有实验','compare-runs'):'')+action(icon('plus')+'新建实验','new','','btn primary');
   const pending=pendingRunIds().map(id=>`<div class="note warn">提交 ${id.slice(-8)} 尚未确认。
     ${action('查询原提交','lookup-run',id,'btn small')}
     ${action('隐藏提示','dismiss-run',id,'text-btn')}</div>`).join('');

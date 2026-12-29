@@ -10,18 +10,18 @@ const fs=require('node:fs');
 const path=require('node:path');
 
 async function run(firstRun){
-  const env={...process.env,DAB_TEST_FIRST_RUN:firstRun?'1':'0'};
+  const env={...process.env,DATAFORGE_TEST_FIRST_RUN:firstRun?'1':'0'};
   const child=spawn(process.env.PYTHON||'python',['-m','tests.browser_fixture'],{env,stdio:['pipe','pipe','inherit'],windowsHide:true});
   const output=createInterface({input:child.stdout})[Symbol.asyncIterator]();
   let browser,page,passed=false;
   const issues=[];
   const shot=async name=>{
-    if(page&&process.env.DAB_TEST_SHOTS)await page.screenshot({path:path.join(process.env.DAB_TEST_SHOTS,name+'.png'),animations:'disabled'});
+    if(page&&process.env.DATAFORGE_TEST_SHOTS)await page.screenshot({path:path.join(process.env.DATAFORGE_TEST_SHOTS,name+'.png'),animations:'disabled'});
   };
   try{
     const {port,code}=JSON.parse((await output.next()).value);
     const base='http://127.0.0.1:'+port;
-    browser=await chromium.launch({channel:process.env.DAB_CHROME_CHANNEL||'chrome',headless:true});
+    browser=await chromium.launch({channel:process.env.DATAFORGE_CHROME_CHANNEL||'chrome',headless:true});
     page=await browser.newPage({viewport:{width:1360,height:950},locale:'zh-CN',colorScheme:'light'});
     page.setDefaultTimeout(12000);
     page.on('pageerror',e=>issues.push(e.message));
@@ -308,7 +308,7 @@ async function run(firstRun){
     assert.ok(secret.startsWith('dab_'));
     await at('#agent-format').selectOption('mcp');
     const settings=JSON.parse(await at('#agent-secret').inputValue());
-    assert.equal(settings.mcpServers['dab-lab'].url,base+'/mcp/lab');
+    assert.equal(settings.mcpServers['dataforge'].url,base+'/mcp/lab');
     await at('#agent-format').selectOption('dsh');
     assert.ok((await at('#agent-secret').inputValue()).includes('/mcp/lab'));
     const download=page.waitForEvent('download');

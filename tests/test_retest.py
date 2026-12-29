@@ -7,10 +7,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from dab import storage as s
-from dab.evaluation import experiments
-from dab.reports import retest
-from dab.scenarios import exchange, workshop
+from dataforge import storage as s
+from dataforge.evaluation import experiments
+from dataforge.reports import retest
+from dataforge.scenarios import exchange, workshop
 from tests.test_scenarios import COUNT, LABEL, TABLE, TEXT, key
 
 SET = dict(question='选出符合的项目', validator='set', expected=['a', 'b'], tags=['选择', '多项'])
@@ -20,7 +20,7 @@ EXTRA = dict(question='额外的题目', expected='private-extra')
 class RetestTests(unittest.TestCase):
     def setUp(self):
         self.enterContext(patch.object(s, 'DATA', Path(self.enterContext(tempfile.TemporaryDirectory()))))
-        self.enterContext(patch.dict(os.environ, {'DAB_API_KEY': 'fixture-only'}))
+        self.enterContext(patch.dict(os.environ, {'DATAFORGE_API_KEY': 'fixture-only'}))
         s.seed()
 
     def publish(self, tasks, doc=None):

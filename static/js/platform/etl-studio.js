@@ -88,7 +88,7 @@ function etlStudio(root,studio,openRecords,openNew){
     clearTimeout(timeout);
     error.hidden=true;
     timeout=setTimeout(()=>{error.hidden=false;},15000);
-    frame.src=base+key+(uiLocale()==='en'?'?lang=en':'?lang=zh-CN');
+    frame.src=base+key+(uiLocale()==='en'?'?lang=en':'?lang=zh-CN')+(location.origin==='https://'+location.hostname?'&parent=443':'');
     return true;
   }
   function showWorkflow(){

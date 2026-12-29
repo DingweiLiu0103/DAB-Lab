@@ -1,0 +1,86 @@
+.report-entry{display:flex;align-items:center;gap:12px}
+.report-entry+.report-entry{border-top:1px solid var(--line)}
+.report-entry>.activity-line{min-width:0;flex:1;text-align:left;color:inherit;background:none;border:0;font:inherit;cursor:pointer}
+.report-entry>.text-btn{flex-shrink:0;min-height:40px}
+@media(max-width:540px){
+  .report-entry{gap:6px}
+  .report-entry .activity-line .badge{display:none}
+  .report-entry .activity-line small{white-space:normal}
+}
+dab-project-entry{display:block;min-width:0}
+#dialog:has(#projects){width:min(760px,calc(100vw - 28px))}
+#projects{min-width:0;overflow-wrap:anywhere;font-size:14px}
+#projects:focus{outline:0}
+#project-serving pre{max-width:100%;max-height:36vh;white-space:pre-wrap;overflow:auto;overflow-wrap:anywhere}
+#project-serving :is(input,textarea,select){max-width:100%;min-width:0}
+#project-serving details{margin-block:14px}
+#project-serving summary{cursor:pointer;font-weight:600}
+#projects .project-line,#projects .project-row,#projects .project-grants{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#projects .project-line{align-items:end;margin-bottom:16px}
+#projects .project-line>label,#projects .project-row>strong,#projects .project-row>div{flex:1 1 200px;min-width:0}
+#projects .project-line label{display:grid;gap:6px;font-size:13px;color:var(--secondary)}
+#projects .project-line .btn{min-height:40px}
+#projects .project-row{padding:14px 0;border-top:1px solid var(--line)}
+#projects .helper{margin:10px 0 16px}
+#projects .project-row .helper{margin:4px 0 0}
+#projects .project-saved{color:var(--green)}
+#projects .filter-group{border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:10px}
+#projects form{margin:14px 0;background:var(--wash);padding:16px;border-radius:8px}
+#projects [data-write=create] .btn{margin-top:14px}
+#projects .project-grants{margin:12px 0;gap:4px 18px}
+#projects .project-grants label{cursor:pointer;display:flex;align-items:center;gap:7px;min-height:34px}
+#projects .table-wrap{border:1px solid var(--line);margin:12px 0 16px;max-height:36vh}
+#projects :is(th,td,caption){text-align:left;padding:8px 12px;max-width:260px;white-space:pre-wrap;min-width:100px}
+#projects caption{color:var(--muted);font-size:13px}
+#projects .danger{margin:10px 8px 0 0}
+#projects h3{font-size:16px;margin:20px 0 10px}
+#projects details{border-top:1px solid var(--line);padding:10px 0}
+#projects details>div,#projects small{font-size:13px;color:var(--muted)}
+#projects summary small{margin-left:10px}
+#projects details[open] summary{margin-bottom:8px;color:var(--accent)}
+#projects details[data-kind] dl{display:grid;grid-template-columns:minmax(72px,22%) 1fr;gap:8px 12px;font-size:13px}
+#projects details[data-kind] dt{color:var(--muted)}
+#projects details[data-kind] dd{margin:0;min-width:0;font-variant-numeric:tabular-nums}
+#projects details[data-kind] .btn{max-width:100%;white-space:normal}
+#projects :is(#recipe-form,#project-upload) .field{display:grid;gap:6px;margin:10px 0;min-width:0}
+#projects :is(#recipe-form,#project-upload) :is(input:not([type=checkbox]),select){width:100%;min-width:0;max-width:100%}
+#source-plan{margin-top:14px}
+#source-plan .source-picker{display:flex;flex-wrap:wrap;align-items:end;gap:8px;margin-top:10px}
+#source-plan .source-picker label{flex:1 1 145px;min-width:0;display:grid;gap:5px}
+#source-plan :is(select,input:not([type=checkbox])){width:100%;min-width:0}
+#source-plan .source-picker input[type=date]{box-sizing:border-box}
+#source-plan .source-column{display:grid;grid-template-columns:1fr 1fr 64px;align-items:center;gap:10px;margin:8px 0}
+#source-plan .source-column label{min-width:0}
+#source-plan summary{font-weight:600}
+#source-plan .source-checks{overflow-wrap:anywhere}
+#source-plan .source-checks ul{list-style:none;padding:0;display:grid;gap:8px;margin:8px 0}
+#source-plan .source-checks li{border-inline-start:3px solid var(--line);padding-inline-start:10px}
+#source-plan .source-checks .text-btn{margin-inline-start:8px}
+#projects .recipe-columns{max-height:260px;overflow:auto}
+#project-graphs .graph-canvas{overflow:auto;max-height:340px;min-height:110px;background:radial-gradient(var(--line) 1px,transparent 1px) 0 0/14px 14px var(--wash);border:1px solid var(--line);border-radius:10px;padding:14px}
+#project-graphs .graph-branch{display:flex;align-items:center;gap:26px;width:max-content;padding:6px 0;position:relative}
+#project-graphs .graph-children>.graph-branch:before,#project-graphs .graph-node:not(:last-child):after{content:"";position:absolute;top:50%;height:2px;width:14px;background:var(--muted)}
+#project-graphs .graph-children>.graph-branch:before{left:-14px}
+#project-graphs .graph-children>.graph-branch:after{content:"";position:absolute;left:-14px;top:0;bottom:0;width:2px;background:var(--muted)}
+#project-graphs .graph-children>.graph-branch:first-child:after{top:50%}
+#project-graphs .graph-children>.graph-branch:last-child:after{bottom:50%}
+#project-graphs .graph-node:not(:last-child):after{left:100%}
+#project-graphs .graph-node{position:relative;width:146px;text-align:left;color:var(--ink);font:inherit;background:var(--surface);border:1px solid var(--line);border-radius:9px;cursor:pointer;padding:10px}
+#project-graphs .graph-node[aria-pressed=true]{outline:2px solid var(--accent);border-color:transparent}
+#project-graphs .graph-node small{display:block;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;margin-top:6px}
+#project-graphs .graph-node[data-output]{background:var(--success-bg)}
+#project-graphs .graph-node[data-input]{background:var(--soft)}
+#project-graphs .graph-tools{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0}
+#project-graphs .graph-tools label{min-width:0;flex:1 1 160px;display:grid;gap:5px}
+#project-graphs .graph-settings{background:var(--wash);padding:12px;border-radius:10px}
+#project-graphs :is(input:not([type=checkbox]),select){width:100%;min-width:0}
+#project-graphs .graph-settings label:has(input[type=checkbox]){display:flex;align-items:center;gap:7px;min-height:36px}
+#project-graphs [data-graph-result]{margin-top:12px}
+#projects .recipe-columns>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:12px;margin:4px 0}
+@media(max-width:540px){
+  #projects .project-line>label,#projects .project-row>div{flex-basis:100%}
+  #projects summary small{display:block;margin:2px 0 0 16px}
+  #projects .btn,#projects .filter-button,#projects .project-grants label{min-height:40px}
+  #projects form{padding:12px}
+  #projects .project-row>strong{flex-basis:55%}
+}

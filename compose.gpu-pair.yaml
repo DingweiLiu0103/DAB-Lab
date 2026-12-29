@@ -1,0 +1,17 @@
+# Use after compose.training.yaml, on a dedicated two-GPU test host.
+services:
+  trainer:
+    build:
+      args:
+        TORCH_BUILD: "${DATAFORGE_TORCH_BUILD:-${DAB_TORCH_BUILD:-cu130}}"
+    environment:
+      DATAFORGE_REQUIRE_CUDA: "1"
+      DATAFORGE_GPU_POOL: "${DATAFORGE_GPU_A:-${DAB_GPU_A:?set full GPU UUID}},${DATAFORGE_GPU_B:-${DAB_GPU_B:?set second full GPU UUID}}"
+      DATAFORGE_GPU_MIN_FREE_MIB: "${DATAFORGE_GPU_MIN_FREE_MIB:-${DAB_GPU_MIN_FREE_MIB:-2048}}"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${DATAFORGE_GPU_A:-${DAB_GPU_A}}", "${DATAFORGE_GPU_B:-${DAB_GPU_B}}"]
+              capabilities: [gpu]

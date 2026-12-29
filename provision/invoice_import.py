@@ -14,8 +14,8 @@ from PIL import Image, ImageOps
 
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from dab.datasets import invoice
-from dab.paths import runtime_dir
+from dataforge.datasets import invoice
+from dataforge.paths import runtime_dir
 
 ROOT = runtime_dir() / 'invoices-v2'
 FIELDS = ['发票类型', '发票号码', '发票金额', '发票日期']

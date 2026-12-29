@@ -183,7 +183,14 @@ function reportGroup(group,runs,common) {
     const status=run.status==='completed'||runs.length===1?'':` · ${esc(statusNames[run.status]||run.status)}（${fmt(run.stats.completed)}/${fmt(run.total)}）`;
     return `<a href="#experiments/${esc(id)}">${esc(group.experiment_ids.length===1 ? '实验详情' : run.name)}${status}</a>`;
   });
-  const sources=(group.scope||[]).map(d=>esc(d.name||d.id));
+  const sources=(group.scope||[]).map(d=>{
+    const name=esc(d.name||d.id),b=d.benchmark;
+    if(!b)return name;
+    return name+`<div class="subline" data-benchmark>
+      ${uiLocale()==='en'?'Public benchmark self-test':'公共基准自测'} · ${esc(b.upstream)} / ${esc(b.task)} · ${esc(b.attribution)}
+      <br>${uiLocale()==='en'?'Repository license':'仓库许可'} · ${esc(b.repository_license)} · ${esc(b.protocol)} · ${esc(b.execution)}
+      <br>Git <code>${esc(b.commit)}</code><br>SHA256 <code>${esc(b.sha256)}</code></div>`;
+  });
   return `<section class="panel report-group" data-arch="${esc(group.architecture)}"><div class="panel-head">
     <h2 title="${esc(archHelp[group.architecture])}">${arch[group.architecture] || esc(group.architecture)}${thinkingSuffix(group)} <small>${fmt(group.question_count)} 题${group.repeats>1?` · 每题 ${group.repeats} 次`:''}</small></h2>
     <div class="report-links"><details class="scope-list" data-preserve="scope-${esc(group.experiment_ids.join('-'))}">

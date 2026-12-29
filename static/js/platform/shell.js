@@ -96,13 +96,16 @@ async function loadWorkspace(requested){
   const trial=requested.trainingOptions?.has('trial')&&/^[a-f0-9]{32}$/.test(from)?from:'';
   const queryJob=requested.jobId||requested.opsJob||trial;
   const trainingUrl='/api/training'+(queryJob?'/'+queryJob:'');
-  const [training,drafts,users]=await Promise.all([
+  const [training,drafts,users,reportIndex]=await Promise.all([
     next.training_enabled?api(trainingUrl).catch(()=>null):undefined,
     needDrafts?api('/api/scenarios').catch(()=>null):undefined,
-    next.can_evaluate&&requested.page==='users'?api('/api/users'):undefined
+    next.can_evaluate&&requested.page==='users'?api('/api/users'):undefined,
+    next.can_evaluate&&requested.page==='reports'?api('/api/reports/index').catch(()=>null):undefined
   ]);
   if(training && training.username!==next.username){lockView();return next;}
   if(needDrafts)next.drafts=drafts;
+  if(reportIndex&&reportIndex.username!==next.username){lockView();return next;}
+  next.reportIndex=reportIndex;
   next.users=users;
   next.training=training || {...(training===null?state.training:null),enabled:next.training_enabled,
     worker:null,jobs:training===null?state.training?.jobs||[]:[],datasets:training===null?state.training?.datasets||[]:[],
@@ -149,6 +152,21 @@ function studioConfirm(title,description,submit,callback){
   $('#modal-form [data-action=close]').focus();
   bindForm(callback);
 }
+async function submitTrainingReference(reference){
+  const t=projectText;
+  if(pendingTraining()||submittingTraining)throw Error(t('请先在手动训练中核对上次提交。','Check the pending submission in manual training first.'));
+  const token=crypto.randomUUID().replaceAll('-','');
+  rememberWork('training-submission',token);
+  try{
+    const result=await api('/api/training',{...reference,submission_id:token});
+    if(!/^[a-f0-9]{32}$/.test(result?.id))throw Error(t('请核对原提交。','Check your previous submission.'));
+    rememberWork('training-submission',null);
+    location.hash='jobs/'+result.id;
+  }catch(error){
+    if(error.unknown===false&&pendingTraining()===token)rememberWork('training-submission',null);
+    throw error;
+  }
+}
 async function studioAction(name,id,button){
   const training=state.training;
   const job=training.jobs.find(j=>j.id===id);
@@ -172,11 +190,19 @@ async function studioAction(name,id,button){
     const data=training.datasets.find(d=>d.id===id);
     if(!data)return;
     studioConfirm('删除训练数据集',`将永久删除「${esc(data.name)}」的原始文件。已经提交的任务和训练结果会保留。`,'删除数据集',()=>api('/api/training/remove-dataset',{id}));
+  }else if(name==='diagnosis'&&job?.status==='failed'){
+    await failureDiagnosis(job);
+  }else if(name==='continue-job'&&job?.checkpoint){
+    const t=projectText;
+    studioConfirm(t('从断点续训','Resume checkpoint'),
+      t('从已保存轮次恢复模型、优化器和学习率，创建一条新训练记录。','Create a new job using saved weights, optimizer and learning rate.')+
+      ' '+esc(job.config.name)+' · '+job.checkpoint,t('继续训练','Continue training'),()=>submitTrainingReference({resume_from:id}));
   }else if(name==='cancel'||name==='delete'){
     if(!job)return;
     const remove=name==='delete';
     studioConfirm(remove?'删除训练记录':'取消训练',`确认${remove?'永久删除':'停止'}「${esc(job.config.name)}」？`+
-      (remove&&job.status==='done'?'模型文件和验证报告将一并删除，无法恢复。评估中心已保存的独立测试报告将保留。':''),remove?'确认删除':'停止训练',async()=>{
+      (remove&&job.status==='done'?'模型文件和验证报告将一并删除，无法恢复。评估中心已保存的独立测试报告将保留。':'')+
+      (remove&&job.retained?projectLabel('已保留的模型版本仍可使用。','The kept model version remains available.') :''),remove?'确认删除':'停止训练',async()=>{
         await api('/api/training/'+name,{id});
         if(remove&&route.jobId===id)location.hash='jobs';
       });
@@ -186,7 +212,9 @@ async function studioAction(name,id,button){
     await refresh();
     toast({pause:'已暂停领取新任务，运行中的训练不受影响',resume:'已恢复调度',first:'已移至队首'}[name]);
   }else if(name==='assessments'){
-    await assessmentCenter();
+    await assessmentCenter(id);
+  }else if(name==='trace'){
+    openProjectPanel('assets',{kind:button.dataset.kind,id});
   }else if(name==='threshold'&&job){
     thresholdDialog(job);
   }else if(name==='evaluate'&&job){

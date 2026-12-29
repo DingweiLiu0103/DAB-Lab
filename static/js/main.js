@@ -121,6 +121,7 @@ document.addEventListener('click',async event=>{
       await downloadChart(name.slice(7));
     }
     else if (name==='export-report') exportReport();
+    else if (name==='check-report') openReportCheck();
     else if (name==='share-report'){b.disabled=true;await shareReport();}
     else if (name==='cancel-batch') {
       b.disabled=true;await api('/api/batches/cancel',{id});toast('已请求停止该批次的全部实验');await refresh();
@@ -143,6 +144,8 @@ document.addEventListener('click',async event=>{
       else render();
     }
     else if(name==='retry-log'){selectedTrace=null;selectLog(id);}
+    else if(name==='sft-jobs')openSftJobs();
+    else if(name==='private-rollout')openPrivateRollout();
     else if(name==='add-model')modelForm();else if(name==='edit-model')modelForm(id);
     else if(name==='build-scenario'){b.disabled=true;await openScenarios();}
     else if(name==='sample-draft'){
@@ -160,6 +163,7 @@ document.addEventListener('click',async event=>{
     else if(name==='import-table'){b.disabled=true;await openScenarios('table');}
     else if(name==='import-scenario')restoreScenario();
     else if(name==='import-invoices')importInvoices();
+    else if(name==='visual-qa')visualQuestion();
     else if(name==='import-json')importJson();else if(name==='import-dab')importDab();
     else if(name==='install-official'){
       b.disabled=true;b.textContent='提交中…';
@@ -173,8 +177,15 @@ document.addEventListener('click',async event=>{
     else if(name==='benchmark-model') benchmarkForm(id);
     else if(name==='benchmark-stage') showBenchmarkStage(Number(id));
     else if(name==='test-model'){
+      const model=state.models.find(m=>m.id===id);
+      const request={id,snapshot:model.snapshot_id};
+      if(model.private_endpoint){
+        const target=[model.model,model.version,model.base_url].join(' · ');
+        if(!uiConfirm(target+'\n'+projectText('发送一次探测，最多输出 256 Token，可能产生费用。继续吗？','Send one probe with up to 256 output tokens? Charges may apply.')))return;
+        Object.assign(request,{confirm:true,probe_id:crypto.randomUUID().replaceAll('-','')});
+      }
       ui.connections[id]={pending:true};render();
-      try{const r=await api('/api/models/test',{id});ui.connections[id]={seconds:r.seconds,at:new Date().toISOString()};}
+      try{const r=await api('/api/models/test',request);ui.connections[id]={ok:r.ok,cost:r.cost,usage_known:r.usage_known,seconds:r.seconds,at:new Date().toISOString()};}
       catch(e){ui.connections[id]={error:e.message};}
       render();
     } else if(name==='check-db'){
@@ -199,6 +210,11 @@ document.addEventListener('click',async event=>{
     }
     else if(name==='ocr-filter'){ocrState.filter=id;ocrState.field='';render();}
     else if(name==='ocr-trace'||name==='trace')await showTrace(id);
+    else if(name==='dialogues')await dialogueWorkspace();
+    else if(name==='prompt-versions')await promptWorkspace();
+    else if(name==='prompt-comparison')await promptComparison(detail);
+    else if(name==='blind'&&traceData?.id===id)await createBlindRound(detail,traceData);
+    else if(name==='judge'&&traceData?.id===id)openJudge(detail,traceData);
     else if(name==='manifest')modal('协议快照',`<pre class="sample-code">${esc(json(detail.manifest))}</pre>`);
     else if(name==='copy-trace'){await navigator.clipboard.writeText(json(traceData));toast('已复制运行记录');}
   } catch(e){toast(e.message);}

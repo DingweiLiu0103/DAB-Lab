@@ -1,0 +1,15 @@
+ARG TRAINER=dataforge-trainer-tests:cpu
+FROM ${TRAINER}
+USER root
+WORKDIR /opt/sft
+COPY maintenance/sft-linux-amd64.txt /opt/sft/
+RUN --mount=type=bind,from=wheels,target=/wheels,ro \
+    python -m pip install --disable-pip-version-check --no-index --no-cache-dir --no-deps \
+        --only-binary=:all: --require-hashes --find-links=/wheels -r sft-linux-amd64.txt \
+    && python -m pip check
+ENV HF_HUB_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 HF_HUB_DISABLE_PROGRESS_BARS=1 \
+    TOKENIZERS_PARALLELISM=false HF_HOME=/tmp/hf PYTHONDONTWRITEBYTECODE=1
+USER 10001:10001
+RUN python -c "import peft, safetensors, transformers"
+COPY maintenance/sft_*.py /opt/sft/maintenance/
+ENTRYPOINT ["python", "-m", "maintenance.sft_worker"]

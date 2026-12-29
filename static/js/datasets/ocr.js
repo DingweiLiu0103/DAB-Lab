@@ -7,6 +7,8 @@ function invoicePreview(d) {
     <div class="invoice-controls"><select id="invoice-choice" aria-label="选择发票">${d.tasks.map((t,i)=>`<option value="${i}">${esc(t.filename)} · ${t.image_ids.length} 页</option>`).join('')}</select>
     <span>${d.tasks.length} 份票据 · ${d.tasks.reduce((n,t)=>n+t.image_ids.length,0)} 页</span></div>
     ${d.id.startsWith('invoice-user-')?'<button type="button" id="invoice-relabel" class="btn small">修订标注</button>':''}
+    ${d.visual?`<p>${esc(d.visual.question)}</p><p>${d.visual.allow_images?'评测时须确认图片外发':'仅限本地查看'}</p>
+      <details><summary>原页裁剪与证据坐标</summary>${d.visual.pages.map(p=>`<p>第 ${p.page} 页 · ${p.width} × ${p.height} · 裁剪 ${p.crop.join(', ')} · 证据 ${p.evidence?.join(', ')||'—'}</p>`).join('')}</details>`:''}
     <div id="invoice-sample"></div>
     <p class="helper">票号保留前导零，金额和日期按规范化后的值判分。所选字段全部正确才算整票通过。</p></div>`);
   const select=$('#invoice-choice');

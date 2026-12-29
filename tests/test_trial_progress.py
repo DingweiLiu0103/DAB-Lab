@@ -10,10 +10,10 @@ from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import patch
 
-from dab import storage as s
-from dab.evaluation import engine, experiments
-from dab.evaluation.grading import TrialProgress, stats
-from dab.reports import trials
+from dataforge import storage as s
+from dataforge.evaluation import engine, experiments
+from dataforge.evaluation.grading import TrialProgress, stats
+from dataforge.reports import trials
 from tests.fixtures import experiment
 
 

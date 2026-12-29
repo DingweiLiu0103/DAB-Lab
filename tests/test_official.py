@@ -12,10 +12,10 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
 
-from dab import storage as s
-from dab.datasets import official_dab as official
-from dab.evaluation import engine, grading
-from dab.models import client
+from dataforge import storage as s
+from dataforge.datasets import official_dab as official
+from dataforge.evaluation import engine, grading
+from dataforge.models import client
 
 
 def task(task_id, dataset='stockindex'):
@@ -118,15 +118,15 @@ class OfficialTests(unittest.TestCase):
                 official.verify_dataset(selected)
 
     def test_external_database_checks_and_download_only(self):
-        env = {'DAB_POSTGRES_DSN': '', 'DAB_MONGO_URI': ''}
+        env = {'DATAFORGE_POSTGRES_DSN': '', 'DATAFORGE_MONGO_URI': ''}
         with (
             patch.dict(os.environ, env),
             patch.object(official, '_download', return_value=None) as download,
             patch.object(s, 'put') as put,
         ):
-            with self.assertRaisesRegex(ValueError, 'DAB_POSTGRES_DSN'):
+            with self.assertRaisesRegex(ValueError, 'DATAFORGE_POSTGRES_DSN'):
                 official.prepare(dataset='bookreview')
-            with self.assertRaisesRegex(ValueError, 'DAB_MONGO_URI'):
+            with self.assertRaisesRegex(ValueError, 'DATAFORGE_MONGO_URI'):
                 official.prepare(dataset='agnews')
             download.assert_not_called()
             info = official.prepare(dataset='bookreview', download_only=True)
@@ -134,14 +134,14 @@ class OfficialTests(unittest.TestCase):
             self.assertEqual(download.call_count, 2)
             put.assert_not_called()
         with (
-            patch.dict(os.environ, {'DAB_POSTGRES_DSN': 'test-placeholder'}),
+            patch.dict(os.environ, {'DATAFORGE_POSTGRES_DSN': 'test-placeholder'}),
             patch.object(official, 'verify_data'),
         ):
-            with patch('dab.datasets.databases.schema', return_value={'books_database': {'rows': []}}):
+            with patch('dataforge.datasets.databases.schema', return_value={'books_database': {'rows': []}}):
                 with self.assertRaisesRegex(ValueError, 'bookreview_db'):
                     official.build_dataset(dataset='bookreview')
             with patch(
-                'dab.datasets.databases.schema',
+                'dataforge.datasets.databases.schema',
                 return_value={'books_database': {'rows': [['public', 'books']]}},
             ):
                 spec = official.build_dataset(dataset='bookreview')

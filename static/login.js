@@ -3,7 +3,7 @@ const $=selector=>document.querySelector(selector);
 let setup=false;
 let waitToRetry;
 const form=$('#login'), alertBox=$('#login-error'), submit=$('#login-submit');
-let name='DAB Lab';
+let name='DataForge';
 try {
   const identity=JSON.parse(localStorage.getItem('dab-lab.identity.v1'));
   if(typeof identity?.name==='string' && identity.name.trim() && identity.name.length<=32){
@@ -26,7 +26,7 @@ async function initialize(){
   if(!response.ok)throw Error('无法连接登录服务。');
   const status=await response.json();
   $('.demo-link').hidden=status.training_only;
-  const projectHint='请将“项目名”换成启动时的名称（默认 dab-lab）。';
+  const projectHint='请将“项目名”换成启动时的名称（默认 dataforge）。';
   if(status.container){
     const reset=$('#reset-help code');
     reset.textContent='docker compose -p 项目名 exec -it web python start.py --reset-admin';

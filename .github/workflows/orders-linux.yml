@@ -1,0 +1,23 @@
+name: Linux order delivery and offline recovery
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  delivery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check Docker and Compose
+        run: |
+          docker version
+          docker compose version
+          docker compose -p dab-orders-config -f tests/etl_project/compose.yaml -f tests/etl_project/recovery.yaml config --quiet
+      - name: Run synthetic order deliveries, CPU training and stopped restore
+        run: sh tests/etl_project/verify.sh

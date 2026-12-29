@@ -2,7 +2,8 @@
 *.ps1 text eol=crlf
 *.png binary
 # The evaluation manifest fingerprints source bytes across checkouts.
-/dab/**/*.py text eol=lf
+/dataforge/**/*.py text eol=lf
+/dab/__init__.py text eol=lf
 /requirements.txt text eol=lf
 /agent-runtime/*.mjs text eol=lf
 /agent-runtime/*.json text eol=lf
@@ -11,3 +12,6 @@
 /static/dsh-LICENSES.txt text eol=lf linguist-generated=true
 /ops/target.sh text eol=lf
 /provision/etl-demo/** text eol=lf
+/tests/etl_project/verify.sh text eol=lf
+/tests/isolation_project/verify.sh text eol=lf
+/tests/isolation_project/probe.py text eol=lf

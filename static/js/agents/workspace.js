@@ -173,7 +173,9 @@ function updateAssistant(){
   const sync=$('#assistant-sync');
   const status=unavailable?'待配置':$('#assistant-feed').dataset.plain?'文本模式':
     d.busy?(current.stopping?'正在停止':assistantRetryAt>Date.now()?'恢复连接中':'处理中'):'已就绪';
-  if(sync.textContent!==status)sync.textContent=status;
+  const project=d.projects?.find(item=>item.id===d.project?.project_id);
+  const scopeStatus=project?(d.flows?projectText('流程草稿','Flow draft'):projectText('项目只读','Read only'))+' · '+project.name:status;
+  if(sync.textContent!==scopeStatus)sync.textContent=scopeStatus;
   const inbox=$('#assistant-inbox'),pending=d.actions.filter(x=>x.status==='pending').length;
   updateAssistantBadge(pending);
   inbox.hidden=!d.actions.length;
@@ -192,7 +194,7 @@ function updateAssistant(){
   const refs=$('#assistant-references'),chips=assistantRefChips(a.refs,true);
   if(refs._html!==chips){refs.innerHTML=chips;refs._html=chips;}
   refs.hidden=!a.refs.length;
-  $('#assistant-mention').disabled=a.sending;
+  $('#assistant-mention').disabled=a.sending||!!d.project;
   const attachment=a.draft?`<span>${icon('stack')} ${esc(a.draft.title)} · ${fmt(a.draft.task_count)} 题</span>
     <button data-action="assistant-detach" class="icon-button" aria-label="移除资料">${icon('close')}</button>`:'';
   if(file._html!==attachment){file.innerHTML=attachment;file._html=attachment;}
@@ -207,7 +209,7 @@ function updateAssistant(){
   send.setAttribute('aria-label',d.busy?'停止':'发送');
   send.title=assistantSendHint(a);
   send.setAttribute('aria-description',send.title);
-  panel.querySelector('[data-action="assistant-attach"]').disabled=a.sending||d.busy;
+  panel.querySelector('[data-action="assistant-attach"]').disabled=a.sending||d.busy||!!d.project;
 }
 
 async function assistantSend(){

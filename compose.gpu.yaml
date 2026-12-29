@@ -2,13 +2,13 @@ services:
   trainer:
     build:
       args:
-        TORCH_BUILD: "${DAB_TORCH_BUILD:-cu130}"
+        TORCH_BUILD: "${DATAFORGE_TORCH_BUILD:-${DAB_TORCH_BUILD:-cu130}}"
     environment:
-      DAB_REQUIRE_CUDA: "1"
+      DATAFORGE_REQUIRE_CUDA: "1"
     deploy:
       resources:
         reservations:
           devices:
             - driver: nvidia
-              device_ids: ["${DAB_GPU_ID:-0}"]
+              device_ids: ["${DATAFORGE_GPU_ID:-${DAB_GPU_ID:-0}}"]
               capabilities: [gpu]

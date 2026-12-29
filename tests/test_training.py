@@ -10,8 +10,8 @@ import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
-from dab.training.architecture import default_layers, plan
-from dab.training.queue import Queue, validate
+from dataforge.training.architecture import default_layers, plan
+from dataforge.training.queue import Queue, validate
 
 JOB = dict(name='合成样例', algorithm='logistic', device='cpu', epochs=3, lr=0.01, source='sample')
 
@@ -90,6 +90,33 @@ class QueueTests(unittest.TestCase):
         self.queue.heartbeat('one', dict(self.cpu, custom_layers=True))
         with self.assertRaisesRegex(ValueError, '分支'):
             self.queue.submit(dict(JOB, algorithm='mlp', layers=[dense, dense, merge]))
+
+    def test_designer_components(self):
+        dense = default_layers('mlp')[0]
+        conv = dict(default_layers('cnn')[0], type='separable', activation='silu')
+        gap = dict(type='global', mode='avg')
+        norm = dict(type='norm')
+        for layer in (
+            conv,
+            gap,
+            dict(type='channel', dropout=15),
+            dict(type='dropout', dropout=-1),
+            dict(type='activation', activation='none'),
+            dict(norm, units=1),
+        ):
+            with self.subTest(layer=layer), self.assertRaises(ValueError):
+                plan('mlp', [dense, layer], 4, 2)
+        with self.assertRaises(ValueError):
+            plan('cnn', [conv, dict(gap, mode='median')], 0, 2)
+        self.assertEqual(plan('cnn', [conv, gap, norm], 0, 2)[-1], ('linear', (16, 2)))
+        with self.assertRaisesRegex(ValueError, '400 万'):
+            plan('mlp', [norm], 500_000, 7)
+        self.queue.heartbeat('one', dict(self.cpu, custom_layers=True))
+        job = dict(JOB, algorithm='cnn', layers=[conv, gap, norm])
+        with self.assertRaisesRegex(ValueError, '升级'):
+            self.queue.submit(job)
+        self.queue.heartbeat('one', dict(self.cpu, custom_layers=True, extended_layers=True))
+        self.queue.submit(job)
 
     def test_old_workspace_migration(self):
         with self.queue.open(True) as db:
@@ -200,7 +227,7 @@ class QueueTests(unittest.TestCase):
         self.assertEqual(self.queue.state()['jobs'][0]['config']['device'], 'cuda')
 
     def test_restored_heartbeat_is_not_local_readiness(self):
-        from dab.training.worker import healthy
+        from dataforge.training.worker import healthy
 
         q = self.queue
         q.heartbeat('old', self.cpu)
@@ -210,7 +237,7 @@ class QueueTests(unittest.TestCase):
         self.assertFalse(healthy(q, marker))
         marker.write_text('old', encoding='ascii')
         self.assertTrue(healthy(q, marker))
-        with patch('dab.training.queue.time.time', return_value=10**10):
+        with patch('dataforge.training.queue.time.time', return_value=10**10):
             self.assertFalse(healthy(q, marker))
             q.heartbeat('new', self.cpu)
             self.assertFalse(healthy(q, marker))
@@ -234,7 +261,7 @@ class QueueTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             q.artifact(a)
         self.assertEqual(q.claim('one'), b)
-        with patch('dab.training.queue.time.time', return_value=10**10):
+        with patch('dataforge.training.queue.time.time', return_value=10**10):
             q.heartbeat('two', self.cpu)
             self.assertEqual(q.claim('two'), c)
         q.finish(c, 'ok', b'model')
@@ -249,10 +276,49 @@ class QueueTests(unittest.TestCase):
 
 @unittest.skipUnless(importlib.util.find_spec('torch') and importlib.util.find_spec('numpy'), 'trainer deps')
 class TrainingTests(unittest.TestCase):
+    def test_designer_components_reload(self):
+        import torch
+
+        from dataforge.training.run import model, train
+
+        dense = dict(default_layers('mlp')[0], activation='leaky_relu')
+        conv = dict(default_layers('cnn')[0], type='separable', activation='silu')
+        common = [
+            dict(type='norm'),
+            dict(type='activation', activation='elu'),
+            dict(type='dropout', dropout=20),
+            dict(type='normalize'),
+        ]
+        for algorithm, layers, shape, count in [
+            ('mlp', [dense, *common], (1, 4), 320 + 128 + 130),
+            (
+                'cnn',
+                [conv, dict(type='channel', dropout=20), dict(type='global', mode='avg'), *common],
+                (1, 3, 32, 32),
+                27 + 64 + 32 + 34,
+            ),
+            (
+                'cnn',
+                [conv, dict(type='global', mode='max'), dense, *common],
+                (1, 3, 32, 32),
+                27 + 64 + 17 * 64 + 128 + 130,
+            ),
+        ]:
+            config = dict(JOB, algorithm=algorithm, layers=layers, epochs=1)
+            data, report = train(config, None, lambda _: None)
+            saved = torch.load(io.BytesIO(data), map_location='cpu', weights_only=True)
+            net = model(algorithm, report['features'], 2, saved['config']['layers'])
+            net.load_state_dict(saved['state_dict'])
+            self.assertEqual(sum(p.numel() for p in net.parameters()), count)
+            net.eval()
+            result = net(torch.randn(shape))
+            self.assertEqual(result.shape, (1, 2))
+            self.assertTrue(torch.isfinite(result).all())
+
     def test_branch_training_and_reload(self):
         import torch
 
-        from dab.training.run import model, train
+        from dataforge.training.run import model, train
 
         dense, _ = default_layers('mlp')
         conv, pool, *_ = default_layers('cnn')
@@ -281,7 +347,7 @@ class TrainingTests(unittest.TestCase):
     def test_custom_networks(self):
         import torch
 
-        from dab.training.run import model, train
+        from dataforge.training.run import model, train
 
         dense = dict(default_layers('mlp')[0], units=11, activation='gelu', dropout=10)
         conv, pool, *_ = default_layers('cnn')
@@ -309,7 +375,7 @@ class TrainingTests(unittest.TestCase):
     def test_recipes_and_portable_weights(self):
         import torch
 
-        from dab.training.run import model, train
+        from dataforge.training.run import model, train
 
         for algorithm in ('logistic', 'mlp', 'cnn'):
             with self.subTest(algorithm=algorithm):
@@ -332,7 +398,7 @@ class TrainingTests(unittest.TestCase):
     def test_uploaded_inputs(self):
         from PIL import Image
 
-        from dab.training.data import images, split
+        from dataforge.training.data import images, split
 
         rows = 'x,label\n' + ''.join(f'{i},{i % 2}\n' for i in range(10))
         x, _, train, valid, meta = split('mlp', rows.encode())

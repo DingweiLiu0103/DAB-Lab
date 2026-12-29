@@ -1,6 +1,6 @@
 # Keep the project identity stable when the source folder is renamed.
 # Compose derives <project>-web-1 and separate volumes for every -p override.
-name: dab-lab
+name: dataforge
 
 services:
   web:
@@ -8,9 +8,9 @@ services:
       context: .
     init: true
     environment:
-      DAB_PORT: "${DAB_PORT:-8770}"
+      DATAFORGE_PORT: "${DATAFORGE_PORT:-${DAB_PORT:-8770}}"
     ports:
-      - "127.0.0.1:${DAB_PORT:-8770}:${DAB_PORT:-8770}"
+      - "127.0.0.1:${DATAFORGE_PORT:-${DAB_PORT:-8770}}:${DATAFORGE_PORT:-${DAB_PORT:-8770}}"
     volumes:
       - workspace:/var/lib/dab
       - model-keys:/var/lib/dab-keys

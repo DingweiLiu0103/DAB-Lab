@@ -132,7 +132,7 @@
   .figure-sheet .paper-plot>rect[fill="white"]{fill:var(--surface)}
   .paper-plot path:is([stroke="#192228"],[stroke="#202326"]){stroke:var(--secondary)}
   .paper-plot path[stroke="#c6cdd0"]{stroke:var(--control-line)}
-  .brand-symbol img[src="/logo.png"],.entry-mark img[src="/logo.png"]{filter:invert(1)}
+  .brand-symbol img[src="/logo.png"],.entry-mark img[src="/logo.png"]{filter:brightness(1.35)}
   .delete-form .btn.primary:hover:not(:disabled){background:#ffada7;border-color:#ffada7}
 }
 @media screen and (prefers-reduced-motion:no-preference){

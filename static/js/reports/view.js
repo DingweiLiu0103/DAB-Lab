@@ -21,11 +21,25 @@ function resetReport() {
   Object.assign(reportView,{review:null,ocrTrials:[],tab:'overview', chartIndex:0, dimension:'', result:null, signature:'', error:''});
 }
 
+function reportTabsHtml(){
+  return `<div class="tabs" role="tablist" aria-label="报告指标">${Object.entries(visibleTabs()).map(([id,label])=>`<button role="tab" class="tab ${id===reportView.tab?'active':''}" id="report-tab-${id}" data-action="report-tab" data-id="${id}" aria-selected="${id===reportView.tab}" aria-controls="report-content" tabindex="${id===reportView.tab?0:-1}">${label}</button>`).join('')}</div>`;
+}
 function visibleTabs(){
+  if(route.sftRun)return {overview:reportTabs.overview,questions:reportTabs.questions,costs:reportTabs.costs};
   if(isOcrReport(reportView.result))return {overview:'OCR 结果',questions:'逐题对比',...(route.history?{history:route.history.prompt_model_id?'提示词对比':'历史对比'}:{}),tags:'票种与格式',costs:'耗时与成本'};
   return route.history?{overview:'总览',history:'历史对比',...reportTabs}:reportTabs;
 }
 async function loadReport(next, request) {
+  if(request.sftRun){
+    if(reportView.signature===request.reportKey)return;
+    try{
+      const result=await api('/api/models/sft',{action:'analysis',run:request.sftRun});
+      if(route.reportKey===request.reportKey)Object.assign(reportView,{result,signature:request.reportKey,error:''});
+    }catch(e){
+      if(route.reportKey===request.reportKey)Object.assign(reportView,{result:null,signature:'',error:e.message});
+    }
+    return;
+  }
   const runs = selectedRuns(next, request);
   if (!runs.length || (!request.batchId && runs.length!==request.ids.length)) {
     if (route.reportKey===request.reportKey) {
@@ -95,6 +109,104 @@ function exportReport() {
   link.href=URL.createObjectURL(new Blob([json(reportView.result)],{type:'application/json'}));
   link.click();
   setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+}
+function openReportCheck(){
+  const report=reportView.result;
+  if(!report||route.demo||route.history)return;
+  const t=(zh,en)=>uiLocale()==='en'?en:zh;
+  const runs=selectedRuns(state,route),experiment_ids=runs.map(r=>r.id),baseline_id=report.baseline_id;
+  const hasPrivate=runs.some(run=>run.models.some(model=>model.private_endpoint));
+  const choices=new Map();
+  for(const group of report.groups)for(const ds of group.scope){
+    for(const id of ds.task_ids)choices.set(JSON.stringify([ds.id,id]),[ds.id,id]);
+  }
+  const pairs=[...choices.values()];
+  modal(t('回归判定','Regression check'),`<form id="report-check" class="history-form">
+    <p>${t('当前报告的基线','Report baseline')} <b>${esc(baseline_id)}</b> · ${t('逐组比较已有成绩，不调用模型。','Uses recorded scores only. No model calls.')}</p>
+    <div class="history-scope">
+      <label class="field">${t('允许通过率下降（百分点）','Allowed drop (percentage points)')}
+        <input name="drop" type="number" min="0" max="100" step="any" value="1" required></label>
+      <label class="field">${t('允许平均费用上涨（%）','Allowed average cost increase (%)')}
+        <input name="cost" type="number" min="0" step="any" value="10" placeholder="${t('留空不检查','Leave blank to skip')}"></label>
+    </div>
+    <label class="field">${t('关键题','Critical questions')}
+      <select name="question"><option value="">${t('选择题集和题号添加','Select a dataset and question to add')}</option>
+      ${pairs.map(([d,q],i)=>`<option value="${i}">${esc(d)} / ${esc(q)}</option>`).join('')}</select>
+    </label>
+    <div id="check-critical"></div>
+    <div class="helper">${t('关键题从全对变为全错判定为退步。部分下降或证据不足时需复核。','A full pass-to-fail reversal is a regression. Partial drops or missing evidence need review.')}</div>
+    ${hasPrivate?`<label class="check"><input type="checkbox" id="check-endpoints" name="endpoints">
+      ${t('同时核对私有端点版本与声明能力','Also check private endpoint versions and declared capabilities')}</label>
+      <p class="helper">${t('核对当前连接与实验快照。不探测在线状态，不批准发布或切换流量。','Compares saved connections with experiment snapshots. No live probes, approvals or traffic changes.')}</p>`:''}
+    <div id="check-result" aria-live="polite"></div>
+    <div class="form-actions">
+      <button type="button" class="btn" id="check-save" disabled>${t('下载规则','Download rules')}</button>
+      <button type="submit" class="btn primary">${t('检查已有结果','Check recorded results')}</button>
+    </div></form>`);
+  const form=$('#report-check'),output=$('#check-result'),save=$('#check-save'),critical=$('#check-critical');
+  const submit=form.querySelector('[type=submit]'),selected=new Set();
+  let revision=0;
+  function clear(){
+    revision++;output.replaceChildren();save.disabled=true;
+  }
+  function draw(){
+    clear();
+    critical.innerHTML=[...selected].map(i=>`<button type="button" class="btn small" data-remove="${i}">${esc(pairs[i].join(' / '))} ×</button>`).join(' ');
+  }
+  form.oninput=clear;
+  form.elements.question.onchange=e=>{
+    if(e.target.value!=='')selected.add(Number(e.target.value));
+    e.target.value='';draw();
+  };
+  critical.onclick=e=>{
+    const b=e.target.closest('[data-remove]');
+    if(b){selected.delete(Number(b.dataset.remove));draw();}
+  };
+  form.onsubmit=async e=>{
+    e.preventDefault();
+    if(submit.disabled)return;
+    clear();
+    const stamp=revision,critical_questions=Object.create(null);
+    for(const i of selected){
+      const [did,qid]=pairs[i];
+      (critical_questions[did]??=[]).push(qid);
+    }
+    const rules={baseline_id,max_drop_pp:form.elements.drop.valueAsNumber,critical_questions};
+    if(form.elements.cost.value!=='')rules.max_cost_increase_pct=form.elements.cost.valueAsNumber;
+    submit.disabled=true;
+    try{
+      const payload={experiment_ids,baseline_id,rules};
+      if(form.elements.endpoints?.checked)payload.endpoint_check=true;
+      const data=await api('/api/reports/check',payload);
+      if(stamp!==revision||!form.isConnected)return;
+      const verdict={passed:t('通过','Passed'),failed:t('退步','Regression'),review:t('需复核','Review required')};
+      const states={
+        matched:t('匹配','Matched'),changed:t('连接已变更或删除','Connection changed or deleted'),
+        capability:t('声明能力不足','Insufficient capabilities'),external:t('非私有端点','Not a private endpoint'),
+        incomplete:t('缺少完整快照','Incomplete snapshot')
+      };
+      const summary=data.endpoint_check?`<h4 data-endpoints="${data.endpoint_check}">${data.endpoint_check==='matched'
+        ?t('私有端点与回归结果均符合要求','Private endpoints and regression results match')
+        :t('发布前核对未通过，请检查端点与回归结果','Pre-release check blocked. Review endpoints and regression results.')}</h4>`:'';
+      output.innerHTML=`<h3 data-verdict="${data.status}">${t('回归判定','Regression check')} · ${verdict[data.status]}</h3>`+summary+data.findings.map(row=>{
+        const reason=[...row.failed,...row.review].map(x=>esc(uiText(x))).join('<br>');
+        const label=[row.architecture,row.group_id,row.baseline_id&&row.baseline_id+' → '+row.candidate_id].filter(Boolean).join(' · ');
+        const endpoints=row.endpoints?`<br>${t('基线','Baseline')} · ${states[row.endpoints.baseline]} / ${t('候选','Candidate')} · ${states[row.endpoints.candidate]}`:'';
+        return `<p><b>${esc(label)}</b><br>${reason||verdict.passed}${endpoints}</p>`;
+      }).join('');
+      if(data.rollout){
+        const launch=document.createElement('button');
+        launch.type='button';launch.className='btn';launch.id='start-rollout';
+        launch.textContent=t('核对私有端点发布','Review private rollout');
+        launch.onclick=()=>openPrivateRollout({...data.rollout,params:{experiment_ids,baseline_id,rules}});
+        output.append(launch);
+      }
+      save.onclick=()=>downloadLocalFile('selection-rules.json',new Blob([json(rules)],{type:'application/json'}));
+      save.disabled=false;
+    }catch(error){
+      if(stamp===revision)output.textContent=error.message;
+    }finally{submit.disabled=false;}
+  };
 }
 function chooseRuns() {
   const initial=route.reportKey ? selectedRuns(state,route) : [];
@@ -167,7 +279,33 @@ async function startDemo(){
   }
 }
 
+function sftReportPage(){
+  const back='<a class="report-back" href="#reports">← 报告中心</a>';
+  const {result,tab,error}=reportView;
+  if(error)return back+empty('报告暂不可用',error,action('重试','refresh'));
+  if(!result)return '<div class="loading">正在生成报告…</div>';
+  const group=result.groups[0],meta=result.sft;
+  const time=v=>v==null?'—':(v*1000).toFixed(2)+' ms';
+  const rows=group.models.map(m=>[reportModel(m),time(m.avg_seconds),time(m.p95_seconds),
+    m.gpu_bytes==null?'—':(m.gpu_bytes/1048576).toFixed(1)+' MiB',moneyText(m.cost)]);
+  const versions=[['输入',meta.inputs],['适配器',meta.adapter],['独立题集',meta.test_sha256],['执行镜像',meta.image]];
+  return `<div class="selection-report">
+    <div class="report-path">${back}</div>
+    ${heading('LoRA 独立评测 · '+meta.run.slice(0,12),'')}
+    <div class="report-scope">本地自测 · ${fmt(group.question_count)} 题 · 每题各生成一次 · 贪心解码，最多 32 Token
+      <small>末轮答案精确匹配。结果仅描述本次样本，无法据此推荐上线。</small></div>
+    <details class="report-fold"><summary>核对版本</summary>
+      ${versions.map(([k,v])=>`<p>${k} <code class="sft-digest">${esc(v)}</code></p>`).join('')}
+    </details>
+    ${reportTabsHtml()}
+    <div id="report-content" role="tabpanel" aria-labelledby="report-tab-${tab}" tabindex="0">
+      ${tab==='questions'?questionsPanel():tab==='costs'?
+        reportTable(['模型','平均生成耗时','P95 生成耗时','峰值显存','总费用'],rows,'未采集的显存和费用显示为 “—”。'):
+        reportOverview(group)}
+    </div></div>`;
+}
 function reportsPage() {
+  if(route.sftRun)return sftReportPage();
   const runs=selectedRuns(state,route), report=reportView.result;
   const active=runs.filter(e=>liveStatus(e.status));
   const canReplay=route.batchId && runs.length>0;
@@ -176,6 +314,7 @@ function reportsPage() {
   const supplement=canReplay&&!isOcrReport(report)&&report?.groups.some(g=>g.question_count<10||g.repeats<5);
   const replay=supplement?'<button type="button" class="btn" data-action="replay-batch" data-supplement="true" title="复跑批次，可增加题目或重复次数，另存新批次">补充评测</button>':action('复跑批次','replay-batch');
   const exports=`<button type="button" data-action="share-report" title="仅导出当前实验，使用模型代号，不含逐题记录与提示词">分享摘要 HTML</button>
+    ${!route.history&&!active.length?'<button type="button" data-action="check-report">回归判定</button>':''}
     <button type="button" data-action="export-report" title="含题号、分数、分组及自定义提示词等信息">导出分析 JSON</button>`;
   const compact=report&&!route.history&&!isOcrReport(report);
   const rerun=canReplay&&!active.length?replay:'';
@@ -190,7 +329,7 @@ function reportsPage() {
   const controls=route.demo?action('导出 JSON','export-report')+action('查看退步的 3 题','q-jump',report?.groups[0].group_id+':B:loss','btn primary'):
     cancelRun+edit+assistant+(compact?primary+menu:menu+rerun+prompt+historyButton+primary);
   const title=route.batchId?runs[0]?.batch_name:runs.length===1?runs[0].name:'历史实验对比';
-  const back=route.demo?(document.getElementById('demo-data')?'<a class="report-back" href="http://127.0.0.1:8770/" target="_blank" rel="noopener">打开本机工作台 ↗</a>':'<a class="report-back" href="/">← 返回 DAB Lab</a>'):'<a class="report-back" href="#experiments"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m11 5-5 5 5 5"/></svg>实验记录</a>';
+  const back=route.demo?(document.getElementById('demo-data')?'<a class="report-back" href="http://127.0.0.1:8770/" target="_blank" rel="noopener">打开本机工作台 ↗</a>':'<a class="report-back" href="/">← 返回 DataForge</a>'):'<a class="report-back" href="#experiments"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m11 5-5 5 5 5"/></svg>实验记录</a>';
   if (reportView.error) return back+empty('报告暂不可用',reportView.error,action('重试','refresh'));
   if (!report) return '<div class="loading">正在生成报告…</div>';
   const common=(report.groups[0]?.warnings||[]).filter(w=>report.groups.every(g=>g.warnings?.includes(w)));
@@ -239,7 +378,7 @@ function reportsPage() {
       ${overview&&!route.demo?supplementButton(report):''}
       ${warnings.length||foldSummary?`<details data-preserve="report-notes-${esc(route.reportKey)}"><summary>样本与限制${warnings.length?'（'+warnings.length+'）':''}</summary>${foldSummary?`<p>${esc(report.summary)}</p>`:''}${reportWarnings(warnings)}</details>`:''}
     </div>
-    `}<div class="tabs" role="tablist" aria-label="报告指标">${Object.entries(visibleTabs()).map(([id,label])=>`<button role="tab" class="tab ${id===reportView.tab?'active':''}" id="report-tab-${id}" data-action="report-tab" data-id="${id}" aria-selected="${id===reportView.tab}" aria-controls="report-content" tabindex="${id===reportView.tab?0:-1}">${label}</button>`).join('')}</div>
+    `}${reportTabsHtml()}
     <div id="report-content" role="tabpanel" aria-labelledby="report-tab-${reportView.tab}" tabindex="0">
       ${reviewing?questionsPanel():historical?historyPanel():ocr&&overview?`
         ${report.groups.map((g,i)=>showOcrPrompt(g.ocr_prompt,report.groups.length>1?'OCR 提示词 · '+g.experiment_ids.map(id=>runs.find(e=>e.id===id)?.name||id).join(' / '):'本次 OCR 提示词',g.group_id||i)).join('')}

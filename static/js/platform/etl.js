@@ -5,6 +5,8 @@ function etlPage(){
 }
 
 function etlTrigger(r){
+  if(r.parent)return '快照派生';
+  if(r.trigger==='backfill')return '确认补数';
   return r.native?(r.trigger==='schedule'?'海豚定时':'海豚手动'):'工作台发起';
 }
 
@@ -29,6 +31,9 @@ function etlDetail(r,training,studio,attached){
   const chips=items=>items.map(c=>`<code>${esc(c)}</code>`).join('');
   const instance=r.instance?'#'+r.instance:'待核对';
   const blocked=rows>5000||cols>40||r.size>4*1024**2;
+  const slice=r.parts?`<div class="etl-actions"><button class="btn primary" id="etl-slice">派生小表</button></div>
+      <p>共 ${fmt(r.parts.length)} 个分片。请先选取行和列，再用于训练或出题。</p>
+      <details class="etl-more-columns"><summary>分片清单</summary><dl>${r.parts.map(p=>metric(esc(p.name),fmt(p.rows)+' 行 · '+p.sha256)).join('')}</dl></details>`:'';
   const save=etlHasDataset(r)?`<a id="etl-workbench" class="btn primary" href="#workbench?dataset=${esc(r.dataset_id)}">进入表格处理 ${icon('right')}</a>`:
     `<button id="etl-training" class="btn primary" ${training?'':'disabled'}>保存为训练集</button>`;
   const draft=r.scenario_id?'<button id="etl-draft" class="btn">打开题集草稿</button>':
@@ -46,9 +51,9 @@ function etlDetail(r,training,studio,attached){
       <div class="etl-columns">${chips(r.columns.slice(0,6))}</div>
       ${cols>6?`<details class="etl-more-columns"><summary>其余字段</summary>
         <div class="etl-columns">${chips(r.columns.slice(6))}</div></details>`:''}
-      <div class="etl-actions">${save}${draft}</div>
+      ${slice||`<div class="etl-actions">${save}${draft}</div>
       ${training?'':'<p>启用训练服务后可保存训练集。题集草稿可独立使用。</p>'}
-      ${blocked?'<p>题集草稿最多支持 5,000 行、40 列和 4 MiB，请先在来源流程精简数据。</p>':''}`:
+      ${blocked?'<p>题集草稿最多支持 5,000 行、40 列和 4 MiB，请先在来源流程精简数据。</p>':''}`}`:
       `<p class="etl-message" role="status">${esc(r.message)}</p>
        ${r.conflict?`<button class="text-btn" id="etl-conflict">查看已有批次</button>`:''}
        ${r.check_error?`<p class="inline-error">${esc(r.check_error)}</p>`:''}
@@ -69,7 +74,8 @@ function etlDetail(r,training,studio,attached){
         ${(r.receipts||[]).map(n=>metric(esc(n.name),'v'+n.version+' · 实例 #'+n.instance)).join('')}
         ${r.task_instance?metric('任务实例','#'+r.task_instance):''}
         ${metric('提交时间',date(r.created_at)+' · 第 '+r.attempt+' 次')}
-        ${ready?metric('原文件 SHA-256',r.source_sha256)+metric('快照 SHA-256',r.sha256):''}
+        ${r.parent?metric('来源批次',r.parent)+metric('起始行',r.first):''}
+        ${ready?metric(r.parts?'清单 SHA-256':r.parent?'来源快照 SHA-256':'原文件 SHA-256',r.source_sha256)+metric('快照 SHA-256',r.sha256):''}
       </dl>
     </details>`;
 }
@@ -87,14 +93,15 @@ function etlBatches(day){
         <button class="text-btn" id="etl-back">返回记录</button></div>
       <div class="etl-controls">
         <label class="field">已绑定的工作流<select id="etl-flow"></select></label>
-        <label class="field">业务日期<input type="date" id="etl-date" required value="${day}"></label>
+        <label class="field"><span id="etl-first-label">业务日期</span><input type="date" id="etl-date" required value="${day}"></label>
+        <label class="field" id="etl-range" hidden>结束日期<input type="date" required id="etl-last" value="${day}"></label>
         <button class="btn" id="etl-check">${icon('activity')}检测连接</button>
       </div>
       <div class="etl-contract-info">
         <b>输出规则</b><span id="etl-rules"></span>
         <span id="etl-connection" role="status"></span>
       </div>
-      <div class="etl-submit"><p>同一版本和业务日期已有批次时，将打开原记录。</p>
+      <div class="etl-submit"><p id="etl-hint">同一版本和业务日期已有批次时，将打开原记录。</p>
         <button id="etl-start" class="btn primary">${icon('run')}运行批次</button></div>
     </section>
     <div id="etl-records" class="studio">
@@ -168,18 +175,23 @@ function syncEtl(){
     const f=flow(),connection=el('connection');
     connection.textContent='';
     delete connection.dataset.ok;
+    const planned=config.calendars?.includes(f?.id);
+    el('range').hidden=!planned;
+    el('first-label').textContent=planned?'开始日期':'业务日期';
+    el('start').innerHTML=planned?'预览补数':icon('run')+'运行批次';
+    el('hint').textContent=planned?'海豚负责定时。一次最多检查 31 天，确认后仅发起缺失分区。':'同一版本和业务日期已有批次时，将打开原记录。';
     el('start').disabled=el('check').disabled=!f;
     if(!f){el('rules').textContent='请先绑定一个已上线的海豚工作流。';return;}
     const rows=f.min_rows===f.max_rows?fmt(f.min_rows):fmt(f.min_rows)+'–'+fmt(f.max_rows);
     const output=f.definition?.nodes.at(-1);
-    el('rules').textContent=`v${f.version} · CSV · ${rows} 行 · ${f.columns.length} 列${f.key?' · 主键 '+f.key:''}`+
+    el('rules').textContent=`v${f.version} · ${f.format==='parts-v1'?'分片交付':'CSV'} · ${rows} 行 · ${f.columns.length} 列${f.key?' · 主键 '+f.key:''}`+
       (output?' · 输出 '+output.name+' v'+output.version:'')+(f.native?' · 已启用原生接收':'');
   }
   function edit(id){
     el('records').hidden=true;
     el('create').hidden=false;
     el('flow').value=id;
-    el('date').value=today();
+    el('date').value=el('last').value=today();
     describe();
     el('flow').focus();
   }
@@ -388,7 +400,7 @@ function syncEtl(){
       if(!alive()||seq!==revision)return false;
       const first=!config||config.enabled!==data.enabled||JSON.stringify(config.studio)!==JSON.stringify(data.studio);
       const bindings=items=>JSON.stringify(items,(key,value)=>key==='latest'?undefined:value);
-      const changed=first||config.editable!==data.editable||bindings(config.workflows)!==bindings(data.workflows);
+      const changed=first||bindings(config.calendars)!==bindings(data.calendars)||config.editable!==data.editable||bindings(config.workflows)!==bindings(data.workflows);
       if(background&&selected&&!changed){
         const newest=data.runs[0]?.id;
         if(newest&&newest!==config.runs[0]?.id){
@@ -457,6 +469,38 @@ function syncEtl(){
         }
       },alive,code);
     }catch(error){if(alive()){root.showBatches?.();message(error.message);}}
+  }
+  async function gaps(f,base){
+    if(!el('last').reportValidity())return;
+    const range={...base,first:el('date').value,last:el('last').value};
+    let plan;
+    setBusy(true);
+    try{plan=await api('/api/etl',{action:'gaps',...range});}
+    finally{if(alive())setBusy(false);}
+    if(!alive()||flow()?.id!==f.id||el('create').hidden)return;
+    const states={missing:'待补，等待并发名额',waiting:'等待上游交付',conflict:'已有批次或版本冲突',ready:'已交付',expired:'已超出窗口',early:'尚未到期'};
+    const checks={unavailable:'连接中断',verified:'已核对',changed:'定义变化'};
+    const rows=plan.days.map(d=>`<tr><td>${esc(d.date)}</td><td>${plan.selected.includes(d.date)?'<b>本次补数</b>':states[d.state]}</td></tr>`).join('');
+    const history=plan.checks.map(c=>`<p>${esc(c.created)} · ${esc(c.day)} · 第 ${c.attempt} 次 · ${checks[c.result]}</p>`).join('');
+    modal('预览补数',`<form id="modal-form" class="studio-form">
+      <p>${esc(f.name)} · v${f.version} · ${esc(plan.zone)} 每天 ${esc(plan.due)} 后查漏</p>
+      <p>可补日期 ${esc(plan.start)} 至 ${esc(plan.end)} · 已占用 ${plan.active} / ${plan.parallel}</p>
+      <p>同日上游交付要求 · ${esc(plan.upstream.join('、')||'无')}</p>
+      <div class="table-wrap" tabindex="0"><table><thead><tr><th>业务日期</th><th>处理方式</th></tr></thead><tbody>${rows}</tbody></table></div>
+      ${history?'<details><summary>最近的定义检查</summary>'+history+'</details>':''}
+      ${plan.selected.length?formActions('确认补数 '+plan.selected.length+' 天'):'<p>当前没有可补的缺失分区。</p><button type="button" class="btn" data-action="close">关闭</button>'}</form>`);
+    if(!plan.selected.length)return;
+    let submitted=false;
+    bindForm(async()=>{
+      if(!alive()||submitted)throw Error('请返回批次记录核对，再重新预览。');
+      submitted=true;
+      try{
+        await api('/api/etl',{...range,action:'backfill',proof:plan.proof,confirmed:true});
+        if(alive()){clearSearch();await openRecords(f.id);}
+      }catch(error){
+        throw Error(error.message+' 请核对原批次，再重新预览。');
+      }
+    });
   }
   async function request(body,confirmed=false){
     if(busy)throw Error('上次操作尚未完成，请稍候');
@@ -570,6 +614,7 @@ function syncEtl(){
           return;
         }
         if(!el('date').reportValidity())return;
+        if(config.calendars?.includes(f.id))return await gaps(f,base);
         const selected=el('date').value;
         etlConfirm('确认运行批次',`海豚将执行「${f.name}」v${f.version}，业务日期为 ${selected}。同版本、同日期已有批次时会打开原记录。`,
           '确认运行',()=>request({action:'start',...base,date:selected},true));
@@ -584,6 +629,30 @@ function syncEtl(){
         const number=el('instance').value.trim();
         if(!/^[1-9]\d{0,9}$/.test(number))throw Error('请填写有效的海豚实例编号');
         return await request({action:'refresh',id:run.id,instance:Number(number)});
+      }
+      if(id==='etl-slice'&&run.parts){
+        modal('从分片快照派生小表',`<form class="studio-form" id="modal-form">
+          <p>${esc(run.name)} · ${esc(run.date)} · 共 ${fmt(run.rows)} 行。按清单和片内原顺序取行，第一条数据为第 1 行。</p>
+          <div class="etl-limits">
+            <label class="field">起始行<input name="first" required type="number" min="1" max="${run.rows}" value="1"></label>
+            <label class="field">行数<input name="count" required type="number" min="1" max="${Math.min(20000,run.rows)}" value="${Math.min(5000,run.rows)}"></label>
+          </div>
+          <fieldset><legend>保留字段</legend>
+            ${run.columns.map((c,i)=>`<label class="check"><input type="checkbox" name="column" value="${i}" checked>${esc(c)}</label>`).join('')}
+          </fieldset>
+          <p class="helper">训练上限为 20,000 行、16 MiB。出题上限为 5,000 行、40 列、4 MiB。仅生成本地快照。</p>
+          ${formActions('确认派生')}</form>`);
+        bindForm(async form=>{
+          const columns=form.getAll('column').map(i=>run.columns[Number(i)]);
+          if(!columns.length)throw Error('至少保留一列。');
+          const result=await api('/api/etl',{action:'slice',id:run.id,sha256:run.sha256,confirmed:true,
+            first:Number(form.get('first')),count:Number(form.get('count')),columns});
+          if(alive()){
+            clearSearch();resetSelection();updateScope();
+            if(await load(0,result.id,false,true))showPane(true);
+          }
+        });
+        return;
       }
       if(id==='etl-preview')return await request({action:'preview',id:run.id});
       if(id==='etl-draft'){

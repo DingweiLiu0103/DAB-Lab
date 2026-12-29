@@ -12,16 +12,21 @@ function operationsPage(){
       <h2>连接预设主机</h2>
       <p>使用当前管理员的工作台密码再次验证。SSH 密钥由独立运维服务保管。</p>
       <form id="ops-login" class="ops-row">
+        <label class="field" id="ops-choice" hidden>${projectLabel('服务器分组与目标','Server group and target')}<select id="ops-destination"></select></label>
         <label class="field">管理员账号<input readonly autocomplete="username" value="${esc(state.username)}"></label>
         <label class="field">工作台密码<input type="password" required maxlength="128" autocomplete="current-password" id="ops-password"></label>
         <button class="btn primary">验证并连接</button>
       </form>
+      <p id="ops-identity" class="helper" translate="no"></p>
       <small>离开页面将关闭连接。10 分钟无操作或连接满 1 小时自动断开，命令不会重放。</small>
     </section>
     <div id="ops-error" role="alert" class="inline-error"></div>
     <div id="ops-live" hidden class="studio">
       <section class="studio-section ops-host"><div><strong id="ops-host"></strong><small id="ops-system"></small></div>
       <button class="btn small" id="ops-off">断开连接</button></section>
+      <details id="ops-events"><summary>${projectLabel('本次运维操作记录','Current session events')}</summary>
+        <button class="btn small" id="ops-events-refresh">${projectLabel('读取记录','Read events')}</button>
+        <div id="ops-event-list" role="status"></div></details>
       <div class="ops-layout">
         <div class="ops-work">
           <nav aria-label="运维工具" class="ops-tabs">${[['health','环境诊断'],['shell','SSH 终端'],['files','文件管理'],['monitor','资源监控']].map(([k,t])=>`<button data-ops-tab="${k}">${t}</button>`).join('')}</nav>
@@ -64,6 +69,40 @@ function syncOperations(){
   let session='',timer,release,disposed=false;
   const message=e=>{error.textContent=e?.message||'';};
   const current=()=>!disposed&&root.isConnected;
+  const choice=$('#ops-choice'),destination=$('#ops-destination'),identity=$('#ops-identity');
+  let inventory=[],loading=0;
+  async function destinations(){
+    const ticket=++loading;
+    form.inert=true;
+    inventory=[];
+    choice.hidden=true;
+    destination.replaceChildren();
+    identity.textContent='';
+    try{
+      let {targets}=await api('/api/operations',{action:'targets'});
+      const job=route.opsJob;
+      if(job&&targets.length){
+        const details=await api('/api/diagnosis/detail',{job});
+        targets=targets.filter(x=>x.id===details.target&&!x.sftp_only);
+        if(!targets.length)throw Error(projectText('此任务未核实管理目标，请先检查计算节点。','No verified target for this job. Check compute nodes first.'));
+      }
+      if(!current()||ticket!==loading)return;
+      inventory=targets;
+      choice.hidden=!targets.length;
+      destination.required=!!targets.length;
+      const groups=[...new Set(targets.map(item=>item.group))];
+      destination.innerHTML='<option value="">'+projectText('选择主机','Choose a host')+'</option>'+groups.map(group=>
+        `<optgroup label="${esc(group)}">${targets.filter(row=>row.group===group).map(row=>`<option value="${esc(row.id)}">${esc(row.label)} · ${row.sftp_only?'SFTP':'SSH'}</option>`).join('')}</optgroup>`).join('');
+      destination.onchange=()=>{
+        const item=inventory.find(x=>x.id===destination.value);
+        identity.textContent=item?[item.user+'@'+item.host+':'+item.port,item.scope,item.root,item.fingerprint].join(' · '):'';
+        form.querySelector('#ops-password').value='';
+      };
+      destination.onchange();
+      form.inert=false;
+    }catch(e){if(current()&&ticket===loading)message(e);}
+  }
+  destinations();
   function disconnect(notify=true){
     const old=session;
     session='';clearTimeout(timer);
@@ -72,6 +111,7 @@ function syncOperations(){
     live.hidden=true;gate.hidden=false;
     gate.querySelector('#ops-password').value='';
     if(old&&notify)api('/api/operations',{action:'disconnect',session:old}).catch(()=>{});
+    if(current()&&old)destinations();
   }
   function dispose(event){
     if(disposed)return;
@@ -91,7 +131,9 @@ function syncOperations(){
     const input=$('#ops-password'),button=form.querySelector('button');
     button.textContent='连接中…';
     try{
-      const pending=api('/api/operations',{action:'connect',password:input.value});
+      const selected=inventory.find(x=>x.id===destination.value);
+      const binding=selected?{target:selected.id,revision:selected.revision}:{};
+      const pending=api('/api/operations',{action:'connect',password:input.value,...binding});
       input.value='';
       const host=await pending;
       const key=host.session;
@@ -110,7 +152,13 @@ function syncOperations(){
         }
       }
       const target={host:'主机',sandbox:'隔离演示容器',container:'容器'}[host.scope]+' · '+host.user+'@'+host.host+':'+host.port;
-      $('#ops-host').textContent=$('#ops-target').textContent=target;
+      $('#ops-host').textContent=$('#ops-target').textContent=host.label?host.group+' / '+host.label+' · '+target:target;
+      $('#ops-events-refresh').onclick=async()=>{
+        try{
+          const {items}=await call('events');
+          if(valid())$('#ops-event-list').innerHTML=items.map(r=>`<p>${date(r.at*1000)} · ${esc(r.target)} · ${esc(r.action)} · ${r.success?projectLabel('成功','Success'):projectLabel('失败','Failed')}</p>`).join('');
+        }catch(e){if(valid())message(e);}
+      };
       $('#ops-python').textContent='解释器 '+host.python+' · 只读检查，按需执行';
       $('#ops-results').textContent='检查 Python、依赖、CUDA、PyTorch、Docker 和工作目录。';
       $('#ops-check').onclick=async e=>{
@@ -130,6 +178,9 @@ function syncOperations(){
       const shell=opsTerminals(call,warn,valid);
       release=()=>{
         files.dispose();shell.dispose();
+        $('#ops-events-refresh').onclick=null;
+        $('#ops-events').open=false;
+        $('#ops-event-list').replaceChildren();
         for(const id of ['stats','results','target','host','system','python','clock'])$('#ops-'+id).replaceChildren();
         for(const tab of tabs)tab.onclick=null;
         $('#ops-check').onclick=null;
@@ -180,12 +231,18 @@ function opsMetrics(){
     $('#ops-clock').textContent=stats?'每 4 秒采样 · '+new Date(stats.time*1000).toLocaleTimeString():'采样失败，数据不可用';
     if(!stats){previous=null;series.clear();$('#ops-stats').replaceChildren();return;}
     $('#ops-system').textContent=stats.system;
+    // Counter deltas require a forward clock and counters from the same interval.
+    if(previous&&!(stats.time>previous.time)){
+      previous=null;
+      series.clear();
+    }
     const delta=(k,i)=>stats[k][i]-previous[k][i];
     const updated=new Set();
     const total=stats.cpu&&previous?.cpu?delta('cpu',0):0;
-    const cpu=total>0?100*(1-delta('cpu',1)/total):null;
+    const idle=total>0?delta('cpu',1):null;
+    const cpu=total>0&&idle>=0&&idle<=total?100*(1-idle/total):null;
     function chart(label,value,text='',ratio=true){
-      if(!Number.isFinite(value)||value<0){
+      if(!Number.isFinite(value)||value<0||(ratio&&value>100)){
         series.delete(label);
         return `<div class="ops-meter">${esc(label)}<small>${previous?'未报告':'等待采样'}</small></div>`;
       }
@@ -194,16 +251,20 @@ function opsMetrics(){
       list.push(value);if(list.length>36)list.shift();series.set(label,list);
       const max=ratio?100:Math.max(1,...list);
       const points=list.map((n,i)=>`${(36-list.length+i)*6},${30-28*Math.min(1,n/max)}`).join(' ');
-      return `<div class="ops-meter"><div class="ops-bar">${esc(label)}<b>${esc(text||value.toFixed(1)+'%')}</b></div>
-      <svg viewBox="0 0 210 32" preserveAspectRatio="none" aria-hidden="true"><polyline points="${list.length===1?'0,'+(30-28*Math.min(1,value/max))+' ':''}${points}"/></svg></div>`;
+      return `<div class="ops-meter">${ratio?resourceDial(label,value):''}
+        <div class="ops-history"><div class="ops-bar">${esc(label)}${text?`<b>${esc(text)}</b>`:''}</div>
+        <svg viewBox="0 0 210 32" preserveAspectRatio="none" aria-hidden="true"><polyline points="${list.length===1?'0,'+(30-28*Math.min(1,value/max))+' ':''}${points}"/></svg></div></div>`;
     }
-    const pair=(label,p)=>chart(label,p?.[1]?p[0]/p[1]*100:null,p?bytes(p[0])+' / '+bytes(p[1]):'');
+    const pair=(label,p)=>Number.isFinite(p?.[0])&&Number.isFinite(p[1])&&p[1]>0?
+      chart(label,p[0]/p[1]*100,bytes(p[0])+' / '+bytes(p[1])):chart(label,null);
     const net=(label,i)=>{
       const speed=previous?.network&&stats.network?delta('network',i)/(stats.time-previous.time):null;
       return chart(label,speed,bytes(speed)+'/s',false);
     };
     const trainingId=state.training?.worker?.gpu_uuid;
     const gpuCard=g=>{
+      const ambiguous=stats.gpus.some(other=>other!==g&&(other.index===g.index||(g.uuid&&other.uuid===g.uuid)));
+      if(ambiguous)return '<b>'+esc(g.name)+'</b><small>设备编号或 UUID 重复，无法核对训练设备</small>';
       const match=!trainingId||!g.uuid?'无法核对训练设备':trainingId===g.uuid?'训练容器同一设备':'与训练设备不同';
       const last=previous?.gpus.find(card=>card.index===g.index);
       if(last&&last.uuid!==g.uuid){

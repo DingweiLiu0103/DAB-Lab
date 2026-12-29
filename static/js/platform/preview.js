@@ -70,6 +70,7 @@ function trainingConfig(form){
   const source=$('#train-source').value,algorithm=$('#train-algorithm').value;
   const spec=trainingAlgorithms[algorithm];
   const body={name:$('#train-name').value.trim(),algorithm,device:$('#train-device').value,source};
+  Object.assign(body,requestedResources('train',body.device==='cuda'));
   const candidates=selectedCandidates();
   if(candidates.length)body.alternatives=candidates;
   const preprocessing=$('#train-preprocessing');
@@ -79,6 +80,9 @@ function trainingConfig(form){
   if(spec.engine==='torch'){
     body.epochs=$('#train-epochs').valueAsNumber;
     body.lr=$('#train-lr').valueAsNumber;
+    const saving=$('#train-saving');
+    if(!saving.disabled&&saving.checked)
+      body.control={patience:$('#train-patience').valueAsNumber,step:$('#train-step').valueAsNumber};
   }
   if(spec.editable)body.layers=structuredClone(form.network.current());
   if(spec.params.length)body.params=Object.fromEntries($$('#train-network [data-param]').map(el=>
@@ -173,9 +177,12 @@ async function checkTrainingData(form){
 
 function evaluateTrainedModel(job){
   const spec=trainingAlgorithms[job.config.algorithm];
-  const datasets=state.training.datasets.filter(d=>d.kind===spec.kind&&d.sha256!==job.validation.data_sha256);
+  const datasets=state.training.datasets.filter(d=>d.sha256!==job.validation.data_sha256&&
+    (d.kind===spec.kind||d.kind==='test_csv'&&spec.kind==='csv'&&job.config.workbench?.purpose==='train'&&
+      d.workbench?.project_id===job.config.workbench.project_id&&JSON.stringify(d.workbench.plan)===JSON.stringify(job.config.workbench.plan)));
   const instructions=job.config.workbench?'可使用处理后列名和顺序，或按原始表头上传新 CSV。原表须包含原位置的目标列（无监督任务除外），分组列可省略。系统只逐行计算特征，不去重或删行。':
     spec.kind==='zip'?'按原有类别目录准备新的图片 ZIP。':
+    ['graph','box8','mask8','dual'].includes(spec.sample)?trainingHelp(spec):
     spec.sample==='text'?'第一列为文本，第二列为训练时出现过的类别。':
     ['classification','regression'].includes(spec.task)?'按原列名和顺序放置特征，末列放真实目标。':'只放原始特征，列名与顺序须和训练时相同。';
   modal('独立测试集评估',`<form id="modal-form" class="studio studio-form">

@@ -73,11 +73,11 @@ async function assistantAttach(){
   });
 }
 
-const assistantKinds={publish:'发布题集',run:'启动评测',cancel:'取消实验'};
+const assistantKinds={flow_run:'试跑流程',flow_publish:'发布流程结果',flow_increase:'提高行数上限',publish:'发布题集',run:'启动评测',cancel:'取消实验'};
 const assistantStatuses={pending:'待确认',approved:'已确认',rejected:'已拒绝',expired:'已过期',failed:'未执行',replaced:'已由新版替代'};
 function assistantCard(a){
   const p=a.preview,r=a.result,active=a.status==='pending';
-  const note=a.kind==='run'?`${p.models.map(m=>m.name).join(' / ')} · ${p.dataset.name} · ${fmt(p.trials)} 次运行 · 最多 ${fmt(p.max_batch_calls)} 次模型请求`:
+  const note=a.kind.startsWith('flow_')?`${p.project} · 草稿 v${p.version} · ${fmt(p.rows)} 行 · 本地处理`:a.kind==='run'?`${p.models.map(m=>m.name).join(' / ')} · ${p.dataset.name} · ${fmt(p.trials)} 次运行 · 最多 ${fmt(p.max_batch_calls)} 次模型请求`:
     a.kind==='publish'?`${scenarioTypes[p.kind].name} · ${fmt(p.task_count)} 题 · 草稿 v${p.version}`:'确认后将尽快停止当前实验';
   let links='';
   if(active)links=action('查看并确认','assistant-review',a.action_id,'btn primary small');
@@ -179,6 +179,20 @@ function assistantEditReview(request,doc){
   };
 }
 
+function assistantFlowSummary(p,kind){
+  const describe=v=>`${esc(v.name)} · ${esc(v.columns.join('、'))}<br>${v.filter_column?esc(v.filter_column)+' = '+esc(v.equals):'无筛选'} · ${v.deduplicate?'去重':'保留重复行'}`;
+  return `<div class="assistant-facts">
+    ${keyval('项目',esc(p.project)+' · 草稿 v'+p.version)}
+    ${keyval('输入版本',esc(p.source_name)+' · '+fmt(p.rows)+' 行<br><code>'+esc(p.source)+'</code>')}
+    ${p.before?keyval('修改前',describe(p.before)+'<br><code>'+esc(p.before.source)+'</code>'):''}
+    ${keyval('当前方案',describe(p))}
+    ${keyval('处理行数上限',fmt(p.limit)+(p.requested?' → '+fmt(p.requested):''))}
+    ${keyval('执行环境',esc(p.processor)+' · 本地隔离进程')}
+    ${keyval('数据去向',kind==='flow_increase'?'仅修改当前草稿上限，不启动计算':kind==='flow_run'?'本地试跑，仅保留校验结果和行数':'生成项目内派生表 · '+fmt(p.output_rows)+' 行')}
+    ${keyval('本次操作费用','0 美元 · 无外部写回或模型请求')}
+  </div><p class="helper">对话本身按所选模型计费。修改方案后须重新申请。</p>`;
+}
+
 async function assistantReview(id,edit=false){
   const data=await fetchAssistant(),a=data.actions.find(item=>item.action_id===id);
   if(!a||a.status!=='pending'){updateAssistant();throw Error('请求已过期或已处理。');}
@@ -195,7 +209,8 @@ async function assistantReview(id,edit=false){
       ${a.origin?'<p class="helper">修改已保存，原申请已失效。请重新核对以下内容。</p>':''}
       ${editable?'<button type="button" class="text-btn" id="review-edit">修改题目与答案</button>':''}
       <div id="answer-check"></div>${assistantQuestionList(doc.tasks)}`:'<p class="assistant-error">草稿已变化，请拒绝旧请求并重新提交。</p>';
-  }else if(a.kind==='run')content=assistantRunSummary(p,a.destinations);
+  }else if(a.kind.startsWith('flow_'))content=assistantFlowSummary(p,a.kind);
+  else if(a.kind==='run')content=assistantRunSummary(p,a.destinations);
   else content='<p>停止后将保留已经完成的结果，正在处理的模型请求仍可能产生费用。</p>';
   const verb=assistantKinds[a.kind];
   modal('确认'+verb,`<form id="modal-form" class="agent-dialog">
@@ -225,7 +240,7 @@ async function assistantReview(id,edit=false){
     const reply=await assistantApi('decide',{action_id:id,approve:true});
     if(reply.kind==='run'&&reply.result?.batch_id)watchedRuns.set(reply.result.batch_id,{id:reply.result.batch_id,done:0,total:a.preview.trials});
     if(route.page!=='assistant'||!a.embedded||reply.kind==='cancel'){
-      toast(reply.kind==='run'?'实验已加入队列':reply.kind==='cancel'?'已申请取消实验':'题集已发布');
+      toast(reply.kind.startsWith('flow_')?assistantKinds[reply.kind]+'已完成':reply.kind==='run'?'实验已加入队列':reply.kind==='cancel'?'已申请取消实验':'题集已发布');
     }
   });
 }

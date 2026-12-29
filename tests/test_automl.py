@@ -9,9 +9,9 @@ import unittest
 from copy import deepcopy
 from unittest.mock import patch
 
-from dab.training import automl, checks, recipes
-from dab.training.catalog import CATALOG, public_catalog
-from dab.training.queue import Queue, training_plan, validate
+from dataforge.training import automl, checks, recipes
+from dataforge.training.catalog import CATALOG, public_catalog
+from dataforge.training.queue import Queue, training_plan, validate
 
 READY = all(
     importlib.util.find_spec(dep)
@@ -231,7 +231,7 @@ class SearchPlan(unittest.TestCase):
 @unittest.skipUnless(READY, 'trainer deps')
 class SearchRuns(unittest.TestCase):
     def test_directions_tie_break_and_unranked_failures(self):
-        from dab.training.search import rank
+        from dataforge.training.search import rank
 
         rows = [
             dict(id=i, status='done', mean=mean, std=std)
@@ -245,14 +245,14 @@ class SearchRuns(unittest.TestCase):
         self.assertIsNone(rank(rows[-1:], False))
 
     def test_preview_no_fit_and_skip_invalid_knn_only(self):
-        from dab.training.run import train
-        from dab.training.search import preview
+        from dataforge.training.run import train
+        from dataforge.training.search import preview
 
         data = ('x,y\n' + ''.join(f'{i},{i % 2}\n' for i in range(10))).encode()
         cfg, _ = plan(table(request(algorithms=['knn', 'ridge_classifier'], budget=4), data))
         with (
-            patch('dab.training.classic.fit_classic', side_effect=AssertionError),
-            patch('dab.training.run.fit_torch', side_effect=AssertionError),
+            patch('dataforge.training.classic.fit_classic', side_effect=AssertionError),
+            patch('dataforge.training.run.fit_torch', side_effect=AssertionError),
         ):
             result = preview(cfg, data)
         self.assertEqual(result['profile']['train'], 8)
@@ -267,8 +267,8 @@ class SearchRuns(unittest.TestCase):
         self.assertNotEqual(report['automl']['winner'], 1)
 
     def test_fold_eligible_but_too_large_for_refit(self):
-        from dab.training.run import train
-        from dab.training.search import preview
+        from dataforge.training.run import train
+        from dataforge.training.search import preview
 
         data = recipes.csv_bytes(['x', 'label'], [[i, i % 2] for i in range(850)])
         cfg, _ = plan(table(request(algorithms=['gaussian_process', 'ridge_classifier'], budget=2), data))
@@ -278,8 +278,8 @@ class SearchRuns(unittest.TestCase):
         self.assertIn('800', result['automl']['trials'][0]['error'])
 
     def test_search_failure_isolation_and_unavailable_metric(self):
-        from dab.training import classic
-        from dab.training.run import train
+        from dataforge.training import classic
+        from dataforge.training.run import train
 
         real = classic.fit_classic
 
@@ -311,8 +311,8 @@ class SearchRuns(unittest.TestCase):
         )
 
     def test_budget_exhaustion_finishes_current_then_refits(self):
-        from dab.training import search
-        from dab.training.run import train
+        from dataforge.training import search
+        from dataforge.training.run import train
 
         cfg, _ = plan(request(algorithms=['ridge_classifier', 'decision_tree'], seconds=30))
         times = []
@@ -339,10 +339,10 @@ class SearchRuns(unittest.TestCase):
     def test_only_inner_folds_decide_and_preprocessing_refits(self):
         import numpy as np
 
-        from dab.training import encoding
-        from dab.training.data import raw_split
-        from dab.training.inference import restore
-        from dab.training.run import train
+        from dataforge.training import encoding
+        from dataforge.training.data import raw_split
+        from dataforge.training.inference import restore
+        from dataforge.training.run import train
 
         methods = ['ridge', 'tree_reg', 'elastic_net']
         base = dict(
@@ -410,8 +410,8 @@ class SearchRuns(unittest.TestCase):
         self.assertGreater(other['metrics'][-1]['mae'], first['metrics'][-1]['mae'] + 1000)
 
     def test_web_queue_preview_board_and_winner_checkpoint(self):
-        from dab.training.inference import restore, run
-        from dab.training.run import train
+        from dataforge.training.inference import restore, run
+        from dataforge.training.run import train
 
         q = Queue(self.enterContext(tempfile.TemporaryDirectory()))
         for task, methods in [
@@ -463,7 +463,7 @@ class SearchRuns(unittest.TestCase):
             self.assertEqual(len(run(raw, inputs, evaluate=False)), 1)
 
     def test_every_supported_method_on_multiclass_or_numeric_target(self):
-        from dab.training.run import train
+        from dataforge.training.run import train
 
         for task, methods in automl.METHODS.items():
             with self.subTest(task=task):

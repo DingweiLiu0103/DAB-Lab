@@ -6,17 +6,17 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from dab import storage as s
-from dab.evaluation import engine, experiments
-from dab.models import client
-from dab.reports import analysis_report
+from dataforge import storage as s
+from dataforge.evaluation import engine, experiments
+from dataforge.models import client
+from dataforge.reports import analysis_report
 from tests.test_batches import mock_model
 
 
 class BudgetTests(unittest.TestCase):
     def setUp(self):
         self.enterContext(patch.object(s, 'DATA', Path(self.enterContext(tempfile.TemporaryDirectory()))))
-        self.enterContext(patch.dict(os.environ, {'DAB_API_KEY': 'fixture-key'}))
+        self.enterContext(patch.dict(os.environ, {'DATAFORGE_API_KEY': 'fixture-key'}))
         s.seed()
         self.spec = dict(
             model_ids=['default'],

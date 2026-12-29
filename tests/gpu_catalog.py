@@ -3,11 +3,11 @@
 import numpy as np
 import torch
 
-from dab.training.catalog import CATALOG
-from dab.training.data import prepare
-from dab.training.inference import predict, restore
-from dab.training.queue import validate
-from dab.training.run import train
+from dataforge.training.catalog import CATALOG
+from dataforge.training.data import prepare
+from dataforge.training.inference import predict, restore
+from dataforge.training.queue import validate
+from dataforge.training.run import train
 
 
 def check_algorithm(name, spec):

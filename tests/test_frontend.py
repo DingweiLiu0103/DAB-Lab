@@ -7,9 +7,9 @@ import unittest
 from copy import deepcopy
 from html.parser import HTMLParser
 
-from dab.evaluation.grading import stats
-from dab.paths import ROOT
-from dab.reports.analysis_report import build_report
+from dataforge.evaluation.grading import stats
+from dataforge.paths import ROOT
+from dataforge.reports.analysis_report import build_report
 from tests.fixtures import experiment
 
 

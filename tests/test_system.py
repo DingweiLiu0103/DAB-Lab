@@ -7,11 +7,11 @@ import urllib.request
 from pathlib import Path
 from unittest.mock import patch
 
-from dab import storage as s
-from dab.datasets import catalog, databases
-from dab.evaluation import engine, experiments, grading
-from dab.models import client
-from dab.web import server as app
+from dataforge import storage as s
+from dataforge.datasets import catalog, databases
+from dataforge.evaluation import engine, experiments, grading
+from dataforge.models import client
+from dataforge.web import server as app
 
 
 def response(name, args):

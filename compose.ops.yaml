@@ -2,7 +2,7 @@
 services:
   web:
     environment:
-      DAB_OPS_SOCKET: /run/dab-ops/control.sock
+      DATAFORGE_OPS_SOCKET: /run/dab-ops/control.sock
     volumes:
       - ops-control:/run/dab-ops:ro
   ops:

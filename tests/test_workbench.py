@@ -9,9 +9,9 @@ import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 
-from dab.training import automl, checks, recipes
-from dab.training.catalog import CATALOG
-from dab.training.queue import Queue
+from dataforge.training import automl, checks, recipes
+from dataforge.training.catalog import CATALOG
+from dataforge.training.queue import Queue
 
 READY = all(importlib.util.find_spec(dep) for dep in ('numpy', 'PIL', 'torch', 'sklearn', 'skops'))
 CSV = (
@@ -274,7 +274,7 @@ class Recipes(unittest.TestCase):
                 recipes.recipe(dict(BASE, **invalid))
 
     def test_comparability_of_unsupervised_recipes(self):
-        from dab.training.comparison import compare
+        from dataforge.training.comparison import compare
 
         for algorithm in ['kmeans', 'pca']:
             a = dict(
@@ -471,7 +471,7 @@ class FittedWorkbench(unittest.TestCase):
         return result, dict(check_id=token, version=result['lineage']['version'], name='clean')
 
     def test_profile_and_reject_changed_source_or_missing_dataset(self):
-        from dab.training.workbench import describe_table
+        from dataforge.training.workbench import describe_table
 
         t, token = self.inspect(dict(source='sample', sample='classification'))
         table = t['table']
@@ -505,10 +505,10 @@ class FittedWorkbench(unittest.TestCase):
     def test_grouped_holdout_and_inner_folds_for_each_task(self):
         import numpy as np
 
-        from dab.training.catalog import CATALOG
-        from dab.training.data import inner_splits, prepare_partition, source_split
-        from dab.training.inference import inputs
-        from dab.training.workbench import inspect_table
+        from dataforge.training.catalog import CATALOG
+        from dataforge.training.data import inner_splits, prepare_partition, source_split
+        from dataforge.training.inference import inputs
+        from dataforge.training.workbench import inspect_table
 
         for task, mixed in [('classification', False), ('classification', True), ('regression', False)]:
             with self.subTest(task=task, mixed=mixed):
@@ -577,10 +577,10 @@ class FittedWorkbench(unittest.TestCase):
     def test_group_count_errors_and_auto_model_replay(self):
         import numpy as np
 
-        from dab.training import grouping
-        from dab.training.inference import restore, run
-        from dab.training.run import train
-        from dab.training.workbench import inspect_table
+        from dataforge.training import grouping
+        from dataforge.training.inference import restore, run
+        from dataforge.training.run import train
+        from dataforge.training.workbench import inspect_table
 
         with self.assertRaisesRegex(ValueError, '两个'):
             grouping.holdout(np.array([0] * 10), None, dict(method='random', percent=20, seed=42))
@@ -604,7 +604,7 @@ class FittedWorkbench(unittest.TestCase):
         )
         result, prepared = inspect_table(dict(source='upload', plan=p), source)
         self.assertEqual(result['profile']['groups']['total'], 40)
-        from dab.training.queue import training_plan
+        from dataforge.training.queue import training_plan
 
         configs, _ = training_plan(
             dict(
@@ -636,9 +636,9 @@ class FittedWorkbench(unittest.TestCase):
     def test_scaling_refits_without_using_test_data(self):
         import numpy as np
 
-        from dab.training.data import prepare
-        from dab.training.inference import inputs, restore
-        from dab.training.run import train
+        from dataforge.training.data import prepare
+        from dataforge.training.inference import inputs, restore
+        from dataforge.training.run import train
 
         data = recipes.csv_bytes(['x', 'target'], [[str(i) if i < 8 else '999', i] for i in range(10)])
         for scaling, center, scale in [
@@ -669,7 +669,7 @@ class FittedWorkbench(unittest.TestCase):
     def test_fold_local_encoders_and_selection(self):
         import numpy as np
 
-        from dab.training import encoding
+        from dataforge.training import encoding
 
         values = np.array(
             [['1', '2', '007'], ['', '5', '018'], ['2', '3', '018'], ['3', '6', '007'], ['9000', '1', '032']],
@@ -709,7 +709,7 @@ class FittedWorkbench(unittest.TestCase):
     def test_resampling_never_includes_held_out_observations(self):
         import numpy as np
 
-        from dab.training.balance import describe, resample
+        from dataforge.training.balance import describe, resample
 
         train = list(range(8))
         valid = [8, 9]
@@ -735,8 +735,8 @@ class FittedWorkbench(unittest.TestCase):
             describe(np.array([0] * 90 + list(range(1, 10))), list(range(99)), meta)
 
     def test_prepared_and_original_headers_give_same_predictions(self):
-        from dab.training.inference import run
-        from dab.training.run import train
+        from dataforge.training.inference import run
+        from dataforge.training.run import train
 
         q = self.q
         result, req = self.prepare()

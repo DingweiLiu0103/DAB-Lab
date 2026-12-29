@@ -54,16 +54,16 @@ async function run(){
   let browser,page,finished=false;
   const errors=[],requests=[],external=[];
   const shot=async name=>{
-    if(!process.env.DAB_TEST_SHOTS||!page)return;
-    await page.screenshot({path:path.join(process.env.DAB_TEST_SHOTS,name+'.png'),fullPage:!(await page.locator('dialog[open]').count()),animations:'disabled'});
+    if(!process.env.DATAFORGE_TEST_SHOTS||!page)return;
+    await page.screenshot({path:path.join(process.env.DATAFORGE_TEST_SHOTS,name+'.png'),fullPage:!(await page.locator('dialog[open]').count()),animations:'disabled'});
   };
   try{
     const start=await output.next();
     assert.ok(start.value,'Browser fixture failed to start');
     const {port,code,ocr,answer_book,preview}=JSON.parse(start.value);
     const base='http://127.0.0.1:'+port;
-    browser=await chromium.launch({channel:process.env.DAB_CHROME_CHANNEL||'chrome',headless:true});
-    await offlineDemo(browser,process.env.DAB_TEST_DEMO?pathToFileURL(process.env.DAB_TEST_DEMO).href:preview);
+    browser=await chromium.launch({channel:process.env.DATAFORGE_CHROME_CHANNEL||'chrome',headless:true});
+    await offlineDemo(browser,process.env.DATAFORGE_TEST_DEMO?pathToFileURL(process.env.DATAFORGE_TEST_DEMO).href:preview);
     page=await browser.newPage({viewport:{width:1360,height:950},locale:'zh-CN',colorScheme:'light'});
     page.setDefaultTimeout(14000);
     page.on('pageerror',e=>{errors.push(e.message);console.warn('PAGE',e.message);});
@@ -201,7 +201,7 @@ async function run(){
     const workflows=require('./workflows.cjs');
     const controls={page,click,el,visible,has,shot,narrow,requests};
     const scenarios=()=>require('./scenarios_smoke.cjs')({page,base,shot,narrow,visible,el,click,has,submit,errors,external});
-    if(process.env.DAB_TEST_SCENARIO_ONLY){
+    if(process.env.DATAFORGE_TEST_SCENARIO_ONLY){
       await scenarios();
       assert.deepEqual(errors,[]);
       assert.deepEqual(external,[]);
@@ -525,7 +525,7 @@ async function run(){
     await el('#scope-preset').selectOption('starter');
     await has('#scope-note','6 题');
     await shot('scopes');
-    if(process.env.DAB_TEST_FILES){
+    if(process.env.DATAFORGE_TEST_FILES){
       await click('#scope-use');
       await page.waitForFunction(()=>document.querySelector('#scope-use')?.textContent==='选用');
       await click('#scope-use');
@@ -599,7 +599,7 @@ async function run(){
     if(result.value)console.log('Local fixture',result.value);
     if(finished){
       assert.ok(result.value,'Fixture did not finish offline checks');
-      assert.equal(JSON.parse(result.value).verified,process.env.DAB_TEST_FILES?6:0);
+      assert.equal(JSON.parse(result.value).verified,process.env.DATAFORGE_TEST_FILES?6:0);
     }
   }
 }

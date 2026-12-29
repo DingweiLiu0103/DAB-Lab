@@ -29,9 +29,10 @@ from psycopg import sql
 
 if not __package__:  # Support python provision/<script>.py
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from dab.datasets.validator_runner import PINNED_COMMIT
+from dataforge import env as runtime_env
+from dataforge.datasets.validator_runner import PINNED_COMMIT
 
-BASE = Path(os.environ.get('DAB_LAB_HOME') or r'F:\DAB-Lab\bf0751f801da')
+BASE = runtime_env.database_home()
 HOME = BASE / 'postgres'
 DATA = BASE / 'data' / PINNED_COMMIT
 CLUSTER = HOME / 'cluster'
@@ -91,7 +92,7 @@ def executable(args, *, check=True):
 
 def private_folder():
     if os.name != 'nt' or not BASE.is_absolute() or BASE == Path(BASE.anchor):
-        raise RuntimeError('DAB_LAB_HOME must be an absolute local Windows directory')
+        raise RuntimeError('DATAFORGE_HOME must be an absolute local Windows directory')
     if HOME.resolve() != HOME or BASE.drive.startswith('\\\\'):
         raise RuntimeError('Refusing redirected PostgreSQL directory')
     HOME.mkdir(parents=True, exist_ok=True)
@@ -176,7 +177,7 @@ def install_package():
 
 
 def credentials():
-    from dab.storage import protect
+    from dataforge.storage import protect
 
     if not PRIVATE.exists():
         material = {
@@ -331,7 +332,7 @@ def start():
 
 
 def dump_specs(names):
-    from dab.datasets import official_dab as dab
+    from dataforge.datasets import official_dab as dab
 
     dab.verify_sources()
     specs = dab._index(dab.OFFICIAL_ROOT, dab.SOURCE_ROOT)
@@ -399,11 +400,11 @@ def database_record(admin, name):
 
 
 def verify_access(name, client):
-    from dab.datasets import databases
+    from dataforge.datasets import databases
 
     config = {'type': 'postgres', 'db_name': name}
-    os.environ['DAB_POSTGRES_DSN'] = READER.read_text(encoding='ascii').strip()
-    with psycopg.connect(os.environ['DAB_POSTGRES_DSN'], dbname=name) as reader:
+    os.environ['DATAFORGE_POSTGRES_DSN'] = READER.read_text(encoding='ascii').strip()
+    with psycopg.connect(runtime_env.required('DATAFORGE_POSTGRES_DSN'), dbname=name) as reader:
         role = reader.execute("""SELECT current_user, current_setting('transaction_read_only'),
             has_database_privilege(current_database(), 'CREATE,TEMP'),has_schema_privilege('public','CREATE')
         """).fetchone()
@@ -459,7 +460,7 @@ def restore_new(admin, material, name, client, marker, path):
 
 
 def process_dumps(material, command, names):
-    from dab.datasets import official_dab as dab
+    from dataforge.datasets import official_dab as dab
 
     errors = 0
     with connect(material) as admin:
@@ -506,8 +507,8 @@ def main():
     for key in list(os.environ):
         if key.startswith('PG'):
             del os.environ[key]
-    os.environ['DAB_DATA_DIR'] = str(HOME)
-    os.environ['DAB_OFFICIAL_DATA_DIR'] = str(DATA.parent)
+    os.environ['DATAFORGE_DATA_DIR'] = str(HOME)
+    os.environ['DATAFORGE_OFFICIAL_DATA_DIR'] = str(DATA.parent)
     private_folder()
     with deployment_lock():
         if args.command in ('stop', 'status'):

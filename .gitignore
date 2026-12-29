@@ -12,6 +12,7 @@
 *.zip
 
 # Local credentials
+/.local/
 .env
 .env.*
 readonly.env

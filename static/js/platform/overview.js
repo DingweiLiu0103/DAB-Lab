@@ -52,6 +52,7 @@ function overviewPage(){
             ${state.can_evaluate?`<span>进行中评测 <b>${evaluating}</b></span>`:''}</div>
         </section>
         <div class="overview-tools"><h2>常用工具</h2>
+          <dab-project-entry shortcut hidden translate="no"></dab-project-entry>
           ${shortcuts.map(page=>`<a href="#${page}">${icon(navGlyphs[page]||page)}${names[page]}${icon('right')}</a>`).join('')}
           ${action(icon('guide')+'使用引导'+icon('right'),'guide-center','','text-btn')}
         </div>
@@ -60,24 +61,46 @@ function overviewPage(){
   </div>`;
 }
 function reportIndexPage(){
-  const key=platformFilters.status;
+  const key=platformFilters.status,extra=state.reportIndex,t=projectLabel;
+  const retests=new Set(extra?.retests);
+  const types={evaluation:'评测实验',validation:'训练验证',assessment:t('独立测试','Independent tests'),
+    retest:t('补题复测','Retests'),benchmark:t('并发压测','Load tests')};
   const experiments=groupRuns(state.experiments).filter(g=>g.done>0||!liveStatus(g.status))
-    .map(g=>({time:Date.parse(g.first.created_at),kind:'evaluation',name:g.title,href:reportHref(g.first),
+    .map(g=>({time:Date.parse(g.first.created_at),kind:g.first.grading_kind==='benchmark'?'benchmark':
+      g.rows.some(e=>retests.has(e.id))?'retest':'evaluation',name:g.title,href:reportHref(g.first),
+      asset:'experiment',id:g.rows.find(e=>!liveStatus(e.status))?.id,
       info:g.first.grading_kind==='benchmark'?'并发性能测试':`${g.rows.length} 组配置 · ${fmt(g.done)} 次试验`,
       label:badge(g.status)}));
   const trained=state.training.jobs.filter(j=>j.status==='done').map(j=>({
-    time:j.finished*1000,kind:'validation',name:j.config.name,href:'#validation/'+j.id,
+    time:(j.finished||j.created)*1000,kind:'validation',name:j.config.name,href:'#validation/'+j.id,
+    asset:'weights',id:j.id,owner:j.owner,
     info:algorithmName(j)+' · '+modelScore(j),label:trainingBadge(j)
   }));
-  const rows=[...experiments,...trained].filter(r=>(key==='all'||key===r.kind)&&matchesText(r.name,r.info))
+  const tests=(extra?.assessments||[]).map(r=>({
+    time:r.created*1000,kind:'assessment',name:r.name,asset:'assessment',id:r.id,owner:r.owner,
+    info:fmt(r.samples)+' · '+(r.data_sha256?.slice(0,12)||'—'),label:badge('completed')
+  }));
+  const offline=(extra?.sft||[]).map(r=>({
+    time:Date.parse(r.changed),kind:'sft',name:'LoRA · '+r.id.slice(0,12),href:'#report/sft/'+r.id,
+    info:t('基座','Base')+' '+r.base+'/'+r.count+' · '+t('适配器','Adapter')+' '+r.adapted+'/'+r.count+' · '+r.adapter.slice(0,12),
+    label:badge('completed')
+  }));
+  if(offline.length)types.sft=t('LoRA 微调','LoRA');
+  const rows=[...experiments,...trained,...tests,...offline].filter(r=>(key==='all'||key===r.kind)&&matchesText(r.name,r.info))
     .sort((a,b)=>b.time-a.time);
-  const filters=platformFilter([['all','全部'],['evaluation','评测实验'],['validation','训练验证']],'搜索报告');
+  const filters=platformFilter([['all','全部'],...Object.entries(types)],'搜索报告');
   const demo='<a class="btn" href="/demo">查看示例报告</a>';
+  function line(r){
+    const text=`${icon(r.kind==='validation'?'training':'report')}<div><b>${esc(r.name)}</b>
+      <small>${types[r.kind]} · ${esc(r.info)} · ${date(r.time)}</small></div>${r.label}${icon('right')}`;
+    const open=r.href?`<a class="activity-line" href="${esc(r.href)}">${text}</a>`:
+      action(text,'studio-assessments',r.id,'activity-line');
+    const trace=extra?.enabled&&!r.owner&&r.id?`<button class="text-btn" data-action="studio-trace" data-kind="${r.asset}" data-id="${esc(r.id)}">${t('查来源','Sources')}</button>`:'';
+    return `<div class="report-entry">${open}${trace}</div>`;
+  }
   return heading(names.reports,demo)+`<div class="studio">${filters}
-    ${rows.length?`<div class="studio-section compact">${rows.map(r=>`<a class="activity-line" href="${esc(r.href)}">
-      ${icon(r.kind==='validation'?'training':'report')}<div><b>${esc(r.name)}</b>
-      <small>${r.kind==='validation'?'训练验证':'评测实验'} · ${esc(r.info)} · ${date(r.time)}</small></div>
-      ${r.label}${icon('right')}</a>`).join('')}</div>`:studioBlank('没有匹配的报告','调整筛选条件，或先完成一次训练或评测。','','report')}
+    ${extra===null?`<p class="note warn">${t('独立测试与来源读取失败，请刷新。','Could not load test reports and sources. Reload to try again.')}</p>`:''}
+    ${rows.length?`<div class="studio-section compact">${rows.map(line).join('')}</div>`:studioBlank('没有匹配的报告','调整筛选条件，或先完成一次训练或评测。','','report')}
   </div>`;
 }
 
@@ -92,7 +115,7 @@ function usersPage(){
   return heading('用户管理',add)+`<div class="studio">
     ${studioSection('工作区账号',rows||'正在读取账号…')}
     ${studioSection('权限说明',`<p>管理员可以管理全部训练记录、数据集、模型、调度和评测。</p>
-      <p>训练成员可以使用共享算力，只能访问自己创建的训练数据和任务。停用账号立即撤销其登录，不会自动停止已提交的任务。</p>
+      <p>${projectLabel('成员默认访问自己的训练资源。启用项目空间后，可在系统设置中授权团队协作。停用账号会立即退出登录，个人任务仍会继续，团队任务可能停止。','Members start with their own training resources. When projects are enabled, grant team access in Settings. Disabling an account ends its sessions. Personal jobs continue, but team jobs may stop.')}</p>
       ${!state.training_enabled?trainingAlert():''}`)}
   </div>`;
 }
@@ -101,7 +124,7 @@ function createTrainingUser(){
     <label class="field">成员账号<input name="username" required minlength="2" maxlength="32" autocomplete="off"></label>
     <label class="field">初始密码<input name="password" required type="password" minlength="8" maxlength="128" autocomplete="new-password"></label>
     <label class="field">确认初始密码<input name="confirm" required type="password" autocomplete="new-password"></label>
-    <p class="helper">请安全地交给成员，首次登录后可在账号菜单中修改密码。成员只能操作自己的训练资源。</p>
+    <p class="helper">${projectLabel('请安全地交给成员。成员登录后可在账号菜单中修改密码，团队项目权限需另行授予。','Share the password securely. Members can change it in the account menu after signing in. Grant team access separately.')}</p>
     ${formActions('添加成员')}</form>`);
   bindForm(async form=>{
     if(form.get('password')!==form.get('confirm'))throw Error('两次输入的密码不一致。');
@@ -114,6 +137,7 @@ function platformSettingsPage(){
     ${studioSection('账号与安全',`<div class="studio-item">${icon('users')}
       <div><b translate="no">${esc(state.username)}</b><small>${state.admin?'工作区管理员':'训练成员'}</small></div>
       ${action('修改密码','change-password','','btn')}</div>`)}
+    <dab-project-entry hidden translate="no"></dab-project-entry>
     ${studioSection('语言 / Language','<button type="button" class="language-switch" translate="no" lang="en" aria-label="Switch to English">English</button>')}
     ${studioSection('外观',`<div class="studio-item"><span class="brand-symbol">${brandArt(identity.logo)}</span>
       <div><b translate="no">${esc(identity.name)}</b><small>名称和 Logo 保存在当前浏览器，对所有模块生效。</small></div>

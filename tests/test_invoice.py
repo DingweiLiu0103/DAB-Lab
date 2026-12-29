@@ -9,10 +9,10 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from unittest.mock import patch
 
-from dab import storage as s
-from dab.datasets import catalog, invoice
-from dab.evaluation import engine, experiments, grading
-from dab.reports import analysis_report, offline_report
+from dataforge import storage as s
+from dataforge.datasets import catalog, invoice
+from dataforge.evaluation import engine, experiments, grading
+from dataforge.reports import analysis_report, offline_report
 from tests.fixtures import make_invoices
 
 
@@ -21,7 +21,7 @@ class InvoiceTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.enterContext(patch.object(s, 'DATA', Path(tmp.name)))
-        self.enterContext(patch.dict(os.environ, {'DAB_API_KEY': 'local-stub-only'}))
+        self.enterContext(patch.dict(os.environ, {'DATAFORGE_API_KEY': 'local-stub-only'}))
         make_invoices(self)
         s.init()
         s.put('datasets', dict(id='invoice-zh-v1', source='invoice'))
@@ -79,7 +79,7 @@ class InvoiceTests(unittest.TestCase):
                 experiments.create_batch({**self.body, **changes})
 
     def test_prompt_validation_snapshot_and_comparison(self):
-        from dab.reports import history_report
+        from dataforge.reports import history_report
 
         for p in [
             None,

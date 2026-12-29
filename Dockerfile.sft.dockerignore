@@ -1,0 +1,6 @@
+**
+!maintenance/
+!maintenance/sft-linux-amd64.txt
+!maintenance/sft_data.py
+!maintenance/sft_registry.py
+!maintenance/sft_worker.py

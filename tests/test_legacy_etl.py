@@ -7,10 +7,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from dab import storage
-from dab.etl import ledger
-from dab.platform.legacy_etl import inspect_etl
-from dab.training.queue import Queue
+from dataforge import storage
+from dataforge.etl import ledger
+from dataforge.platform.legacy_etl import inspect_etl
+from dataforge.training.queue import Queue
 
 DIGEST = 'a' * 64
 

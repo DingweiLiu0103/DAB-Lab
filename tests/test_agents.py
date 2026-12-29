@@ -8,10 +8,10 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
-from dab import storage as s
-from dab.agents import harness, registry, runtime, workspace
-from dab.models import client
-from dab.scenarios import workshop
+from dataforge import storage as s
+from dataforge.agents import harness, registry, runtime, workspace
+from dataforge.models import client
+from dataforge.scenarios import workshop
 from tests import test_auth
 from tests.fixtures import experiment
 from tests.test_scenarios import COUNT, LABEL, TABLE
@@ -25,7 +25,7 @@ class AgentTests(unittest.TestCase):
     request = test_auth.LoginTests.request
 
     def setUp(self):
-        self.enterContext(patch.dict(os.environ, {'DAB_API_KEY': 'never-disclose-key'}))
+        self.enterContext(patch.dict(os.environ, {'DATAFORGE_API_KEY': 'never-disclose-key'}))
         test_auth.LoginTests.setUp(self)
         self.cookie = test_auth.LoginTests.create(self)
         s.put('models', {**s.get('models', 'default'), 'id': 'second', 'name': 'B', 'model': 'candidate'})
@@ -88,7 +88,7 @@ class AgentTests(unittest.TestCase):
     def test_expiry_logout_password_and_account_reset(self):
         grant = self.issue()
         # HTTP requests use the server's private hub. Expire that grant by advancing its clock.
-        with patch('dab.agents.workspace.time.time', return_value=time.time() + 1000):
+        with patch('dataforge.agents.workspace.time.time', return_value=time.time() + 1000):
             self.invoke(grant, 'lab_catalog', status=401)
         grant = self.issue()
         self.request('/api/auth/logout', {}, self.cookie)
@@ -257,7 +257,7 @@ class AgentTests(unittest.TestCase):
         self.web('/decide', dict(action_id=pending['action_id'], approve=False))
         self.approve(pending, status=400)
         pending = self.invoke(grant, 'request_experiment', body)
-        with patch('dab.agents.workspace.time.time', return_value=time.time() + 610):
+        with patch('dataforge.agents.workspace.time.time', return_value=time.time() + 610):
             self.approve(pending, status=400)
         self.approve(pending, status=400)
         self.assertFalse(s.history())
@@ -361,7 +361,10 @@ class AgentTests(unittest.TestCase):
         grant = self.issue('datasets', 'experiments', 'reports')
         headers = {'Authorization': 'Bearer ' + grant['token']}
         tools = json.loads(self.request('/api/v1/tools', headers=headers)[0])['tools']
-        self.assertEqual({tool['name'] for tool in tools}, set(registry.TOOLS))
+        self.assertEqual(
+            {tool['name'] for tool in tools},
+            {n for n, t in registry.TOOLS.items() if t.scope not in ('projects', 'flows')},
+        )
         self.assertTrue(all(tool['inputSchema']['additionalProperties'] is False for tool in tools))
         req = {
             'jsonrpc': '2.0',
@@ -401,7 +404,7 @@ class AgentTests(unittest.TestCase):
 
     def need_runtime(self):
         if not runtime.status()['ready']:
-            if os.environ.get('DAB_REQUIRE_DSH'):
+            if os.environ.get('DATAFORGE_REQUIRE_DSH'):
                 self.fail(runtime.MISSING)
             self.skipTest(runtime.MISSING)
 
@@ -416,7 +419,11 @@ class AgentTests(unittest.TestCase):
                 self.assertIn('DeepSeek Harness', messages[0]['content'])
                 self.assertEqual(
                     {tool['function']['name'] for tool in tools},
-                    {n for n, t in registry.TOOLS.items() if not t.external_only},
+                    {
+                        n
+                        for n, t in registry.TOOLS.items()
+                        if not t.external_only and t.scope not in ('projects', 'flows')
+                    },
                 )
                 return {
                     'tool_calls': [{'id': 'bad', 'function': {'name': 'create_draft', 'arguments': '{}'}}],

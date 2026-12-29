@@ -7,8 +7,10 @@ import threading
 import time
 from pathlib import Path
 
+from dataforge import env as runtime_env
+
 HERE = Path(__file__).resolve().parent
-DB = {'postgres': ('postgres', 'DAB_POSTGRES_DSN'), 'mongodb': ('mongo', 'DAB_MONGO_URI')}
+DB = {'postgres': ('postgres', 'DATAFORGE_POSTGRES_DSN'), 'mongodb': ('mongo', 'DATAFORGE_MONGO_URI')}
 
 
 def configure(runtime, argv):
@@ -16,19 +18,19 @@ def configure(runtime, argv):
     for flag in flags:
         argv.remove(flag)
     pointer = runtime / 'lab-home.txt'
-    location = os.environ.get('DAB_LAB_HOME')
+    location = runtime_env.get('DATAFORGE_HOME')
     if not location and pointer.is_file():
         location = pointer.read_text(encoding='utf-8-sig').strip()
     if not location:
         if flags:
-            raise SystemExit('请用 DAB_LAB_HOME 指定独立数据库目录。')
+            raise SystemExit('请用 DATAFORGE_HOME 指定独立数据库目录。')
         return None
     home = Path(location).resolve()
     if not home.is_dir() and '--prepare-all' not in flags:
-        raise SystemExit('评测数据盘未就绪，请检查 DAB_LAB_HOME 或 lab-home.txt。')
+        raise SystemExit('评测数据盘未就绪，请检查 DATAFORGE_HOME 或 lab-home.txt。')
     home.mkdir(parents=True, exist_ok=True)
-    os.environ['DAB_LAB_HOME'] = str(home)
-    os.environ['DAB_OFFICIAL_DATA_DIR'] = str(home / 'data')
+    os.environ['DATAFORGE_HOME'] = str(home)
+    os.environ['DATAFORGE_OFFICIAL_DATA_DIR'] = str(home / 'data')
     if flags:
         runtime.mkdir(parents=True, exist_ok=True)
         pointer.write_text(str(home), encoding='utf-8')
@@ -36,9 +38,10 @@ def configure(runtime, argv):
 
 
 def command(script, *args):
-    env = {
-        k: v for k, v in os.environ.items() if k not in ('DAB_API_KEY', 'DAB_MONGO_URI', 'DAB_POSTGRES_DSN')
-    }
+    env = os.environ.copy()
+    for prefix in ('DAB_', 'DATAFORGE_'):
+        for suffix in ('API_KEY', 'MONGO_URI', 'POSTGRES_DSN'):
+            env.pop(prefix + suffix, None)
     return (
         subprocess.run(
             [sys.executable, '-X', 'utf8', '-u', str(HERE / (script + '.py')), *args],
@@ -66,7 +69,7 @@ def connect(home, kind, *, create=False):
 
 def transferred(spec):
     """Count downloaded bytes for display only. Checksums are verified on import."""
-    from dab.datasets import official_dab as dab
+    from dataforge.datasets import official_dab as dab
 
     from .fetch import parts_dir
 
@@ -84,7 +87,7 @@ def transferred(spec):
 
 
 def update(name, message, status='running'):
-    from dab.datasets import catalog
+    from dataforge.datasets import catalog
 
     with catalog.INSTALL_LOCK:
         prior = catalog.INSTALLS.get(name, {})
@@ -94,10 +97,10 @@ def update(name, message, status='running'):
 
 
 def install_one(spec, restored):
-    from dab import storage as s
-    from dab.datasets import databases
-    from dab.datasets import official_dab as dab
-    from dab.evaluation import engine
+    from dataforge import storage as s
+    from dataforge.datasets import databases
+    from dataforge.datasets import official_dab as dab
+    from dataforge.evaluation import engine
 
     name = spec['name']
     for kind in spec['external']:
@@ -119,9 +122,9 @@ def install_one(spec, restored):
 
 def launch_baseline():
     """Only called on explicit CLI request. A normal restart never submits a new run."""
-    from dab import storage as s
-    from dab.datasets import official_dab as dab
-    from dab.evaluation import experiments
+    from dataforge import storage as s
+    from dataforge.datasets import official_dab as dab
+    from dataforge.evaluation import experiments
 
     name = 'Qwen4 · DAB 全量基线 · 104 题'
     model = s.get('models', 'default')
@@ -155,8 +158,8 @@ def launch_baseline():
 def monitor(home, flags, connected):
     from concurrent.futures import ThreadPoolExecutor
 
-    from dab.datasets import official_dab as dab
-    from dab.evaluation import engine
+    from dataforge.datasets import official_dab as dab
+    from dataforge.evaluation import engine
 
     new = '--prepare-all' in flags
     launch = '--qwen-baseline' in flags

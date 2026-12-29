@@ -12,9 +12,9 @@ import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
-from dab.training import assessments, checks
-from dab.training.catalog import CATALOG, public_catalog
-from dab.training.queue import Queue, validate
+from dataforge.training import assessments, checks
+from dataforge.training.catalog import CATALOG, public_catalog
+from dataforge.training.queue import Queue, validate
 
 READY = all(
     importlib.util.find_spec(dep)
@@ -270,7 +270,7 @@ class LabTests(unittest.TestCase):
                 checks.get(self.q, ident, other)
         self.assertEqual(checks.get(self.q, ident, 'alice'), {'status': 'queued'})
         self.assertEqual(self.q.state()['jobs'], [])
-        with patch('dab.training.checks.time.time', return_value=10**10):
+        with patch('dataforge.training.checks.time.time', return_value=10**10):
             with self.assertRaises(ValueError):
                 checks.get(self.q, ident, 'alice')
 
@@ -278,7 +278,7 @@ class LabTests(unittest.TestCase):
 @unittest.skipUnless(READY, 'trainer deps')
 class FittingTests(unittest.TestCase):
     def test_split_policies_and_overlap(self):
-        from dab.training.data import prepare, profile
+        from dataforge.training.data import prepare, profile
 
         def prepare_upload(algorithm='logistic', data=CSV, **kwargs):
             return prepare(*validate(request(algorithm, **upload(data), **kwargs)))
@@ -311,7 +311,7 @@ class FittingTests(unittest.TestCase):
     def test_cross_validation_is_nested_and_balanced(self):
         import numpy as np
 
-        from dab.training.data import inner_splits, prepare, raw_split, training_sets
+        from dataforge.training.data import inner_splits, prepare, raw_split, training_sets
 
         config, data = validate(request('ridge', split={'folds': 5}, **upload(CSV)))
         raw = raw_split('ridge', data, config['split'])
@@ -348,9 +348,9 @@ class FittingTests(unittest.TestCase):
     def test_fold_metrics_and_final_model(self):
         import statistics
 
-        from dab.training.comparison import compare
-        from dab.training.inference import restore
-        from dab.training.run import train
+        from dataforge.training.comparison import compare
+        from dataforge.training.inference import restore
+        from dataforge.training.run import train
 
         def fit(algo, k):
             config, data = validate(request(algo, split={'folds': k}))
@@ -390,9 +390,9 @@ class FittingTests(unittest.TestCase):
     def test_mixed_tabular_inference(self):
         import numpy as np
 
-        from dab.training.data import prepare, profile, training_sets
-        from dab.training.inference import inputs, restore, run
-        from dab.training.run import train
+        from dataforge.training.data import prepare, profile, training_sets
+        from dataforge.training.inference import inputs, restore, run
+        from dataforge.training.run import train
 
         csv_data = (
             'amount,city,label\n'
@@ -450,9 +450,9 @@ class FittingTests(unittest.TestCase):
         import numpy as np
         import torch
 
-        from dab.training.classic import estimator, predict_classic
-        from dab.training.metrics import scores
-        from dab.training.networks import TemporalConv
+        from dataforge.training.classic import estimator, predict_classic
+        from dataforge.training.metrics import scores
+        from dataforge.training.networks import TemporalConv
 
         model = estimator('dbscan', {'eps': 0.2, 'min_samples': 2})
         model.fit([[0.0], [0.1], [4.0], [4.1]])
@@ -478,12 +478,12 @@ class FittingTests(unittest.TestCase):
         import skops.io as sio
         import torch
 
-        from dab.training import boosting
-        from dab.training.classic import predict_classic
-        from dab.training.data import prepare
-        from dab.training.inference import TRUSTED
-        from dab.training.metrics import scores
-        from dab.training.run import model, train
+        from dataforge.training import boosting
+        from dataforge.training.classic import predict_classic
+        from dataforge.training.data import prepare
+        from dataforge.training.inference import TRUSTED
+        from dataforge.training.metrics import scores
+        from dataforge.training.run import model, train
 
         for algorithm, spec in CATALOG.items():
             with self.subTest(algorithm=algorithm):
@@ -548,8 +548,8 @@ class FittingTests(unittest.TestCase):
                 self.assertEqual(result['data_sha256'], meta['data_sha256'])
 
     def test_batch_shared_split_check_and_saved_dataset(self):
-        from dab.training.data import prepare
-        from dab.training.run import train
+        from dataforge.training.data import prepare
+        from dataforge.training.run import train
 
         q = Queue(self.enterContext(tempfile.TemporaryDirectory()))
         q.heartbeat('one', dict(previews=True, batches=True, custom_split=True, algorithms=list(CATALOG)))
@@ -587,10 +587,10 @@ class FittingTests(unittest.TestCase):
         import numpy as np
         from sklearn.metrics import confusion_matrix
 
-        from dab.training import inference
-        from dab.training.data import prepare
-        from dab.training.metrics import class_evidence, scores
-        from dab.training.run import train
+        from dataforge.training import inference
+        from dataforge.training.data import prepare
+        from dataforge.training.metrics import class_evidence, scores
+        from dataforge.training.run import train
 
         data = ('x,x2,y\n' + ''.join(f'{i},{i % 3 + (i % 11) / 100},c{i % 3}\n' for i in range(120))).encode()
         for name, spec in CATALOG.items():
@@ -620,7 +620,7 @@ class FittingTests(unittest.TestCase):
         import numpy as np
         from sklearn.metrics import average_precision_score, balanced_accuracy_score, roc_auc_score
 
-        from dab.training.metrics import scores
+        from dataforge.training.metrics import scores
 
         y = np.array([0, 0, 0, 1, 1, 0, 0, 0, 1])
         values = np.array([0.2, 0.7, 0.3, 0.7, 0.6, 0.2, 0.1, 0.8, 0.8])
@@ -668,11 +668,21 @@ class FittingTests(unittest.TestCase):
     def test_independent_evaluation_and_predictions(self):
         from PIL import Image
 
-        from dab.training import inference
-        from dab.training.data import example
-        from dab.training.run import train
+        from dataforge.training import inference
+        from dataforge.training.data import example
+        from dataforge.training.run import train
 
         def material(spec, meta, testing):
+            from dataforge.training import recipes, structured
+
+            if spec['task'] in structured.TARGETS:
+                task = spec['task']
+                data = structured.fixture(task, seed=918, count=5)
+                if testing:
+                    return data
+                _, rows = recipes.read_csv(data)
+                cols = structured.features(task)
+                return recipes.csv_bytes(cols, [row[: len(cols)] for row in rows])
             if spec['kind'] == 'zip':
                 image = io.BytesIO()
                 Image.new('RGB', (30, 22), (45, 12, 99)).save(image, 'PNG')
@@ -694,6 +704,8 @@ class FittingTests(unittest.TestCase):
                     if spec['sample'] == 'text'
                     else [i / 5 - j / 2 for j in range(len(columns))]
                 )
+                if spec['sample'] == 'graph':
+                    values[8:] = [int((j + i) % 3 == 0) for j in range(28)]
                 if target:
                     values.append(meta['classes'][0] if meta['classes'] else 5.25 * i)
                 writer.writerow(values)
@@ -723,9 +735,9 @@ class FittingTests(unittest.TestCase):
     def test_test_sets_reject_permutations_of_complete_partitions(self):
         from PIL import Image
 
-        from dab.training.data import prepare
-        from dab.training.inference import inputs, run
-        from dab.training.run import train
+        from dataforge.training.data import prepare
+        from dataforge.training.inference import inputs, run
+        from dataforge.training.run import train
 
         def verify_file(name, data, rearrange, **opts):
             config, data = validate(request(name, **opts, **upload(data)))
@@ -772,8 +784,8 @@ class FittingTests(unittest.TestCase):
         verify_file('cnn', pictures(range(12), 'old'), pictures)
 
     def test_time_window_overlap_and_legacy_evidence(self):
-        from dab.training.data import prepare
-        from dab.training.inference import inputs
+        from dataforge.training.data import prepare
+        from dataforge.training.inference import inputs
 
         config, data = validate(request('ridge', split={'method': 'tail'}, **upload(CSV)))
         meta = prepare(config, data)[-1]
@@ -791,8 +803,8 @@ class FittingTests(unittest.TestCase):
     def test_constant_decimal_targets_have_no_r2(self):
         import numpy as np
 
-        from dab.training.data import prepare
-        from dab.training.metrics import scores
+        from dataforge.training.data import prepare
+        from dataforge.training.metrics import scores
 
         expected = np.full(3, 0.1)
         metrics, _ = scores('regression', expected, np.ones(3), [])
@@ -803,7 +815,7 @@ class FittingTests(unittest.TestCase):
         self.assertEqual((meta['target_mean'], meta['target_scale']), (0.1, 1.0))
 
     def test_assessment_snapshots_and_validation_lock(self):
-        from dab.training.run import train
+        from dataforge.training.run import train
 
         root = self.enterContext(tempfile.TemporaryDirectory())
         q = Queue(root)
@@ -864,9 +876,9 @@ class FittingTests(unittest.TestCase):
             assessments.save(q, key, 'alice')
 
     def test_external_data_uses_saved_transform_and_permissions(self):
-        from dab.training.data import prepare
-        from dab.training.inference import inputs, run
-        from dab.training.run import train
+        from dataforge.training.data import prepare
+        from dataforge.training.inference import inputs, run
+        from dataforge.training.run import train
 
         q = Queue(self.enterContext(tempfile.TemporaryDirectory()))
         q.heartbeat('one', dict(gpu=None, algorithms=list(CATALOG), evaluation=True))
@@ -894,7 +906,7 @@ class FittingTests(unittest.TestCase):
             run(raw, b'other,label\n1,1', evaluate=True)
         with self.assertRaises(ValueError):
             run(raw, CSV, evaluate=True)
-        from dab.training.inference import OverlapWarning
+        from dataforge.training.inference import OverlapWarning
 
         _, _, train_ids, valid_ids, _ = prepare(config, data)
         partial = ('value,label\n' + ''.join(f'{i},99\n' for i in train_ids[:19]) + '123,0\n').encode()
@@ -923,7 +935,7 @@ class FittingTests(unittest.TestCase):
         confirmed = dict(upload_body, confirm_overlap=token)
         expired, scored = evaluate(confirmed)
         self.assertEqual(scored['evaluation']['independence'], pending['warning'])
-        with patch('dab.training.assessments.time.time', return_value=10**11), self.assertRaises(ValueError):
+        with patch('dataforge.training.assessments.time.time', return_value=10**11), self.assertRaises(ValueError):
             assessments.save(q, expired, 'alice')
         with self.assertRaisesRegex(ValueError, '确认已失效'):
             q.evaluate(confirmed, 'alice')
@@ -955,8 +967,8 @@ class FittingTests(unittest.TestCase):
             inputs('text,y\n未知,unknown'.encode(), CATALOG['text_gru'], meta, True)
 
     def test_preview_distribution_and_failures(self):
-        from dab.training.data import prepare
-        from dab.training.run import train
+        from dataforge.training.data import prepare
+        from dataforge.training.run import train
 
         q = Queue(self.enterContext(tempfile.TemporaryDirectory()))
         q.heartbeat('test', dict(gpu=None, previews=True))

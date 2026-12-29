@@ -12,7 +12,7 @@ const {chromium}=require('playwright');
 if(process.argv.includes('--upgrade')){
   for(const enabled of ['0','1']){
     execFileSync(process.execPath,[__filename],{
-      env:{...process.env,DAB_TEST_DOLPHIN:enabled,DAB_TEST_SCHEDULE:enabled},
+      env:{...process.env,DATAFORGE_TEST_DOLPHIN:enabled,DATAFORGE_TEST_SCHEDULE:enabled},
       stdio:'inherit',windowsHide:true
     });
   }
@@ -41,7 +41,7 @@ async function studio(page,config,shot){
     assert.equal(data.code,0);
     return data.data;
   };
-  const name='DAB_studio_'+randomUUID().slice(0,8);
+  const name='DATAFORGE_studio_'+randomUUID().slice(0,8);
   const orders=frame.locator('tr').filter({hasText:'daily_orders'}).first().locator('.dab-batch');
   await orders.waitFor();
   const projectInfo=page.locator('details.etl-project');
@@ -220,7 +220,7 @@ async function bindOrders(page,native=false){
   await page.fill('#etl-max','120');
   assert.equal(await page.isChecked('#etl-native'),false);
   if(native)await page.check('#etl-native');
-  if(process.env.DAB_TEST_SHOTS)await page.screenshot({path:join(process.env.DAB_TEST_SHOTS,'etl-binding.png')});
+  if(process.env.DATAFORGE_TEST_SHOTS)await page.screenshot({path:join(process.env.DATAFORGE_TEST_SHOTS,'etl-binding.png')});
   await click('#modal-form [type=submit]');
   await page.locator('#dialog').waitFor({state:'hidden'});
   await page.locator('#etl-flow').waitFor();
@@ -239,7 +239,7 @@ async function exercise(page,base,code){
   const find=selector=>page.locator(selector);
   const click=require('./rail.cjs').clickIn(page);
   const shot=async name=>{
-    if(process.env.DAB_TEST_SHOTS)await page.screenshot({path:join(process.env.DAB_TEST_SHOTS,'etl-'+name+'.png'),fullPage:true,animations:'disabled'});
+    if(process.env.DATAFORGE_TEST_SHOTS)await page.screenshot({path:join(process.env.DATAFORGE_TEST_SHOTS,'etl-'+name+'.png'),fullPage:true,animations:'disabled'});
   };
   const fits=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   const confirm=async()=>{await click('#modal-form [type=submit]');await find('#dialog').waitFor({state:'hidden'});};
@@ -265,7 +265,7 @@ async function exercise(page,base,code){
   if(await find('#guide-skip').isVisible())await click('#guide-skip');
   const cfg=await status();
   assert.ok(cfg.enabled && cfg.training);
-  assert.equal(!!cfg.studio,process.env.DAB_TEST_DOLPHIN==='1');
+  assert.equal(!!cfg.studio,process.env.DATAFORGE_TEST_DOLPHIN==='1');
   assert.equal(cfg.workflows[0].id,'orders');
   assert.equal(cfg.runs.length,0);
   if(cfg.studio){
@@ -519,11 +519,11 @@ function verifyReceipts(compose){
 import hashlib
 from contextlib import closing
 from pathlib import Path
-from dab import etl
-from dab.scenarios import workshop, tables
-from dab.training import queue
+from dataforge import etl
+from dataforge.scenarios import workshop, tables
+from dataforge.training import queue
 training=queue.configured()
-assert not Path('/opt/dab/provision/etl-demo').exists()
+assert not Path('/opt/dataforge/provision/etl-demo').exists()
 bridge=etl.configured(training)
 runs=bridge.status()['runs']
 stop, ready=runs[-2:]
@@ -556,7 +556,7 @@ import time
 from datetime import datetime,timedelta,timezone
 from urllib.parse import urlencode
 from urllib.request import Request,urlopen
-from dab import etl
+from dataforge import etl
 
 b=etl.configured(None)
 c=b.client
@@ -600,21 +600,21 @@ async function main(){
   const project='dab-etl-test-'+randomUUID().slice(0,10);
   const cmd=['compose','-p',project,'-f','compose.yaml','-f','compose.training.yaml','-f','compose.etl-demo.yaml'];
   const uiPort=await freePort();
-  if(process.env.DAB_TEST_DOLPHIN==='1')cmd.push('-f','compose.dolphin.yaml');
+  if(process.env.DATAFORGE_TEST_DOLPHIN==='1')cmd.push('-f','compose.dolphin.yaml');
   const compose=(...args)=>execFileSync('docker',[...cmd,...args],{encoding:'utf8',windowsHide:true,
-    env:{...process.env,DAB_PORT:port,DAB_DOLPHIN_UI_PORT:uiPort,DAB_TRAINING_ORIGIN:'',DAB_PLATFORM_ORIGIN:''},stdio:['ignore','pipe','inherit']});
+    env:{...process.env,DATAFORGE_PORT:port,DATAFORGE_DOLPHIN_UI_PORT:uiPort,DATAFORGE_TRAINING_ORIGIN:'',DATAFORGE_PLATFORM_ORIGIN:''},stdio:['ignore','pipe','inherit']});
   let browser;
   try{
     compose('up','-d','--build','--wait','--wait-timeout','180');
-    browser=await chromium.launch({channel:process.env.DAB_CHROME_CHANNEL});
+    browser=await chromium.launch({channel:process.env.DATAFORGE_CHROME_CHANNEL});
     const page=await browser.newPage({viewport:{width:1440,height:960}});
     const password=await exercise(page,'http://127.0.0.1:'+port,compose('exec','-T','web','cat','/var/lib/dab/setup-code.txt'));
-    if(process.env.DAB_TEST_DOLPHIN==='1')await delivery(page,compose,password);
+    if(process.env.DATAFORGE_TEST_DOLPHIN==='1')await delivery(page,compose,password);
     await page.close();
     compose('stop','web','dolphin');
     compose('up','-d','--wait','--wait-timeout','180');
     verifyReceipts(compose);
-    if(process.env.DAB_TEST_DOLPHIN==='1'&&process.env.DAB_TEST_SCHEDULE==='1')scheduledDelivery(compose);
+    if(process.env.DATAFORGE_TEST_DOLPHIN==='1'&&process.env.DATAFORGE_TEST_SCHEDULE==='1')scheduledDelivery(compose);
     console.log('PASS service restart, matched SUCCESS/STOP, training digest and local SQL on 30 buyers with E total 1,000');
   }finally{
     await browser?.close();

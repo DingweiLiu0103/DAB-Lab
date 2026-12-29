@@ -5,10 +5,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from dab import storage
-from dab.platform import legacy
-from dab.training.queue import Queue
-from dab.web.auth import Accounts
+from dataforge import storage
+from dataforge.platform import legacy
+from dataforge.training.queue import Queue
+from dataforge.web.auth import Accounts
 
 
 class OwnershipTests(unittest.TestCase):

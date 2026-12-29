@@ -1,7 +1,8 @@
 FROM python:3.12-slim
 ENV PYTHONUTF8=1 PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
-    HOME=/tmp DAB_TRAINING_DIR=/var/lib/dab-training OMP_NUM_THREADS=2
-WORKDIR /opt/dab
+    HOME=/tmp DATAFORGE_DEFAULT_TRAINING_DIR=/var/lib/dab-training OMP_NUM_THREADS=2
+WORKDIR /opt/dataforge
+RUN ln -s /opt/dataforge /opt/dab
 RUN python -m pip install --no-cache-dir --only-binary=:all: numpy==2.4.4 Pillow==13.0.0 \
     && install -d -m 0700 -o 10001 -g 10001 /var/lib/dab-training
 RUN --mount=type=cache,target=/tmp/.cache/pip \
@@ -14,10 +15,10 @@ RUN --mount=type=cache,target=/tmp/.cache/pip \
       *) echo "Unsupported TORCH_BUILD: $TORCH_BUILD (cpu, cu130, cu124)" >&2; exit 1 ;; \
     esac && python -m pip install --timeout 90 --resume-retries 12 --only-binary=:all: "torch==${version}+${TORCH_BUILD}" \
     --index-url "https://download.pytorch.org/whl/${TORCH_BUILD}" && python -m pip check
-ENV OPENBLAS_NUM_THREADS=2 MKL_NUM_THREADS=2
+ENV OPENBLAS_NUM_THREADS=2 MKL_NUM_THREADS=2 DATAFORGE_DEFAULT_TRAINER_BUILD=dataforge-trainer-${TORCH_BUILD}
 RUN --mount=type=cache,target=/tmp/.cache/pip \
     python -m pip install --timeout 120 --resume-retries 6 --only-binary=:all: \
-        scikit-learn==1.8.0 scipy==1.18.1 skops==0.14.0 \
+        scikit-learn==1.8.0 scipy==1.18.1 skops==0.14.0 onnx==1.19.1 onnxruntime==1.23.2 \
     && python -m pip check
 RUN apt-get -o Acquire::Retries=3 update \
     && apt-get install -y --no-install-recommends libgomp1 \
@@ -31,8 +32,9 @@ RUN --mount=type=cache,target=/tmp/.cache/pip \
     && python -m pip check
 RUN groupadd --gid 10001 trainer \
     && useradd --uid 10001 --gid trainer --no-create-home --home-dir /tmp --shell /usr/sbin/nologin trainer
+COPY dataforge/__init__.py dataforge/env.py dataforge/
 COPY dab/__init__.py dab/
-COPY dab/training/ dab/training/
+COPY dataforge/training/ dataforge/training/
 COPY LICENSE ./
 USER 10001:10001
-ENTRYPOINT ["python", "-m", "dab.training.worker"]
+ENTRYPOINT ["python", "-m", "dataforge.training.worker"]

@@ -4,12 +4,22 @@
 const dabEnglish=Object.freeze({
   // login.html
   "工作台": "Workspace",
-  "在 GitHub 查看 DingweiLiu0103/DAB-Lab": "View DingweiLiu0103/DAB-Lab on GitHub",
-  "在新标签页打开 GitHub 项目 DingweiLiu0103/DAB-Lab": "Open DingweiLiu0103/DAB-Lab on GitHub in a new tab",
+  "在 GitHub 查看 DataForge": "View DataForge on GitHub",
+  "在新标签页打开 GitHub 项目 DataForge": "Open DataForge on GitHub in a new tab",
   "显示密码": "Show password",
   "显示确认密码": "Show confirmation password",
-  "登录 · DAB Lab": "Sign in · DAB Lab",
-  "模型开发与评测平台": "Model Development & Evaluation",
+  "贝叶斯搜索 · 根据已完成的分折得分选下一组": "Bayesian search · Use completed fold scores to choose the next configuration",
+  "尝试二阶特征交互": "Try pairwise feature interactions",
+  "额外候选使用编码后不同特征的两两乘积。每折限 2–24 个特征。": "Additional candidates use pairwise products of distinct encoded features. Each fold requires 2–24 features.",
+  "保留一组预算做折外融合": "Reserve one trial for out-of-fold blending",
+  "在支持的不同算法中取前两名，平均各折的类别概率或回归值。时间不足时跳过。": "Average class probabilities or regression values from the two best distinct supported algorithms across folds. Skip if time runs out.",
+  "单目标检测": "Single-object detection",
+  "二值图像分割": "Binary image segmentation",
+  "多任务分类": "Multi-task classification",
+  "灰度像素表": "Grayscale pixel table",
+  "无向图": "Undirected graph",
+  "登录 · DataForge": "Sign in · DataForge",
+  "数据与人工智能一体化平台": "Unified Data & AI Platform",
   "正在连接…": "Connecting…",
   "工作区初始化码": "Workspace setup code",
   "选择文件": "Choose file",
@@ -26,7 +36,7 @@ const dabEnglish=Object.freeze({
   "重新连接": "Reconnect",
   // demo.html
   "关闭": "Close",
-  "示例报告 · DAB Lab": "Sample report · DAB Lab",
+  "示例报告 · DataForge": "Sample report · DataForge",
   "跳到主要内容": "Skip to main content",
   "正在加载…": "Loading…",
   // index.html
@@ -34,7 +44,7 @@ const dabEnglish=Object.freeze({
   "收起侧栏": "Collapse sidebar",
   "主导航": "Main navigation",
   "搜索历史实验": "Search experiment history",
-  "GitHub · DAB-Lab，在新标签页打开项目": "Open DAB Lab on GitHub in a new tab",
+  "GitHub · DataForge，在新标签页打开项目": "Open DataForge on GitHub in a new tab",
   "账号菜单": "Account menu",
   "最近实验": "Recent experiments",
   "连接中": "Connecting",
@@ -44,7 +54,7 @@ const dabEnglish=Object.freeze({
   "分步引导": "Step-by-step guide",
   // login.js
   "无法连接登录服务。": "Cannot connect to the sign-in service.",
-  "请将“项目名”换成启动时的名称（默认 dab-lab）。": "Replace PROJECT with your Compose project name (default dab-lab).",
+  "请将“项目名”换成启动时的名称（默认 dataforge）。": "Replace PROJECT with your Compose project name (default dataforge).",
   "docker compose -p 项目名 exec -it web python start.py --reset-admin": "docker compose -p PROJECT exec -it web python start.py --reset-admin",
   "工作台已更新": "Workspace updated",
   "前往新版设置管理员": "Set up the administrator in the new version",
@@ -117,7 +127,7 @@ const dabEnglish=Object.freeze({
   "查看退步的 3 题": "Review 3 regressions",
   "历史实验对比": "Experiment comparison",
   "打开本机工作台 ↗": "Open local workspace ↗",
-  "← 返回 DAB Lab": "← Back to DAB Lab",
+  "← 返回 DataForge": "← Back to DataForge",
   "实验记录": "Experiments",
   "报告暂不可用": "Report unavailable",
   "重试": "Retry",
@@ -460,6 +470,33 @@ const dabEnglish=Object.freeze({
   "评测题集": "Evaluation datasets",
   "模型连接": "Model connections",
   "报告中心": "Reports",
+  "← 报告中心": "← Reports",
+  "LoRA 独立评测": "LoRA holdout evaluation",
+  "LoRA 独立题集": "LoRA holdout set",
+  "本地自测 · {0} 题 · 每题各生成一次 · 贪心解码，最多 32 Token": "Local test · {0} questions · One generation each · Greedy decoding, up to 32 tokens",
+  "末轮答案精确匹配。结果仅描述本次样本，无法据此推荐上线。": "Final answers must match exactly. This sample alone cannot justify deployment.",
+  "核对版本": "Check versions",
+  "适配器": "Adapter",
+  "基座": "Base model",
+  "独立题集": "Holdout set",
+  "执行镜像": "Worker image",
+  "平均生成耗时": "Mean generation time",
+  "P95 生成耗时": "P95 generation time",
+  "峰值显存": "Peak GPU memory",
+  "未采集的显存和费用显示为 “—”。": "A dash indicates unavailable GPU memory or cost.",
+  "末轮精确匹配": "Exact final answer",
+  "生成耗时": "Generation time",
+  "离线独立评测只保留题号、判分和耗时。": "Offline evaluation keeps only question IDs, scores and timings.",
+  "本地选型建议至少配对 {0} 题，每库至少 2 题，每题至少运行 {1} 次。目前仅可描述样本表现。": "Model selection requires at least {0} paired questions, 2 per dataset and {1} repeats per question. These results describe the sample only.",
+  "批准 LoRA 训练": "Approve LoRA training",
+  "批准 LoRA 独立对比": "Approve LoRA evaluation",
+  "取消 LoRA 作业": "Cancel LoRA job",
+  "归档 LoRA 适配器": "Archive LoRA adapter",
+  "恢复 LoRA 适配器": "Restore LoRA adapter",
+  "批准本机试用": "Approve local session",
+  "切换至 LoRA": "Switch to LoRA",
+  "回退至基座": "Return to base",
+  "停止本机试用": "Stop local session",
   "算力监控": "Compute monitor",
   "队列与配额": "Queue & quotas",
   "用户管理": "Users",
@@ -1264,7 +1301,7 @@ const dabEnglish=Object.freeze({
   "原始表格": "Source table",
   "场景包不含原始业务表格。请提供相同文件，工作台将检查表格内容并重新计算答案。": "The package excludes the original table. Provide the same file so the workspace can verify its contents and recalculate the answers.",
   "导入为新草稿": "Import as new draft",
-  "请选择 DAB Lab 导出的场景包（上限 4 MB）。": "Choose a DAB Lab scenario package up to 4 MB.",
+  "请选择 DataForge 导出的场景包（上限 4 MB）。": "Choose a DataForge scenario package up to 4 MB.",
   "请选择原版表格（上限 4 MB）。": "Choose the original table up to 4 MB.",
   "空": "Empty",
   "查看{0} · {1} 行 × {2} 列": "View {0} · {1} rows × {2} columns",
@@ -1547,6 +1584,36 @@ const dabEnglish=Object.freeze({
   "参数": "parameters",
   "网络数据流": "Network flow",
   // js/platform/designer.js
+  "基础层": "Basic layers",
+  "激活与归一化": "Activation and normalization",
+  "正则化": "Regularization",
+  "可分离卷积": "Separable conv",
+  "全局池化": "Global pool",
+  "层归一化": "Layer norm",
+  "L2 归一化": "L2 norm",
+  "随机丢弃": "Drop units",
+  "通道丢弃": "Drop channels",
+  "搜索组件": "Search layers",
+  "未找到组件": "No matching layers",
+  "横向布局": "Horizontal",
+  "纵向布局": "Vertical",
+  "插入组件": "Insert layer",
+  "将输入映射到指定维度，图像会先自动展平。": "Map the input to the chosen width. Images are flattened first.",
+  "共享卷积核提取局部特征，步幅控制输出尺寸。": "Shared kernels extract local features. Stride controls the output size.",
+  "先逐通道卷积，再用 1×1 卷积混合通道。": "Apply depthwise convolution, then mix channels with a 1×1 convolution.",
+  "在每个滑动窗口内取最大值或平均值。": "Take the maximum or average in each sliding window.",
+  "每个通道保留一个值，输出高宽均为 1。": "Reduce each channel to a single value with height and width 1.",
+  "逐元素应用激活函数，保留输入形状。": "Apply the activation to each element and keep the input shape.",
+  "对每个样本的全部特征归一化，学习逐元素缩放与偏置。": "Normalize all features of each sample and learn a scale and bias per element.",
+  "沿特征维或通道维做 L2 归一化，不增加参数。": "L2-normalize across features or channels with no extra parameters.",
+  "训练时随机丢弃单个元素，推理时全部保留。": "Drop random elements during training. Keep all elements at inference.",
+  "训练时随机丢弃整个特征通道，仅用于图像。": "Randomly drop entire image channels during training.",
+  "相加需要形状相同，拼接允许通道数或特征数不同。": "Addition requires matching shapes. Concatenation allows different channel or feature counts.",
+  "实际大小": "Actual size",
+  "点击连线插入，拖动右侧 ＋ 创建跳连": "Click a link to insert a layer. Drag + to add a skip connection.",
+  "请放在展平之后": "Place after flattening",
+  "请放在展平之前": "Place before flattening",
+  "请先升级训练服务以支持新增网络组件": "Upgrade the trainer to use the new layers.",
   "提取图像特征": "Extract image features",
   "缩小空间尺寸": "Reduce spatial dimensions",
   "调整特征维度": "Adjust feature dimensions",
@@ -1677,6 +1744,42 @@ const dabEnglish=Object.freeze({
   "。重复样本可能使成绩失真。请更换文件，或确认后继续评分。": ". Repeating the sample may result in a distortion of achievement.",
   "已核对重叠，继续评分": "Overlapping checked and scoring continued",
   "测试报告与模型不匹配，请重新选择。": "The test report does not match the model. Please re-select.",
+  // Independent test comparisons
+  "基线报告": "Baseline report",
+  "候选报告": "Candidate report",
+  "测试集版本": "Test set version",
+  "正在核对测试报告…": "Checking test reports…",
+  "仅并列展示": "Side by side only",
+  "比较依据": "Comparison criteria",
+  "旧报告缺少独立测试证据，请重新测试。": "A legacy report lacks the required evidence. Run the test again.",
+  "无法核对任务或指标口径。": "The task or metric definition could not be verified.",
+  "模型、训练数据或测试数据指纹缺失。": "A model, training data or test data fingerprint is missing.",
+  "测试集版本来源不明。": "The test set version has no verified source.",
+  "测试集版本不同。": "Test set versions differ.",
+  "测试样本数缺失或不一致。": "Test sample counts are missing or different.",
+  "测试输入或行序无法核对。": "Test inputs or row order could not be verified.",
+  "测试输入或行序不一致。": "Test inputs or row order differ.",
+  "缺少训练或验证分区的重叠检查。": "Overlap with the training or validation data was not checked.",
+  "测试输入与训练或验证数据重复。": "Test inputs overlap with training or validation data.",
+  "目标定义或真实标签无法核对。": "The target definition or true labels could not be verified.",
+  "目标定义不同。": "Target definitions differ.",
+  "真实标签或目标值不一致。": "True labels or target values differ.",
+  "类别映射不同或缺失。": "Class mappings are missing or different.",
+  "分类样本分母缺失或不一致。": "The number of samples per class is missing or different.",
+  "宏平均 F1 纳入的类别不同，分母不一致。": "Macro F1 includes different classes, changing its denominator.",
+  "分类分数类型或类别覆盖范围无法对齐。": "Score types or class coverage do not match.",
+  "锁定阈值缺失，或正类、分数类型、阈值不同。": "A locked threshold is missing, or the positive class, score type or threshold differs.",
+  "无法核对目标分位数。": "The target quantile could not be verified.",
+  "预测目标分位数不同，不能直接比较误差。": "Errors at different target quantiles cannot be compared directly.",
+  "缺少特征表示指纹。": "The feature representation fingerprint is missing.",
+  "特征处理方案不同，距离或重构误差不可直接比较。": "Feature representations differ. Distances or reconstruction errors cannot be compared directly.",
+  "无法核对聚类排除的噪声行。": "The noise rows excluded from clustering could not be verified.",
+  "聚类含噪声点，计算轮廓系数时排除了噪声，样本范围可能不同。": "Noise points were excluded from silhouette scores. The remaining samples may differ.",
+  "降维后维数缺失或不一致，重构误差不可直接比较。": "Output dimensions are missing or different. Reconstruction errors cannot be compared directly.",
+  "无异常真值，检出比例仅用于描述，不能表示准确率或提升。": "No anomaly labels were supplied. The detection rate is descriptive only.",
+  "任务类型不同，指标不可直接比较。": "Metrics for different tasks cannot be compared directly.",
+  "至少一份报告缺少有效指标值。": "At least one report lacks a valid value for this metric.",
+  "测试样本、目标和指标口径一致。": "Test samples, targets and metric definitions match.",
   // js/platform/assessments.js
   "概率": "Probability",
   "决策分数": "decision score",
@@ -2398,6 +2501,24 @@ const dabEnglish=Object.freeze({
   "请启用训练容器": "Enable the training container",
   "等待服务连接": "Waiting for connection",
   "处理器配额": "CPU quota",
+  "服务器总览": "Server overview",
+  "整机 CPU": "Host CPU",
+  "物理内存": "Physical memory",
+  "交换空间": "Swap",
+  "{0} 个逻辑 CPU": "{0} logical CPUs",
+  "资源配额": "Resource allocation",
+  "等待内存读数": "Waiting for memory readings",
+  "等待显存读数": "Waiting for VRAM readings",
+  "等待可用内存，还差 {0} MiB": "Waiting for {0} MiB more RAM",
+  "等待可用显存，还差 {0} MiB": "Waiting for {0} MiB more VRAM",
+  "内置环境": "Built-in",
+  "CPU 利用率": "CPU utilization",
+  "配额 {0} 核": "Quota · {0} cores",
+  "读数异常": "Invalid readings",
+  "显存不足": "Low GPU memory",
+  "暂停分配": "Assignment paused",
+  "预计等待": "Estimated queue",
+  "显示整卡占用。每卡同时运行一个训练任务，启动至少需要 {0} MiB 空闲显存。排队数为估计值，派发前重新检查。": "Readings cover the entire GPU. Each GPU runs one job at a time and needs at least {0} MiB free to start. Queue counts are estimates and are checked again before dispatch.",
   "核": "cores",
   "未报告": "Not reported",
   "CUDA 可用": "CUDA available",
@@ -2417,7 +2538,7 @@ const dabEnglish=Object.freeze({
   "启用训练服务": "Enable training",
   "在服务器仓库目录使用当前项目的端口和项目名，加载训练配置。": "Load the training configuration from the server repository using your project name and port.",
   "GPU 部署": "GPU deployment",
-  "管理员可在 Linux 主机上通过 DAB_GPU_ID 选择一张 NVIDIA 显卡，加载 compose.gpu.yaml。启动时会检查 CUDA 和优化器，配置步骤见仓库 docs/training.md。": "On Linux, set DAB_GPU_ID to select an NVIDIA GPU and load compose.gpu.yaml. Startup checks CUDA and the optimizer. See docs/training.md.",
+  "管理员可在 Linux 主机上通过 DATAFORGE_GPU_ID 选择一张 NVIDIA 显卡，加载 compose.gpu.yaml。启动时会检查 CUDA 和优化器，配置步骤见仓库 docs/training.md。": "On Linux, set DATAFORGE_GPU_ID to select an NVIDIA GPU and load compose.gpu.yaml. Startup checks CUDA and the optimizer. See docs/training.md.",
   "未结束任务": "Active jobs",
   "训练记录": "Training records",
   "{0}（每人最多 {1}）": "{0} (up to {1} per member)",
@@ -2491,9 +2612,10 @@ const dabEnglish=Object.freeze({
   "每 4 秒采样 ·": "Sampling every 4 seconds...",
   "采样失败，数据不可用": "Sample failed, data not available",
   "等待采样": "Waiting for sampling",
-  "无法核对训练设备": "Could not verify training equipment",
-  "训练容器同一设备": "Training containers with the same equipment",
-  "与训练设备不同": "It's not like training equipment.",
+  "设备编号或 UUID 重复，无法核对训练设备": "Duplicate GPU index or UUID. Cannot identify the training GPU.",
+  "无法核对训练设备": "Cannot identify the training GPU",
+  "训练容器同一设备": "Same GPU as the training container",
+  "与训练设备不同": "Different GPU from the training container",
   "UUID 未报告": "UUID not reported",
   "内存": "Memory",
   "磁盘": "Disk",
@@ -3265,14 +3387,14 @@ const dabEnglish=Object.freeze({
   "已复制运行记录": "Run log copied",
   "未能加载工作台": "Workspace failed to load",
   "请检查本机服务和网络，再重新加载页面。": "Check your local service and connection, then reload.",
-  // dab/credentials.py
+  // dataforge/credentials.py
   "此凭据来自其他系统，请在模型连接中重新配置密钥。": "This certificate comes from another system, and reconfigures the key in the model connection.",
   "连接密钥不可用，请检查密钥卷或重新配置模型连接。": "The connection key is not available. Check the key scroll or reconfigure the model connection.",
-  // dab/storage.py
+  // dataforge/storage.py
   "Windows 密钥加密/解密失败": "Windows key encryption/decryption failed",
   "记录不存在": "Records do not exist",
   "提交编号已用于其他配置，请重新核对": "Submission numbers are used for other configurations, recheck",
-  // dab/agents/author.py
+  // dataforge/agents/author.py
   "只能访问当前连接创建的草稿或对话中已选的版本": "Only the selected version of the currently created draft or dialogue can be accessed",
   "版本不一致，请用 get_draft 获取当前版本": "Version is not consistent, use get_draft for current version",
   "单个连接最多处理 24 份草稿，请在平台内继续编辑或建立新连接": "Handle up to 24 drafts of individual connections, continue editing or creating new connections within the platform",
@@ -3281,7 +3403,7 @@ const dabEnglish=Object.freeze({
   "请先写入题目": "Please write the title first.",
   "文本题请提供标准答案并移除 sql": "Text Query Please provide standard answers and remove sql",
   "表格题请只提供问题、标签与参考 SQL，答案由平台计算": "Table questions, labels and references only, SQL, the answers are calculated by the platform",
-  // dab/agents/evaluation.py
+  // dataforge/agents/evaluation.py
   "数据集暂时不可用": "Dataset is temporarily unavailable",
   "请选择已配置密钥的模型": "Please select the configured key model",
   "所选数据集支持的架构为": "The structure supported by the selected dataset is:",
@@ -3295,7 +3417,7 @@ const dabEnglish=Object.freeze({
   "实验不属于当前连接": "Experiment does not belong to the current connection",
   "请从 dataset_outline 返回的范围内选择题目": "Please select the title from within the return range of dataset_outline",
   "模型或数据集已变更，请重新申请评测": "The model or dataset has been changed. Please reapply for evaluation",
-  // dab/agents/harness.py
+  // dataforge/agents/harness.py
   "本轮上下文过长，请减少题目或分批处理": "The context of this round is too long, please reduce the number of topics or batches",
   "模型回复达到上限，请减少单轮题数。未写入截断内容": "The model returns the upper limit, reducing the number of single-wheeled topics. No cutout is included",
   "模型响应格式有误或过长": "Model response format is wrong or too long",
@@ -3317,13 +3439,13 @@ const dabEnglish=Object.freeze({
   "本轮已超时": "This round is out of time.",
   "收到不支持的会话消息": "Unsupported session message received",
   "本轮达到 4 分钟时限，请缩小任务范围": "This round has reached a four-minute time limit, please reduce the scope of the mission.",
-  // dab/agents/registry.py
+  // dataforge/agents/registry.py
   "有误 ·": "There's been a mistake.",
-  // dab/agents/runtime.py
+  // dataforge/agents/runtime.py
   "DSH 未能完成本轮，请检查工具参数或模型是否支持函数调用": "DSH failed to complete the current round, check if the tool parameter or model supports a function call",
-  // dab/agents/transport.py
+  // dataforge/agents/transport.py
   "助手操作不存在": "The assistant operation does not exist",
-  // dab/agents/workspace.py
+  // dataforge/agents/workspace.py
   "当前连接找不到该操作": "Action not found for this connection",
   "连接不存在或已失效": "Connection does not exist or is not working",
   "操作不存在或连接已失效": "Operation does not exist or connection is disabled",
@@ -3336,7 +3458,7 @@ const dabEnglish=Object.freeze({
   "请等待本轮回复结束后再修改": "Please wait until after this round of responses.",
   "请重新核对草稿版本": "Please recheck the draft version.",
   "操作已处理或已过期": "Operation processed or expired",
-  // dab/datasets/catalog.py
+  // dataforge/datasets/catalog.py
   "未知官方数据集": "Unknown official dataset",
   "数据集名称不能为空": "Dataset name cannot be empty",
   "请填写固定 commit SHA 或数据快照版本": "Please fill in a fixed number SHA or a data snapshot version",
@@ -3349,7 +3471,7 @@ const dabEnglish=Object.freeze({
   "转储已下载，请先恢复外部数据库": "Repossessed downloads, please restore the external database",
   "已校验并注册": "Verifyed and Registered",
   "准备失败，请确认可用空间和数据库配置": "Preparation failed, please confirm available space and database configuration",
-  // dab/datasets/custom_invoices.py
+  // dataforge/datasets/custom_invoices.py
   "票据题集编号无效": "Instrument Queue Number Invalid",
   "票据样本清单校验失败": "Failed to verify sample list of instruments",
   "发票页面不存在": "Invoice page does not exist",
@@ -3372,13 +3494,13 @@ const dabEnglish=Object.freeze({
   "票据合计不能超过": "It can't be more than that.",
   "转为 PNG 后每份上限为 24 MB，合计上限为 160 MB，请压缩或分批导入": "The ceiling for each PNG conversion is 24 MB, and the total ceiling is 160 MB. Please compress or import in groups",
   "PDF 页面尺寸无效": "PDF page size invalid",
-  // dab/datasets/databases.py
+  // dataforge/datasets/databases.py
   "SQL 过长或类型错误": "SQL is too long or is a type error",
   "仅允许只读 SELECT 查询": "Only read-only SELECT queries are allowed",
   "仅允许 SELECT / WITH / EXPLAIN": "Only SELECT / WITH / EXPLAIN is allowed",
   "pipeline 必须是最多 30 个阶段的数组": "Pipeline must be an array of up to 30 stages",
   "不允许服务端 JavaScript": "No service allowed JavaScript",
-  "缺少数据库环境变量 DAB_MONGO_URI": "Missing database environment variable DAB_MONGO_URI",
+  "缺少数据库环境变量 DATAFORGE_MONGO_URI": "Missing database environment variable DATAFORGE_MONGO_URI",
   "validator 仅支持 exact / numeric / set": "Validator only supports exact / nonmeric / set",
   "集合答案 expected 必须为数组": "Summoned answer(s)",
   "数据集需要非空 tasks 数组": "Dataset requires non-empty tasks arrays",
@@ -3399,7 +3521,7 @@ const dabEnglish=Object.freeze({
   "数据库文件不存在": "Database file does not exist",
   "缺少数据库环境变量": "Missing database environment variable",
   "不支持的数据库类型：": "Database type not supported:",
-  // dab/datasets/invoice.py
+  // dataforge/datasets/invoice.py
   "发票样本清单校验失败": "Invoice sample list failed to verify",
   "发票图片校验失败": "Invoice image verification failed",
   "发票题目或评分答案与固定样本不一致": "Invoice title or rating answer inconsistent with fixed sample",
@@ -3409,7 +3531,7 @@ const dabEnglish=Object.freeze({
   "不能为空": "It can't be empty",
   "不能超过": "We can't go beyond that.",
   "含有无效字符": "Contains invalid characters",
-  // dab/datasets/invoice_labels.py
+  // dataforge/datasets/invoice_labels.py
   "文件为空、编码无效或超过": "File is empty, code invalid or more",
   "日期应为有效的 YYYY-MM-DD": "Date should be valid YYYY-MM-DD",
   "请填写 1–": "Please fill in 1-",
@@ -3440,7 +3562,7 @@ const dabEnglish=Object.freeze({
   "的答案与评分字段不一致": "The answer is not consistent with the rating field",
   "Excel 表有未命名的列": "Excel Table has unnamed columns",
   "答案表仅支持 .xlsx 或 UTF-8 .json": "The answer list only supports. xlsx or UTF-8.json",
-  // dab/datasets/official_dab.py
+  // dataforge/datasets/official_dab.py
   "官方数据下载失败：": "Official data download failed:",
   "官方文件路径越界": "Official documents are crossing the border.",
   "数据文件路径越界": "Data file path crossed the border",
@@ -3461,12 +3583,12 @@ const dabEnglish=Object.freeze({
   "文件与官方数据清单或 Git blob 不一致": "The file is not consistent with the official data list or Git blue",
   "未知官方数据库类型：": "Unknown official database type:",
   "下载文件超过官方大小": "Download files above their official size",
-  // dab/datasets/validator_runner.py
+  // dataforge/datasets/validator_runner.py
   "官方锁文件完整性校验失败": "Official lock file integrity verification failed",
   "官方版本未审核": "The official version was not reviewed",
   "官方文件完整性校验失败：": "An official document integrity check failed:",
   "Git blob 校验失败：": "Git lob verification failed:",
-  // dab/etl/bindings.py
+  // dataforge/etl/bindings.py
   "无法读取工作流目录": "Could not read workflow directory",
   "请只声明 dab_date 和 dab_run_id 两个 IN / VARCHAR 全局参数": "Please state only that dab_date and dab_run_id have two IN/ VARCHAR global parameters",
   "请选择含 1–32 个 SeaTunnel 节点的工作流": "Select a workflow containing 1 to 32 SeaTunnel nodes",
@@ -3484,7 +3606,7 @@ const dabEnglish=Object.freeze({
   "请核对列名、主键及行数限制，列名不可重复，行数范围为 1–20,000": "Please check the listings, key key and line limit, list non-repetition, line range 1 to 20,000",
   "无法核对启用前的实例": "Unable to check pre-enabled instance",
   "无法确定交付起点": "No starting point for delivery could be determined",
-  // dab/etl/dolphin.py
+  // dataforge/etl/dolphin.py
   "未取得海豚实例编号": "No Dolphin Example Number obtained",
   "海豚流程未上线，或项目、版本、批次参数与配置不符": "Dolphin processes are not online or project, version, batch parameters do not match configuration",
   "仅支持单个 SeaTunnel 任务的工作流": "Workstream only for individual SeaTunnel tasks",
@@ -3499,7 +3621,7 @@ const dabEnglish=Object.freeze({
   "实例分页不完整，请指定海豚实例编号": "The example break is incomplete, please specify the dolphin example number",
   "核对海豚实例超时，请指定实例编号": "Check the dolphin case for timeout, specify the example number",
   "实例列表有变化，请稍后核对": "Change in the list of examples, check later",
-  // dab/etl/ledger.py
+  // dataforge/etl/ledger.py
   "无效页码": "Invalid Page Number",
   "批次不存在": "Batch does not exist",
   "已保存的快照不存在或校验失败": "Saved snapshot does not exist or verification failed",
@@ -3508,7 +3630,7 @@ const dabEnglish=Object.freeze({
   "绑定已更新，请刷新后再确认": "The binding has been updated. Please update and confirm.",
   "最多新增 32 个流程绑定": "Up to 32 new processes bound",
   "绑定已停用或已更新，请刷新": "The binding is disabled or updated, please refresh",
-  // dab/etl/results.py
+  // dataforge/etl/results.py
   "批次编号无效": "Batch number invalid",
   "CSV 列名或顺序与批准的流程不符": "CSV listing or order inconsistent with approval process",
   "结果行数超出允许范围": "The number of lines that result is beyond the permitted range",
@@ -3520,9 +3642,9 @@ const dabEnglish=Object.freeze({
   "拒绝读取链接目录": "Deny reading of links directory",
   "每个批次须仅输出一个 result.csv 文件": "Only one result.csv file must be exported for each batch",
   "结果文件须为普通文件且不能是链接": "The outcome document must be a general document and not a link",
-  // dab/etl/worker.py
+  // dataforge/etl/worker.py
   "管理员授权已变化，请人工核对": "Manager's delegation has changed. Please check manually.",
-  // dab/etl/__init__.py
+  // dataforge/etl/__init__.py
   "请选择已配置的工作流版本": "Please select the configured workflow version",
   "未知的 ETL 操作": "Unknown ETL operation",
   "请核对 ETL 参数": "Check ETL parameters",
@@ -3538,7 +3660,7 @@ const dabEnglish=Object.freeze({
   "尚未启用训练工作台": "Training desk not yet operational",
   "业务日期无效": "Invalid date of operation",
   "无法确认海豚运行状态，请稍后同步": "Dolphins are not confirmed. Please sync later.",
-  // dab/evaluation/engine.py
+  // dataforge/evaluation/engine.py
   "单题达到时间上限": "Time limit for singles",
   "已达到迭代上限，模型未提交答案": "The iterative ceiling has been reached and the model has not submitted an answer",
   "数据库文件在创建实验后发生变化，请创建新实验": "Database file has changed since the creation of the experiment. Please create a new experiment",
@@ -3560,7 +3682,7 @@ const dabEnglish=Object.freeze({
   "单轮工具调用超过 16 次": "Single-wheel tools called more than 16 times",
   "计算缓存不足，请用 SQL 先汇总": "Calculating Cache Deficiencies, use SQL to summarize first",
   "未知工具": "Unknown tool",
-  // dab/evaluation/experiments.py
+  // dataforge/evaluation/experiments.py
   "不能为空或重复": "Can't be empty or repeated.",
   "已变更，请关闭窗口并刷新后重新核对。未创建实验。": "Changed, please close the window and recheck after refreshing. No experiment created.",
   "提交编号无效": "Submission Number Invalid",
@@ -3596,11 +3718,11 @@ const dabEnglish=Object.freeze({
   "所选题目不在数据集中": "The selected topic is not in the dataset.",
   "实验记录已变更，请刷新后重试": "The lab record has been changed. Please refresh and try again.",
   "运行中或排队中的实验不能删除，请先取消并等待结束": "Could not delete running or queuing experiments, please cancel and wait for completion",
-  // dab/evaluation/python_runtime.py
+  // dataforge/evaluation/python_runtime.py
   "Python 代码长度必须在 1–20000 字符之间": "Python code length must be between 1-20000 characters",
   "计算结果超过 20000 字符，请先汇总": "Calculating results above 20000 characters, please summarize first",
   "输出超过 20000 字符，请先汇总": "Output exceeding 20000 characters, please summarize first",
-  // dab/models/benchmark.py
+  // dataforge/models/benchmark.py
   "请选择从小到大的并发档位，或指定 1–128 的固定并发数": "Select a simultaneous slot from an early to a large one, or specify a fixed simultaneous number of 1 to 128",
   "每档请求数必须不小于最高并发数，且不能超过 1024": "The number of requests per tranche must be not less than the maximum number of simultaneous rounds and not exceed 1024",
   "请选择上下文长度": "Please select the length of the context",
@@ -3612,7 +3734,7 @@ const dabEnglish=Object.freeze({
   "，请调整目标或检查分词器": ", adjust the target or check the syllable",
   "所有请求均失败，请查看各档失败原因。": "All requests failed, please see the reasons for the failure of the tranches.",
   "Token 失败，": "Token failed.",
-  // dab/models/client.py
+  // dataforge/models/client.py
   "无效的思考模式或接口参数": "Invalid mode of thinking or interface parameters",
   "模型接口 HTTP": "Model Interface HTTP",
   "，请检查思考参数及请求格式。未回退到默认模式。": ", check the reflection parameters and the request format. You do not return to the default mode.",
@@ -3620,7 +3742,7 @@ const dabEnglish=Object.freeze({
   "模型接口未返回 choices": "Model interface does not return choices",
   "无法连接模型接口或请求超时": "Could not connect to model interface or request timeout",
   "模型响应过大": "The model's overresponsive.",
-  // dab/models/connections.py
+  // dataforge/models/connections.py
   "请选择供应商": "Please select the supplier.",
   "API Key 格式无效，请检查空格和换行": "Invalid API Key format, check spaces and line breaks",
   "供应商或地址已变更，请重新填写 API Key": "The supplier or address has changed. Please refill API Key",
@@ -3629,7 +3751,7 @@ const dabEnglish=Object.freeze({
   "请输入非负价格": "Please enter a non-negative price",
   "模型返回空响应，请核对模型 ID 和参数": "Model returns empty response, check model ID and parameters",
   "自定义连接请直接输入模型 ID": "Custom connection please enter the model ID",
-  // dab/models/providers.py
+  // dataforge/models/providers.py
   "未知模型供应商": "Unknown model supplier",
   "请输入有效的接口地址，不要包含凭据或查询参数": "Please enter a valid interface address, do not contain a certificate or query parameters",
   "未获得模型列表，请手动输入模型 ID": "No list of models obtained, please manually enter model ID",
@@ -3637,7 +3759,7 @@ const dabEnglish=Object.freeze({
   "地址与所选供应商不匹配，请选择正确的地域或使用自定义连接": "Address does not match the selected supplier, please select the correct geographic location or use the custom connection",
   "无法连接模型接口、请求超时或响应格式异常": "Cannot connect to model interface, request timeout or response format abnormal",
   "模型响应格式错误": "Model Response Format Error",
-  // dab/models/streaming.py
+  // dataforge/models/streaming.py
   "模型工具调用格式异常": "Model tool call format abnormal",
   "流式回复意外中断，未执行未完成的工具调用。可关闭流式回复后重试": "Stream reply unexpectedly interrupted, failed to execute uncompleted tool call. Try again after closing stream response",
   "模型回复过长": "The model is too long.",
@@ -3650,14 +3772,14 @@ const dabEnglish=Object.freeze({
   "工具调用分段不完整": "Tool call sequence incomplete",
   "工具调用参数过长或格式异常": "Tools call too long or format abnormal",
   "模型流式响应格式异常，请检查接口或关闭流式回复": "Model flow response format abnormal, check interface or close stream response",
-  // dab/models/thinking_levels.py
+  // dataforge/models/thinking_levels.py
   "每个模型都需要思考等级参数名和值": "Each model needs to think about a hierarchical parameter name and a value.",
   "等级参数名无效或与系统字段冲突，请用点号分隔嵌套字段": "Level parameter name is invalid or conflicts with system field. Use a dot to separate embedded field",
   "请填写 1–32 位等级名称，可用中英文、数字、点、横线和下划线": "Please fill in the 1-32-bit name, which can be used in Chinese, English, numbers, dots, lines and underlined",
   "请为每一个所选模型设置思考等级参数": "Please set up a reflection level parameter for each selected model",
   "等级值仅支持简短的等级名称或数字，请勿填写密钥": "Level values only support short class names or numbers, do not fill keys",
   "等级值须为字符串或有效数字": "Level values to be string or a valid number",
-  // dab/reports/analysis_report.py
+  // dataforge/reports/analysis_report.py
   "实验中没有这个模型": "There's no model in the experiment.",
   "数据集编号重复": "Repeat dataset numbers",
   "同一实验只能选择一次": "The same experiment can only be selected once.",
@@ -3727,14 +3849,14 @@ const dabEnglish=Object.freeze({
   "。建议结合业务预算复核。": ". It is recommended that the review be undertaken in conjunction with the operational budget.",
   "候选通过率较高，已测资源与稳定性指标未见退步。建议在同类任务上试用。": "It is recommended that you be tested on the same task.",
   "候选通过率较高，但": "High pass rate, but",
-  // dab/reports/check_report.py
+  // dataforge/reports/check_report.py
   "规则存在未知字段": "The rule has an unknown field",
   "通过率下降不能超过 100 个百分点": "The pass rate cannot be reduced by more than 100 percentage points",
   "critical_questions 应按数据集 ID 列出不重复的题号": "Critical_questions Lists non-duplicate graphs by ID of the dataset",
   "请提供分析 JSON 或本地详细报告 JSON，分享摘要不能用于逐题检查": "Please provide an analysis of JSON or local detailed reports, and share the summary not to be used for a subject-by-issue examination.",
   "应为非空字符串": "should read non-empty string",
   "应为非负数": "should read non-negative",
-  // dab/reports/demo.py
+  // dataforge/reports/demo.py
   "同为 50%，两个模型差在哪？": "Both models scored 50%. Where did they differ?",
   "合成示例": "Synthetic example",
   "演示模型": "Demo model",
@@ -3742,7 +3864,7 @@ const dabEnglish=Object.freeze({
   "仓库库存": "Warehouse inventory",
   "聚合": "Aggregation",
   "条件筛选": "Filtering",
-  // dab/reports/history_report.py
+  // dataforge/reports/history_report.py
   "最多选择": "Maximum Selection",
   "条历史成绩": "A historic achievement",
   "数据集编号格式错误": "Wrong DSD number format",
@@ -3753,7 +3875,7 @@ const dabEnglish=Object.freeze({
   "历史成绩不能为空或重复": "History cannot be empty or duplicated",
   "提示词对比需要指定一个当前模型和至多一条历史成绩": "The hint comparison requires the designation of a current model and up to one historical achievement",
   "请选择已完成的正式票据实验进行提示词对比": "Please select completed official instrument experiments for a hint comparison",
-  // dab/reports/offline_report.py
+  // dataforge/reports/offline_report.py
   "未找到批次，请检查数据目录和批次 ID": "No batch found, please check the data directory and batch ID",
   "试验缺失、重复或判分异常，不能导出完整报告": "The test is missing, duplicated or miscalculated, and the full report cannot be exported",
   "报告包含私有连接信息，已停止导出": "The report contains private connection information and has stopped export",
@@ -3764,13 +3886,13 @@ const dabEnglish=Object.freeze({
   "实验协议快照指纹不符": "There's no match between the specs and the fingerprints.",
   "官方验证器指纹缺失或不符": "The official certifier fingerprints are missing or not matched",
   "题目标识与固定官方题库不符": "The title identification is not consistent with the regular official library.",
-  // dab/reports/trials.py
+  // dataforge/reports/trials.py
   "无效的结果位置": "Invalid Result Location",
   "请选择有效的题目和重复序号": "Please select a valid title and repeat the serial number.",
   "试验重复或与快照不一致，无法对照": "Repeated test or inconsistent with the snapshot, no control.",
   "实验已不可用": "The experiment is no longer available.",
   "题目或重复序号不在此实验中": "Title or repeat serial number not in this experiment",
-  // dab/reports/verify_report.py
+  // dataforge/reports/verify_report.py
   "报告缺少可复核的官方题目记录": "The report lacks an official record of the subject for review",
   "明细总量与评测范围不匹配": "The total amount of detail does not match the range of assessment",
   "判分或汇总不一致，请检查": "Inconsistent ratings or aggregations, please check",
@@ -3784,19 +3906,19 @@ const dabEnglish=Object.freeze({
   "只支持已完成或执行失败的试验": "Only supported completed or failed trials",
   "逐题得分重复或无效": "Repeat or invalidate the score on a case-by-case basis",
   "实验模型重复": "Experimental model duplicate",
-  // dab/scenarios/agent.py
+  // dataforge/scenarios/agent.py
   "出题模型未返回有效文本，请选择支持 JSON 输出的模型或减少题量": "The problem model does not return a valid text, select the model or less the number of questions that support the JSON output",
   "请选择出题模型": "Please select the problem model",
   "同一题集最多 100 题，请减少本轮题数或新建场景": "Up to 100 questions in the same collection, please reduce the number of topics in this theme or create a new scene",
   "现有题目超过单轮上限，请改用追加模式或手动编辑": "For existing topics above the single-wheel ceiling, please change to add mode or manually edit",
   "出题模型未返回完整 JSON，请减少题量或更换模型": "Problem model not returned complete JSON, please reduce the number of questions or replace the model",
   "生成结果未写入，已调用": "Generating results not written, called",
-  // dab/scenarios/bridge.py
+  // dataforge/scenarios/bridge.py
   "get_scenario 不接受参数": "get_scenario does not accept parameters",
-  // dab/scenarios/exchange.py
+  // dataforge/scenarios/exchange.py
   "请选择示例场景": "Please select an example scenario",
   "请先添加题目": "Please add a title first.",
-  "请选择 DAB Lab 导出的场景包": "Please select the field package that DAB Lab export",
+  "请选择 DataForge 导出的场景包": "Choose a scenario package exported by DataForge",
   "场景包应包含 1–100 道题": "The scenario should contain 1 to 100 questions",
   "请选择要复制的场景题集": "Select the scene Question Set to copy",
   "仅可复制已发布的文本或表格场景题集": "Only published text or table scene collections can be copied",
@@ -3807,7 +3929,7 @@ const dabEnglish=Object.freeze({
   "请只选择一个复制来源": "Please select only one copy source",
   "补题需要指定原实验与已发布的题集版本": "Completing the question requires specifying the original experiment and the published version of the question set",
   "请从已完成的实验中选择原题集版本": "Select the original version of the question set from the completed experiment",
-  // dab/scenarios/questions.py
+  // dataforge/scenarios/questions.py
   "需要填写有效的文本": "Need to complete valid text",
   "请选择文本、数值、集合或 JSON 评分": "Select text, value, group or JSON rating",
   "tasks 需要是最多": "Tasks needs most of all",
@@ -3823,7 +3945,7 @@ const dabEnglish=Object.freeze({
   "题目应为对象": "The title should be the object",
   "请删除重复题或补全问题": "Please delete the repetition or completion question.",
   "每题最多 5 个标签": "Up to 5 labels per subject",
-  // dab/scenarios/tables.py
+  // dataforge/scenarios/tables.py
   "请上传一个 CSV 或 Excel 文件": "Please upload a CSV or Excel file",
   "仅支持 UTF-8 CSV 或 .xlsx，单个文件上限 4 MB": "Only UTF-8 CSV or .xxx, individual file cap 4 MB",
   "单元格不能超过 2048 个字符或包含空字节": "Cells cannot exceed 2048 characters or contain empty bytes",
@@ -3854,10 +3976,10 @@ const dabEnglish=Object.freeze({
   "行多于表头列数": "Lines More than Table Header Columns",
   "表格最多包含 5000 行数据": "The table contains up to 5,000 line data",
   "参考 SQL 无法执行，请检查列名、函数和查询范围": "Reference SQL cannot be executed. Check list, function and query range",
-  // dab/scenarios/verification.py
+  // dataforge/scenarios/verification.py
   "模型连接已变更，请刷新后重新核对": "Model connection changed. Please recheck after refreshing",
   "表格题请使用本地 SQL 校验": "Use local SQL to verify table titles",
-  // dab/scenarios/workshop.py
+  // dataforge/scenarios/workshop.py
   "题目数量需要在 1–": "Number of topics required 1-",
   "请确认是否允许发送前三行样例": "Make sure you're allowed to send the first three lines.",
   "请选择文本或表格场景": "Please select text or table scene",
@@ -3873,7 +3995,7 @@ const dabEnglish=Object.freeze({
   "请先生成或添加题目": "Please sign or add a title.",
   "当前场景无需返回数据表，请仅返回题目": "This scenario only requires questions. Omit the data table.",
   "本轮需要": "This round needs",
-  // dab/training/architecture.py
+  // dataforge/training/architecture.py
   "未知模型": "Unknown Model",
   "网络结构应为最多 12 层的列表": "Network structure should be a list of up to 12 floors",
   "逻辑回归不含隐藏层，多层感知机和卷积网络至少需要一层": "Logical regression does not have a hidden layer. Multi-layer sensors and a collage network require at least one layer.",
@@ -3890,7 +4012,7 @@ const dabEnglish=Object.freeze({
   "相加需要两路形状相同，请调整通道或维度": "Add it in the same shape, adjust the channel or dimension",
   "请选择最大或平均池化": "Please select the maximum or average pool",
   "池化窗口": "Polio Window",
-  // dab/training/assessments.py
+  // dataforge/training/assessments.py
   "请从验证结果中选择阈值": "Select the threshold from the validation result",
   "没有对应的验证阈值": "No corresponding certification threshold",
   "此模型已锁定阈值，请刷新查看": "This model has locked the threshold, please refresh it.",
@@ -3898,7 +4020,7 @@ const dabEnglish=Object.freeze({
   "训练记录已删除": "Training records deleted",
   "测试报告数量已达上限，请先删除旧报告": "The number of test reports reached the maximum, please delete the old report first",
   "找不到测试报告": "Test report not found",
-  // dab/training/automl.py
+  // dataforge/training/automl.py
   "仅能调整已选算法的搜索范围": "Only adjust the search range of the selected algorithm",
   "AutoML 搜索配置无效": "AutoML Search Configuration Invalid",
   "AutoML 支持表格分类与回归": "AutoML supports table grouping and returns",
@@ -3916,13 +4038,13 @@ const dabEnglish=Object.freeze({
   "PyTorch 候选需要可用的 CUDA 设备": "PyTorch candidate for CUDA devices available",
   "搜索参数与候选算法不匹配": "Search parameters do not match candidate algorithms",
   "每个搜索参数须至少选一个有效值，不能重复": "Each search parameter must select at least one valid value and cannot be repeated",
-  // dab/training/balance.py
+  // dataforge/training/balance.py
   "类别平衡后超过 4 万行或原训练量的 4 倍，请先调整类别分布": "After balancing the category, more than 4 times the level of 40,000 rows or original training, adjust the distribution of the category",
   "SMOTE 只适用于纯数值特征，含类别列时请选择随机过采样": "SMOTE applies only to pure numerical features, with a category column selected for random sampling",
   "SMOTE 需要每折训练中每类至少 2 个样本": "SMOTE requires at least 2 samples per class for each training",
-  // dab/training/boosting.py
+  // dataforge/training/boosting.py
   "未知提升树类型": "Unknown tree type",
-  // dab/training/catalog.py
+  // dataforge/training/catalog.py
   "算法参数不匹配": "Algorithmic parameter mismatch",
   "隐藏宽度须能被注意力头数整除": "The hidden width must be able to be divided by the number of eyes.",
   "验证集划分参数无效": "Validation set split parameters invalid",
@@ -3941,15 +4063,15 @@ const dabEnglish=Object.freeze({
   "按行顺序留出仅适用于数值分类或回归表格": "Line-wise setting aside only for numerical classification or regression tables",
   "按行顺序留出不使用随机种子": "Leaves the random seeds in line order without using them",
   "选项无效": "Option invalid",
-  // dab/training/checks.py
+  // dataforge/training/checks.py
   "已有数据检查进行中，请稍后再试": "The data check is in progress. Please try again later.",
   "检查队列已满，请稍后再试": "The line is full. Please try again later.",
   "数据检查不存在或已过期，请重新检查": "Data check does not exist or has expired, please recheck",
   "的原始数据、划分或类别顺序不一致": "Inconsistencies in the order of original data, classification or categories",
-  // dab/training/classic.py
+  // dataforge/training/classic.py
   "模型超过 32 MiB，请减少树数量、深度或样本数": "Models in excess of 32 MiB, reduce the number, depth or sample of trees",
   "无法拟合，请检查常量列、重复样本、目标值和算法参数": "Cannot be formulated, check constant columns, repeat samples, target values and algorithm parameters",
-  // dab/training/data.py
+  // dataforge/training/data.py
   "CSV 需含唯一非空列名和 1–128 个数值特征": "CSV needs to contain the only non-empty listing and 1 to 128 numerical features",
   "，另加末列目标": ", and add the last target",
   "特征必须为有限数值且绝对值不超过 10¹²": "Characteristics must be limited and not exceed 1012 in absolute terms",
@@ -3991,7 +4113,7 @@ const dabEnglish=Object.freeze({
   "行类别应为 1–64 个可打印字符": "Line categories should read 1-64 printable characters",
   "张图片无法读取，请检查完整性、格式、尺寸和加密设置": "A picture cannot be read, check completeness, format, size and encryption settings",
   "行回归目标应为数值且不能为空": "The line return target should be a value and not empty",
-  // dab/training/encoding.py
+  // dataforge/training/encoding.py
   "列数值须为绝对值不超过 10¹² 的有限数值": "Column values shall be limited to absolute values not exceeding 1012",
   "表格特征数量与模型不匹配": "Table characteristics do not match model numbers",
   "列在训练集全部为空，请补充或移除该列": "Please add or remove column listed in the training set as all empty",
@@ -4000,7 +4122,7 @@ const dabEnglish=Object.freeze({
   "筛选特征需要训练集中的目标值有变化": "Change in target values for screening features requiring training focus",
   "特征筛选未找到非常量列": "The feature filter did not find a very numerous column",
   "列与训练集中的数值类型不符": "The column does not match the numerical type of the training concentration",
-  // dab/training/grouping.py
+  // dataforge/training/grouping.py
   "无法构成有效的分组验证折，分类每折须覆盖各类，回归每折至少两行。请减少折数或调整分组。": "This does not constitute a valid group validation discount, each of which must cover all categories and return to at least two rows of each discount.",
   "分组数据不能按行顺序留出，请使用分组随机划分": "Grouping data cannot be left in line order, please use grouping for random division",
   "分组划分至少需要两个不同的组": "Grouping requires at least two different groups.",
@@ -4008,7 +4130,7 @@ const dabEnglish=Object.freeze({
   "未找到两侧样本充足且覆盖各类的分组划分，请调整分组或种子": "Grouping groups with sufficient samples and coverage of various categories not found on both sides, adjust the grouping or torrents",
   "折分组验证要求留出后训练集每类至少有": "The group verification requirement is set aside and training set is at least in each category",
   "个组，回归至少": "Group, back at least.",
-  // dab/training/inference.py
+  // dataforge/training/inference.py
   "测试集末列目标列名与训练时不一致，请核对目标列": "The end-line target list of the test set is not consistent with the training. Check the target line.",
   "请选择大小不超过 16 MiB 的非空文件": "Please select non-empty files of up to 16 MiB sizes",
   "未找到有效样本": "No valid sample found",
@@ -4027,13 +4149,13 @@ const dabEnglish=Object.freeze({
   "模型文件类型不匹配": "Model file type does not match",
   "测试样本与数据工作台原表整组重复，请改用独立样本": "The test sample duplicates the entire group of the original table of the data workspace. Please change to a stand-alone sample.",
   "请按工作台原表或处理版本的列名和顺序上传，核对目标列": "Please check the target column by uploading the original table or processing version of the list and sequence.",
-  // dab/training/metrics.py
+  // dataforge/training/metrics.py
   "未知任务类型": "Unknown task type",
   "预测值不是有限数，请检查特征或调整参数": "The projection is not limited, please check the features or adjust parameters",
   "分类分数无效，请检查数据和模型参数": "The classification score is invalid, check the data and model parameters",
-  // dab/training/networks.py
+  // dataforge/training/networks.py
   "未知网络类型": "Unknown network type",
-  // dab/training/queue.py
+  // dataforge/training/queue.py
   "请先升级训练服务以支持工作台处理方案": "Please upgrade training services to support desk processing.",
   "请先升级训练服务以支持混合表格": "Please upgrade the training services to support the blended forms.",
   "请先升级训练服务以支持自定义验证集划分": "Please upgrade the training services to support the customised validation set.",
@@ -4110,7 +4232,7 @@ const dabEnglish=Object.freeze({
   "未知调度操作": "Unknown Schedule Operation",
   "未知操作": "Unknown operation",
   "只能调整排队中的任务": "We can only adjust the queuing.",
-  // dab/training/recipes.py
+  // dataforge/training/recipes.py
   "列名须为 1–80 个可打印字符": "Listing must be 1-80 printable characters",
   "最多可选 128 个特征": "Up to 128 features",
   "筛选值和缺失标记须为 1–64 个可打印字符": "Filter values and missing tags must be 1 to 64 printable characters",
@@ -4156,29 +4278,29 @@ const dabEnglish=Object.freeze({
   "筛选阈值须为绝对值不超过 10¹² 的有限数值": "The filter threshold shall be a limited value not exceeding an absolute value of 1012",
   "行无法生成「": "Line cannot generate '",
   "」，请检查日期、数值或计算范围": ", check date, value or range of calculations",
-  // dab/training/run.py
+  // dataforge/training/run.py
   "GPU 已离线，未切换到 CPU": "GPU offline, not switched to CPU",
   "模型超过 32 MiB，请减少层数或宽度": "Models in excess of 32 MiB, reduce the number or width of layers",
   "折验证失败，": "It's not a good idea.",
   "训练数值异常，请检查数据或降低学习率": "Training values are abnormal, please check the data or reduce the learning rate",
-  // dab/training/search.py
+  // dataforge/training/search.py
   "AutoML 没有可用的候选结果，请查看各项失败原因或更换指标": "AutoML does not have available candidate results, see the reasons for failure or replacement indicators",
   "GPU 已离线，请检查设备后重新提交": "GPU is offline. Please check the device and resubmit it.",
   "部分折的优化指标不可计算，请检查标签分布或更换指标": "Partially reduced optimized indicators are non-qualifiable, check label distribution or replace indicators",
-  // dab/training/text.py
+  // dataforge/training/text.py
   "文本应为 1–512 个可打印字符": "Text should read 1,512 printable characters",
   "文本分类 CSV 需要两列不同的列名，第一列文本、第二列类别": "CSV requires two separate entries, first column, second column category",
   "预测 CSV 只需要带列名的一列文本": "The CSV is projected to be only a column of the list.",
   "训练文本完全相同，请增加不同的样本": "The training text is identical. Please add a different sample.",
   "截断后的训练文本完全相同，请增加截断长度": "The training text after the break is identical. Please add the cut-off length.",
   "文本分类最多 20,000 行，合计最多 100 万个字符": "Text classification maximum 20,000 lines and total maximum 1 million characters",
-  // dab/training/workbench.py
+  // dataforge/training/workbench.py
   "源数据已变化，请重新分析": "Source data has changed. Please reanalyze",
-  // dab/training/worker.py
+  // dataforge/training/worker.py
   "CUDA 不可用，请检查主机驱动及容器 GPU 分配": "CUDA not available, check host driver and container GPU distribution",
   "优化器自检失败": "Optimizer self-inspection failed",
-  "请设置 DAB_TRAINING_DIR": "Please set up DAB_TRAINING_DIR",
-  // dab/web/auth.py
+  "请设置 DATAFORGE_TRAINING_DIR": "Please set up DATAFORGE_TRAINING_DIR",
+  // dataforge/web/auth.py
   "账号需为 2–32 位文字、数字、点、连字符、@ 或下划线。": "Use 2–32 letters, numbers, dots, hyphens, @ signs or underscores.",
   "请使用": "Use",
   "–128 个字符的密码。": "–128 characters for the password.",
@@ -4201,17 +4323,17 @@ const dabEnglish=Object.freeze({
   "请重新登录。": "Sign in again.",
   "新密码不能与当前密码相同。": "The new password must differ from the current one.",
   "密码已更改，请重新登录。": "Password changed. Sign in again.",
-  // dab/web/dolphin_ui.py
+  // dataforge/web/dolphin_ui.py
   "海豚界面需要独立的本机端口": "Dolphin interface requires a stand-alone port.",
-  // dab/web/operations.py
+  // dataforge/web/operations.py
   "运维请求过大": "Operations request is too large.",
   "仅工作台管理员可使用已开启的运维服务": "Only desk administrators can use the open service",
   "会话失效": "Session is invalid",
   "运维服务不可用，请检查部署。操作结果未知，请核对后再试。": "Transport services are not available. Please check deployment. The results are not known.",
   "请重新核验管理员密码": "Please recheck the administrator password.",
-  // dab/web/server.py
+  // dataforge/web/server.py
   "请配置训练目录及单个 HTTPS 来源，例如 https://train.example.org": "Configure training directories and individual HTTPS sources, e. g. https://train.example.org",
-  "只能配置一个 HTTPS 入口，请检查 DAB_PLATFORM_ORIGIN 和 DAB_TRAINING_ORIGIN": "Only one HTTPS portal can be configured. Check DAB_PLATFORM_ORIGIN and DAB_TRAINING_ORIGIN",
+  "只能配置一个 HTTPS 入口，请检查 DATAFORGE_PLATFORM_ORIGIN 和 DATAFORGE_TRAINING_ORIGIN": "Only one HTTPS portal can be configured. Check DATAFORGE_PLATFORM_ORIGIN and DATAFORGE_TRAINING_ORIGIN",
   "请求大小必须在 1 B–": "Request size must be 1 B–",
   "MB 之间": "Between MB",
   "请求需要 JSON 对象": "Request requires JSON objects",
@@ -4752,6 +4874,25 @@ const dabEnglish=Object.freeze({
   "只复跑来源实验中勾选的题目，使用当前连接和数据集。新成绩单独保存，点击「开始运行」后才会调用模型。": "Rerun only selected questions with the current connection and dataset. Results are saved separately. Calls start when you select Start run.",
   "未配置": "Not configured",
   "默认": "Default",
+  "回归判定": "Regression check",
+  "诊断、合成、判分不完整或不满足配对条件": "Diagnostic or synthetic run, incomplete grading, or unpaired trials",
+  "题集或题号重复": "Duplicate dataset or question ID",
+  "题目或重复次数不足": "Too few questions or repetitions",
+  "逐题记录缺失、重复、异常或与汇总不符": "Question records are missing, duplicated, invalid or inconsistent with the totals",
+  "配对统计与逐题记录不一致或无法估计区间": "Paired statistics disagree with the question records, or the interval cannot be estimated",
+  "确认退步 · 配对差值 {0} 个百分点，区间上界低于阈值": "Confirmed regression · Paired difference of {0} percentage points. The upper bound is below the threshold.",
+  "配对区间跨过允许的下降阈值": "The paired interval crosses the allowed drop threshold",
+  "缺少关键题 {0}": "Missing critical question {0}",
+  "关键题 {0} 从全部通过变为全部未通过（每侧 {1} 次）": "Critical question {0} went from passing every trial to failing every trial ({1} per model)",
+  "关键题 {0} 下降 {1} 个百分点": "Critical question {0} dropped by {1} percentage points",
+  "配置了成本规则但单价或用量缺失": "The cost check requires pricing and usage data",
+  "平均费用与总费用、配对次数或费用差额不一致": "Average cost is inconsistent with total cost, trial count or cost difference",
+  "基线费用为零，无法计算成本增幅": "The baseline cost is zero, so the percentage increase cannot be calculated",
+  "平均成本上升 {0}%，超过上限": "Average cost increased by {0}%, exceeding the limit",
+  "同组模型或配对重复、缺失或基线不符": "Models or pairs are missing, duplicated or inconsistent with the baseline",
+  "缺少符合条件的同组配对": "No matching pair in this group",
+  "候选缺少同组配对": "The candidate has no matching pair in this group",
+  "找不到指定评测组": "Evaluation group not found",
   "导出分析 JSON": "Export analysis as JSON",
   "当前为单模型试跑，加入第二个模型即可对比。": "Add a second model for comparison.",
   "{0} 组配置": "{0} configurations",
@@ -4943,8 +5084,8 @@ const dabEnglish=Object.freeze({
   "答案": "Answer",
   "题号": "Question ID",
   "评测摘要": "Evaluation summary",
-  "DAB Lab · 评测摘要": "DAB Lab · Evaluation summary",
-  "DAB Lab · 模型名称已替换为代号，仅保留分组统计。": "DAB Lab · Model names are anonymized. Only group statistics are included.",
+  "DataForge · 评测摘要": "DataForge · Evaluation summary",
+  "DataForge · 模型名称已替换为代号，仅保留分组统计。": "DataForge · Model names are anonymized. Only group statistics are included.",
   "各数据集等权。缺少单价或完整用量时费用未知。仅供查看，无法用摘要复核原始判分。": "Datasets are weighted equally. Incomplete usage or pricing means costs are unknown. This summary cannot verify the original grading.",
   "自定义题集": "Custom dataset",
   "合成自测": "Synthetic test",
@@ -5284,7 +5425,7 @@ const dabEnglish=Object.freeze({
   "先创建空白场景，再用 write_questions 出题。text 用于文本直答，table 用于合成业务数据。已有草稿请复用。": "Start with a blank scenario, then use write_questions. Use text for direct answers and table for synthetic business data. Reuse an existing draft when available.",
   "导入表格": "Import table",
   "从上传的 UTF-8 CSV 或 XLSX 新建表格草稿，返回 records 表结构。只接受文件内容。": "Create a table draft from an uploaded UTF-8 CSV or XLSX file and return the records schema. Only file contents are accepted.",
-  "导入现有 DAB Lab 场景包并校验，生成独立草稿。真实表格需原文件，合成表随包提供。": "Validate an imported DAB Lab scenario package and create a separate draft. Real data requires the original file. Synthetic data is included.",
+  "导入现有 DataForge 场景包并校验，生成独立草稿。真实表格需原文件，合成表随包提供。": "Validate an imported DataForge scenario package and create a separate draft. Real data requires the original file. Synthetic data is included.",
   "读取此连接的题目、评分规则、表结构和版本。表格不返回样例行或查询结果。": "Read this connection’s questions, grading rules, table schema and version. Sample rows and query results are excluded.",
   "文本题给出 validator 和 expected，表格题只给从 records 计算的 sql。首轮合成表另附 data。最多 100 题。": "Provide validator and expected for text questions. For tables, provide only sql against records. Include data when first creating a synthetic table. Limit: 100 questions.",
   "请用户在平台核对草稿并确认发布。返回 action_id。需确认后才有可用于评测的 dataset_id。": "Ask the user to review and approve publication in the workspace. Returns action_id. A dataset_id for evaluation is available only after approval.",
@@ -5668,6 +5809,9 @@ const dabEnglish=Object.freeze({
 // Named slots can contain text. Only the listed positions are themselves UI copy.
 // Other positions preserve user input, paths, identifiers and model names verbatim.
 const dabNamedMessages=Object.freeze({
+  "缺少关键题 {0}": [0],
+  "关键题 {0} 从全部通过变为全部未通过（每侧 {1} 次）": [0],
+  "关键题 {0} 下降 {1} 个百分点": [0],
   "{0} · 为 {1} 补题": [0],
   "基线：{0}": [],
   "{0}（基线） vs {1}": [0, 1],

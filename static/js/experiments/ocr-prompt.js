@@ -61,11 +61,13 @@ function bindOcrPrompt(defaults,clone){
       if(currentId)drafts.set(currentId,{user:user.value,system:system.value});
       currentId=ds.id;
       reset=ds.ocr_prompt||defaults;
-      const prompt=drafts.get(currentId)||reset;
+      system.readOnly=user.readOnly=!!ds.visual;
+      box.querySelector('.ocr-shortcuts').hidden=!!ds.visual;
+      const prompt=ds.visual?reset:drafts.get(currentId)||reset;
       user.value=prompt.user;system.value=prompt.system;
       validate(user);validate(system);
       if(ds.fields){
-        $('#ocr-prompt-fields').textContent='评分仍读取 JSON 中的 '+Object.keys(ds.fields).join('、')+'。';
+        $('#ocr-prompt-fields').textContent=ds.visual?(ds.visual.allow_images?'图文问答的题面与输出要求已固定。':'本地查看版本不允许向模型发送图片。'):'评分仍读取 JSON 中的 '+Object.keys(ds.fields).join('、')+'。';
         box.querySelector('[data-rule="types"]').hidden=ds.id!=='invoice-zh-v2';
         box.querySelector('[data-rule="zeros"]').hidden=!Object.hasOwn(ds.fields,'发票号码');
       }

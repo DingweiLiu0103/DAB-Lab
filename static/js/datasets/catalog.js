@@ -219,7 +219,7 @@ function datasetManagement(row) {
     ${missing.length?`<p class="ds-error">尚未设置 ${esc(missing.join('、'))}</p>`:''}
     ${data.prerequisites?.length?`<details data-preserve="prereq-${esc(row.key)}" ${missing.length?'open':''}><summary>配置要求</summary>
       ${data.prerequisites.map(item=>`<p>${esc(item)}</p>`).join('')}
-      <p>数据目录下的 <code>${esc(state.official_dab.commit)}/query_${esc(data.name)}</code> 存放本组文件。可用 <code>DAB_OFFICIAL_DATA_DIR</code> 指定数据目录。</p></details>`:''}`;
+      <p>数据目录下的 <code>${esc(state.official_dab.commit)}/query_${esc(data.name)}</code> 存放本组文件。可用 <code>DATAFORGE_OFFICIAL_DATA_DIR</code> 指定数据目录。</p></details>`:''}`;
 }
 function scenarioRevision(ds){
   if(!ds?.revision||!publishedScenario(ds))return '';
@@ -229,7 +229,7 @@ function datasetRow(row) {
   const {data,profile,saved,versions,id,key,ready,count,bucket}=row;
   const open=datasetView.open===key;
   const source=versions?[profile.topic,'DAB '+(row.noHints?'无提示':'带提示'),state.official_dab?.presets?.find(p=>p.key==='leaderboard')?.datasets.includes(data.name)?'榜单题集':'']:
-    [row.source==='invoice'?`${count} 份票据`:row.source==='official'?'官方 DAB':row.source==='demo'?'系统自测':['text','table'].includes(row.source)?sourceNames[row.source]+(data.synthetic?' · 合成数据':''):data.source==='dab'?'自定义 · 本地 DAB':'自定义',data.revision];
+    [row.source==='invoice'?(data.visual?'图文问答':`${count} 份票据`):row.source==='official'?'官方 DAB':row.source==='demo'?'系统自测':['text','table'].includes(row.source)?sourceNames[row.source]+(data.synthetic?' · 合成数据':''):data.source==='dab'?'自定义 · 本地 DAB':'自定义',data.revision];
   if(publishedScenario(data))source[1]='已发布 '+date(data.created_at)+scenarioRevision(data);
   if(state.recent_dataset_ids?.includes(id)&&datasetView.scope!=='recent')source.unshift('最近使用');
   const name=saved?action(esc(data.name),'dataset-detail',saved.id,'text-btn row-title'):
@@ -327,7 +327,7 @@ function draftShelf(){
   </section></details>`;
 }
 function importMenu(label='导入',style='btn'){
-  return `<details class="dropdown import-menu"><summary class="${style}">${label}</summary><div class="dropdown-menu">${action('CSV 或 Excel 表格','import-table','','menu-item')}${action('场景包','import-scenario','','menu-item')}${action('导入票据','import-invoices','','menu-item')}${action('从本地目录导入','import-dab','','menu-item')}${action('导入 JSON','import-json','','menu-item')}</div></details>`;
+  return `<details class="dropdown import-menu"><summary class="${style}">${label}</summary><div class="dropdown-menu">${action('CSV 或 Excel 表格','import-table','','menu-item')}${action('场景包','import-scenario','','menu-item')}${action('导入票据','import-invoices','','menu-item')}${action(projectLabel('图文问答','Document QA'),'visual-qa','','menu-item')}${action('从本地目录导入','import-dab','','menu-item')}${action('导入 JSON','import-json','','menu-item')}</div></details>`;
 }
 function datasetsPage() {
   const rows=datasetRows(), visible=rows.filter(datasetVisible);

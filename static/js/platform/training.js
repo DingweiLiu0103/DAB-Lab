@@ -11,6 +11,10 @@ async function loadTrainingCatalog(){
 const trainingSamples={
   classification:{name:'数值二分类',info:'600 行 · 4 个数值特征 · 2 类',algorithm:'logistic'},
   text:{name:'中文工单分流',info:'360 条短文本 · 物流、付款、售后 · 3 类',algorithm:'tfidf_svm'},
+  box8:{name:'单目标定位',info:'240 张 8×8 灰度图 · 至多一个框',algorithm:'box_net'},
+  mask8:{name:'二值前景分割',info:'240 张 8×8 灰度图 · 64 位掩码',algorithm:'mask_net'},
+  dual:{name:'订单双任务',info:'240 份合成订单 · 退款和延迟',algorithm:'dual_net'},
+  graph:{name:'图结构分类',info:'240 张无向图 · 8 个节点 · 路径和星形',algorithm:'graph_conv'},
   image:{name:'条纹方向识别',info:'240 张图片 · 横条和竖条 · 2 类',algorithm:'cnn'},
   sequence:{name:'序列趋势识别',info:'600 个独立窗口 · 24 步 · 2 类',algorithm:'gru'},
   regression:{name:'连续值预测',info:'600 行 · 4 个数值特征 · 连续目标',algorithm:'ridge'},
@@ -24,15 +28,20 @@ const dataHelp={
   zip:'ZIP 根目录按类别分文件夹，内放 JPG 或 PNG，最多 2,000 张，每张不超过 4 MiB、400 万像素，解压后共 64 MiB 以内。'
 };
 const trainingEngines={torch:'PyTorch',sklearn:'scikit-learn',xgboost:'XGBoost',lightgbm:'LightGBM',catboost:'CatBoost'};
-const trainingKinds={table:'数值表格',image:'分类图片',sequence:'有序窗口',text:'文本'};
+const trainingKinds={gray:'灰度像素表',graph:'无向图',table:'数值表格',image:'分类图片',sequence:'有序窗口',text:'文本'};
 function trainingKind(spec){
   if(spec.sample.startsWith('sequence'))return 'sequence';
-  return ['image','text'].includes(spec.sample)?spec.sample:'table';
+  if(['box8','mask8'].includes(spec.sample))return 'gray';
+  return ['image','text','graph'].includes(spec.sample)?spec.sample:'table';
 }
 function trainingInput(spec){
   return trainingKinds[trainingKind(spec)]+' · '+spec.kind.toUpperCase();
 }
 function trainingHelp(spec){
+  if(['box8','mask8'].includes(spec.sample))return 'UTF-8 CSV，10–4096 行，按行排列 8×8 灰度值 p00、p01 … p77，像素值为 0–255 的整数。'+
+    (spec.sample==='box8'?'末五列 present,left,top,right,bottom。有目标填 1 和 0–8 的整数边界，右下边界不包含在框内。无目标填五个 0。':'末列 mask，按行拼接 64 个 0 或 1。');
+  if(spec.sample==='dual')return 'UTF-8 CSV，10–4096 行。依次为 days,units,price,discount,refund,late。前四列非负，折扣为 0–100，后两列填 0 或 1。';
+  if(spec.sample==='graph')return 'UTF-8 CSV，每行一张无向图。依次填写 v1 至 v8 的节点数值，再按 e1_2、e1_3 … e1_8、e2_3 … e7_8 的顺序填写 28 条边（0 或 1），末列为类别，每类至少 5 行。';
   if(spec.sample==='text')return 'UTF-8 CSV，首行是列名，第一列为 1–512 字的文本，第二列为类别。每类至少 5 行，最多 20,000 行、共 100 万字。';
   if(spec.kind==='zip')return dataHelp.zip+' 每类至少 5 张。';
   const target=spec.task==='classification'?'末列为分类标签，每类至少 5 行。':
@@ -53,13 +62,16 @@ function algorithmName(job){
 function taskFilter(placeholder){
   return platformFilter([['all','全部'],...Object.entries(trainingTasks)],placeholder);
 }
+function availableTrainingAlgorithm(id){
+  return !['graph_conv','mask_net','box_net','dual_net'].includes(id)||!!state.training?.worker?.algorithms?.includes(id);
+}
 function algorithmPage(){
   const filters=taskFilter('搜索算法、任务或数据类型');
   const select=(key,label,items)=>`<select data-catalog="${key}" aria-label="${label}">
     ${Object.entries({all:label,...items}).map(([id,title])=>`<option value="${id}" ${id===platformFilters[key]?'selected':''}>${title}</option>`).join('')}
   </select>`;
   const items=Object.entries(trainingAlgorithms).filter(([id,s])=>
-    (platformFilters.status==='all'||s.task===platformFilters.status)&&
+    availableTrainingAlgorithm(id)&&(platformFilters.status==='all'||s.task===platformFilters.status)&&
     (platformFilters.kind==='all'||trainingKind(s)===platformFilters.kind)&&
     (platformFilters.engine==='all'||s.engine===platformFilters.engine)&&
     matchesText(id,s.name,s.category,trainingTasks[s.task],trainingInput(s),s.engine,trainingEngines[s.engine]));
@@ -82,14 +94,14 @@ function algorithmPage(){
 function trainingDataPage(){
   const t=state.training;
   const rows=t.datasets.map(d=>`<div class="studio-item">${icon(d.kind==='zip'?'vision':'data')}
-    <div><b>${esc(d.name)}</b><small>${d.kind.toUpperCase()} · ${trainingSize(d.size)} · ${date(d.created*1000)}
+    <div><b>${esc(d.name)}</b><small>${d.kind==='test_csv'?'CSV':d.kind.toUpperCase()} · ${trainingSize(d.size)} · ${date(d.created*1000)}
     ${d.owner?' · '+esc(d.owner):''} · <span title="${esc(d.sha256)}">SHA-256 ${esc(d.sha256.slice(0,10))}</span></small>${d.workbench?wbLineage(d):''}</div>
     ${d.kind==='csv'?studioLink('workbench?dataset='+d.id,names.workbench,'workbench','text-btn'):''}
     ${d.kind==='csv'&&d.workbench?.plan.task!=='unsupervised'?studioLink('automl?dataset='+d.id,names.automl,'automl','text-btn'):''}
-    ${studioLink('training?dataset='+d.id,names.training,'arrow','btn small')}
+    ${d.kind==='test_csv'?projectLabel('仅限独立测试','External testing only'):studioLink('training?dataset='+d.id,names.training,'arrow','btn small')}
     ${action('删除','studio-remove-data',d.id,'text-btn')}
   </div>`).join('');
-  const samples=Object.entries(trainingSamples).map(([kind,sample])=>`<div class="studio-item">
+  const samples=Object.entries(trainingSamples).filter(([,s])=>availableTrainingAlgorithm(s.algorithm)).map(([kind,sample])=>`<div class="studio-item">
     ${icon(kind==='image'?'vision':'data')}<div><b>${sample.name}</b><small>${sample.info}</small></div>
     ${studioLink('training?algorithm='+sample.algorithm,names.training,'arrow','btn small')}</div>`).join('');
   const add=t.enabled?action(icon('upload')+' 导入数据集','studio-save-data','','btn primary'):'';
@@ -117,7 +129,8 @@ function uploadTrainingData(){
   bindForm(async form=>{
     const input=file.files[0],kind=input?.name.split('.').at(-1).toLowerCase();
     if(!['csv','zip'].includes(kind))throw Error('请选择 CSV 或 ZIP 文件。');
-    await api('/api/training/datasets',{name:form.get('name'),kind,data:await encodeTrainingFile(input)});
+    await submitLocalOnce($('#modal-form'),'/api/training/datasets','import',
+      {name:form.get('name'),kind,data:await encodeTrainingFile(input)});
     toast('数据集已保存');
   });
 }
@@ -139,7 +152,7 @@ function trainingPage(){
         <h2>新建训练</h2>
         <label class="field">任务名称<input id="train-name" required maxlength="60" placeholder="例如：客户流失预测"></label>
         <label class="field">任务类型<select id="train-task">
-          ${Object.entries(trainingTasks).map(([id,name])=>`<option value="${id}">${name}</option>`).join('')}
+          ${Object.entries(trainingTasks).filter(([id])=>Object.entries(trainingAlgorithms).some(([k,s])=>s.task===id&&availableTrainingAlgorithm(k))).map(([id,name])=>`<option value="${id}">${name}</option>`).join('')}
         </select></label>
         <label class="field">训练算法<select id="train-algorithm"></select></label>
         <label class="field">训练数据<select id="train-source" required></select></label>
@@ -169,9 +182,20 @@ function trainingPage(){
         <label class="field">计算设备<select id="train-device">
           <option value="cpu">CPU</option><option value="cuda" disabled>GPU 不可用</option>
         </select></label>
+        ${allocationFields('train')}
         <div class="training-pair" id="train-iterations">
           <label class="field">训练轮数<input type="number" id="train-epochs" min="1" max="100" value="10" required></label>
           <label class="field">学习率<input type="number" id="train-lr" min="0.0001" max="0.1" step="any" value="0.01" required></label>
+        </div>
+        <div id="train-control" hidden>
+          <label><input type="checkbox" id="train-saving"> ${projectLabel('早停与断点续训','Early stopping and checkpoints')}</label>
+          <div id="train-control-fields" hidden>
+            <div class="training-pair">
+              <label class="field">${projectLabel('容忍未改善轮数','Patience (epochs)')}<input type="number" id="train-patience" min="1" max="100" value="3" required></label>
+              <label class="field">${projectLabel('学习率减半间隔','Halve learning rate every')}<input type="number" id="train-step" min="1" max="100" value="5" required></label>
+            </div>
+            <small>${projectLabel('从训练分区留约 20% 选最佳轮。最终留出集只评估一次。每轮保存断点，主动取消会清除。','Reserve about 20% of training rows for epoch selection. Evaluate the holdout once. Each epoch saves a checkpoint. Cancelling clears it.')}</small>
+          </div>
         </div>
         <div id="train-warning"></div>
         <div id="layer-error" class="layer-error" role="alert"></div>
@@ -265,7 +289,7 @@ function syncTrainingForm(){
     task.value=trainingAlgorithms[id].task;
     const groups=new Map();
     for(const [key,s] of Object.entries(trainingAlgorithms)){
-      if(s.task!==task.value)continue;
+      if(s.task!==task.value||!availableTrainingAlgorithm(key))continue;
       if(!groups.has(s.category)){
         const group=document.createElement('optgroup');
         group.label=s.category;
@@ -315,7 +339,9 @@ function syncTrainingForm(){
       device.disabled=!iterative;
       $('#train-network').setAttribute('aria-label',spec.editable?'网络结构':'算法参数');
       $('#train-description').innerHTML=`<b>${esc(spec.name)} · ${trainingInput(spec)}</b><p>${esc(spec.description)}</p>`;
-      const method={classification:'报告准确率、宏平均 F1、平衡准确率、ROC AUC 与 AP。',regression:'在原目标尺度上计算 MAE、RMSE 和 R²。',
+      const method={detection:'以 0.5 为置信度和交并比阈值，报告检测 F1、召回率和目标存在准确率。',
+        segmentation:'报告逐图平均 Dice 和 IoU，预测与真值均空时记 1。',multitask:'报告退款、延迟两项准确率和同时预测正确的比例。',
+        classification:'报告准确率、宏平均 F1、平衡准确率、ROC AUC 与 AP。',regression:'在原目标尺度上计算 MAE、RMSE 和 R²。',
         clustering:'评估簇分布与轮廓系数。',reduction:'计算标准化后特征的重构均方误差。',anomaly:'统计被判为异常的比例。无真值时无法计算准确率。'};
       $('#train-method').innerHTML=`<p>${method[spec.task]}${spec.sample==='text'?'仅用训练集建立词表和统计权重。':spec.kind==='csv'?'仅用训练部分拟合特征处理方案。':''}</p>`+
         (spec.sample.startsWith('sequence')?'<p>每行作为独立的序列窗口。按行留出时请预先排序并避免窗口重叠，连续预测还需单独回测。</p>':'');
@@ -325,12 +351,13 @@ function syncTrainingForm(){
     form.dataset.ready='1';
     const options=route.trainingOptions;
     form.dataset.options=options.toString();
-    const prior=options.has('trial')?autoTrialConfig(options):t.jobs.find(j=>j.id===options.get('from'))?.config;
+    const previous=options.has('trial')?autoTrialConfig(options):t.jobs.find(j=>j.id===options.get('from'))?.config;
+    const prior=availableTrainingAlgorithm(previous?.algorithm)?previous:null;
     const datasetId=prior?.dataset_id||options.get('dataset');
     const dataset=t.datasets.find(d=>d.id===datasetId);
     const algorithm=prior?.algorithm||options.get('algorithm');
     const example=route.page==='designer'&&!options.size;
-    const valid=Object.hasOwn(trainingAlgorithms,algorithm)&&(route.page!=='designer'||trainingAlgorithms[algorithm].editable);
+    const valid=availableTrainingAlgorithm(algorithm)&&Object.hasOwn(trainingAlgorithms,algorithm)&&(route.page!=='designer'||trainingAlgorithms[algorithm].editable);
     const suggested={regression:'ridge',unsupervised:'kmeans'}[dataset?.workbench?.plan.task]||'logistic';
     listAlgorithms(valid?algorithm:example||dataset?.kind==='zip'?'cnn':suggested);
     learningRate.value=prior?.lr||trainingAlgorithms[choice.value].lr||0.01;
@@ -341,6 +368,12 @@ function syncTrainingForm(){
       $('#train-name').value=prior.name.slice(0,55)+' · '+uiText('复训');
       $('#train-epochs').value=prior.epochs||10;
       device.value=prior.device;
+      syncAllocation('train',device.value==='cuda',prior);
+      if(prior.control){
+        $('#train-saving').checked=true;
+        $('#train-patience').value=prior.control.patience;
+        $('#train-step').value=prior.control.step;
+      }
       syncValidationPolicy(trainingAlgorithms[choice.value],prior.split);
     }
     task.onchange=()=>{
@@ -370,7 +403,7 @@ function syncTrainingForm(){
         syncValidationPolicy(trainingAlgorithms[choice.value]);
         syncTrainingForm();
       }
-      if(event.target.closest('#train-network,#train-iterations,#train-partition')){
+      if(event.target.closest('#train-network,#train-iterations,#train-partition,#train-control,#train-resources')){
         resetTrainingCheck(form);
         syncTrainingSubmit();
       }
@@ -391,6 +424,7 @@ function syncTrainingForm(){
   const gpu=trainingAlgorithms[choice.value].engine==='torch'&&t.worker?.gpu;
   device.options[1].disabled=!gpu;
   device.options[1].textContent=gpu?'GPU · '+gpu:'GPU 不可用';
+  syncAllocation('train',device.value==='cuda');
   const unavailable=device.value==='cuda'&&!gpu;
   syncTrainingSubmit();
   const pending=pendingTraining();
@@ -415,6 +449,14 @@ function syncTrainingSubmit(){
   if(!form)return;
   const worker=state.training.worker;
   const unsupportedBatch=syncTrainingBatch();
+  const spec=trainingAlgorithms[$('#train-algorithm').value],toggle=$('#train-saving');
+  const eligible=worker?.epoch_control&&spec?.engine==='torch'&&spec.sample===spec.task&&
+    ['classification','regression'].includes(spec.task)&&$('#train-source').value!=='upload'&&
+    !validationPolicy().folds&&!selectedCandidates().length;
+  $('#train-control').hidden=toggle.disabled=!eligible;
+  const inactive=toggle.disabled||!toggle.checked;
+  $('#train-control-fields').hidden=inactive;
+  $('#train-patience').disabled=$('#train-step').disabled=inactive;
   const blocked=unsupportedBatch||!worker||workerUnsupported()||!!form.preview||submittingTraining||!!form.network.error;
   $('#train-check').disabled=blocked||!worker?.previews||!$('#train-source').value;
   $('#train-submit').disabled=blocked||($('#train-device').value==='cuda'&&!worker.gpu)||

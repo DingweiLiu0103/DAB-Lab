@@ -39,8 +39,8 @@ function thresholdDialog(job){
 
 function independentSummary(name,report){
   const locked=report.locked;
-  return `<p><b>${esc(name)}</b> · ${esc(trainingAlgorithms[report.algorithm].name)} · ${fmt(report.samples)} 个测试样本</p>
-    <small title="${report.data_sha256}">测试数据 ${report.data_sha256.slice(0,12)} · 模型 ${report.model_sha256.slice(0,12)}</small>
+  return `<p><b>${esc(name)}</b> · ${esc(trainingAlgorithms[report.algorithm]?.name||report.algorithm)} · ${fmt(report.samples)} 个测试样本</p>
+    <small title="${esc(report.data_sha256||'')}">测试数据 ${esc(report.data_sha256?.slice(0,12)||'—')} · 模型 ${esc(report.model_sha256?.slice(0,12)||'—')}</small>
     <p>${esc(report.independence?.message||'无法核验逐行重叠')}</p>
     ${encodingSummary(report)}${locked?'<b>原始成绩</b>':''}${modelIndicators(report.metrics,true)}${modelDiagnostic({validation:report},true)}
     ${locked?`<b>锁定阈值 · ${thresholdLabel(locked.threshold)}</b>${modelIndicators(locked.metrics,true)}
@@ -118,7 +118,25 @@ function assessmentSamples(report,rows){
   filter.onchange();
 }
 
-async function assessmentCenter(selected=''){
+function assessmentMetric(key){
+  return key==='accuracy'?'测试准确率':esc(modelMetrics[key]||key);
+}
+function assessmentCheck(result){
+  const section=(check,label)=>{
+    if(check.reason)return `<p class="note warn"><b>${label}</b> · <span>仅并列展示</span> · <span>${esc(check.reason)}</span></p>`;
+    const items=Object.entries(check.metrics);
+    const allowed=([key,item])=>item.comparable&&Number.isFinite(check.delta[key]);
+    const show=items.some(allowed);
+    return `<div class="table-wrap"><table class="validation-table">
+      <thead><tr><th>${label}</th>${show?'<th>候选 − 基线</th>':''}<th>比较依据</th></tr></thead>
+      <tbody>${items.map(([key,item])=>`<tr><td>${assessmentMetric(key)}</td>
+        ${show?allowed([key,item])?`<td data-delta="${esc(key)}">${modelChange(key,check.delta[key])}</td>`:'<td>—</td>':''}
+        <td>${esc(item.reason)}</td></tr>`).join('')}</tbody></table></div>`;
+  };
+  return section(result,'原始成绩')+(result.locked?section(result.locked,'锁定阈值'):'');
+}
+
+async function assessmentCenter(selected='',second=''){
   modal('模型评估中心','<div class="studio" id="assessment-center">正在读取已保存报告…</div>');
   const host=$('#assessment-center');
   const current=()=>host.isConnected&&$('#dialog').open;
@@ -126,44 +144,86 @@ async function assessmentCenter(selected=''){
   try{({reports}=await api('/api/training/assessments'));}
   catch(error){host.textContent=error.message;return;}
   if(!current())return;
+  if(selected&&!reports.some(r=>r.id===selected)){
+    host.textContent=projectText('这份独立测试报告已删除或无权访问。','This test report was removed or is no longer accessible.');
+    return;
+  }
   if(!reports.length){
     host.textContent='暂无报告。在模型的验证报告中运行独立测试，再选择「保存到评估中心」。';
     return;
   }
+  // Grouping makes navigation easier. Only the server may authorize a difference.
   const groups=new Map();
   for(const r of reports){
-    const key=[r.task,r.data_sha256,r.target_sha256,r.samples].join('/');
+    const key=[r.dataset_id,r.data_sha256].join('/');
     if(!groups.has(key))groups.set(key,[]);
     groups.get(key).push(r);
   }
   const sets=[...groups.values()];
-  host.innerHTML=`<label class="field">测试集版本 · 仅比较任务、文件和真实目标一致的报告
-    <select id="assessment-version">${sets.map(([r,...others],i)=>`<option value="${i}">${trainingTasks[r.task]} · ${r.data_sha256.slice(0,12)} · ${r.samples} 个样本 · ${others.length+1} 份报告 · ${esc(r.name)}</option>`).join('')}</select></label>
-    <div id="assessment-table"></div><div role="alert" class="inline-error"></div>`;
-  const select=$('#assessment-version');
-  select.value=String(Math.max(0,sets.findIndex(group=>group.some(r=>r.id===selected))));
-  select.onchange=()=>{
-    const group=sets[select.value];
+  const version=r=>esc(r.data_sha256?.slice(0,12)||'—');
+  const options=items=>items.map(r=>`<option value="${r.id}">${esc(r.name)} · ${trainingTasks[r.task]} · ${version(r)} · ${date(r.created*1000)}</option>`).join('');
+  host.innerHTML=`<div class="studio-filters"><label class="field">测试集版本
+    <select id="assessment-version">${sets.map(([r,...others],i)=>`<option value="${i}">${version(r)} · ${others.length+1} 份报告</option>`).join('')}</select></label>
+    ${reports.length>1?'<button class="btn small" id="assessment-swap">互换基线</button>':''}</div>
+    <div class="training-pair"><label class="field">基线报告<select id="assessment-baseline"></select></label>
+      <label class="field" ${reports.length===1?'hidden':''}>候选报告<select id="assessment-candidate"></select></label></div>
+    <div id="assessment-table"></div><div id="assessment-check" role="status"></div>
+    <div role="alert" class="inline-error"></div>`;
+  const select=$('#assessment-version'),base=$('#assessment-baseline'),candidate=$('#assessment-candidate');
+  const swap=$('#assessment-swap'),check=$('#assessment-check');
+  let group,revision=0;
+  async function render(){
+    const request=++revision;
+    group=[base.value,candidate.value].map(id=>reports.find(r=>r.id===id)).filter(Boolean);
     const keys=[...new Set(group.flatMap(r=>Object.keys(r.metrics)))];
+    host.querySelector('[role=alert]').textContent='';
+    check.textContent='';
     const cells=metrics=>keys.map(k=>`<td>${formatModelMetric(k,metrics[k])}</td>`).join('');
     $('#assessment-table').innerHTML=`<div class="table-wrap"><table class="validation-table" aria-label="独立测试比较">
-      <thead><tr><th>模型与测试时间</th><th>预测规则</th>${keys.map(k=>`<th>${k==='accuracy'?'测试准确率':modelMetrics[k]}</th>`).join('')}</tr></thead>
-      <tbody>${group.map((r,i)=>`<tr><td rowspan="${r.locked?2:1}"><b>${esc(r.name)}</b>
-        <small>${esc(trainingAlgorithms[r.algorithm].name)} · ${r.model_sha256.slice(0,10)} · ${date(r.created*1000)} · ${esc(r.owner||'管理员')}</small>
+      <thead><tr><th>模型与测试时间</th><th>预测规则</th>${keys.map(k=>`<th>${assessmentMetric(k)}</th>`).join('')}</tr></thead>
+      <tbody>${group.map((r,i)=>`<tr><td rowspan="${r.locked?2:1}"><b>${i?'候选':'基线'}</b> · ${esc(r.name)}
+        <small>${esc(trainingAlgorithms[r.algorithm]?.name||r.algorithm)} · ${esc(r.model_sha256?.slice(0,10)||'—')} · ${date(r.created*1000)} · ${esc(r.owner||'管理员')}</small>
+        <small>${version(r)} · ${r.samples} 个样本</small>
         ${r.overlap?'<small class="studio-danger">存在重复输入</small>':''}
         <button class="text-btn" data-open="${i}">查看明细</button>
         <button class="text-btn studio-danger" data-remove="${i}">删除</button></td><td>原始</td>${cells(r.metrics)}</tr>
         ${r.locked?`<tr><td>${thresholdLabel(r.locked.threshold)}</td>${cells(r.locked.metrics)}</tr>`:''}`).join('')}</tbody></table></div>`;
-  };
-  select.onchange();
+    if(group.length<2)return;
+    check.textContent='正在核对测试报告…';
+    try{
+      const pair=await api('/api/training/assessments/compare/'+base.value+'/'+candidate.value);
+      if(current()&&revision===request)check.innerHTML=assessmentCheck(pair);
+    }catch(error){
+      if(current()&&revision===request)check.textContent=error.message;
+    }
+  }
+  function chooseCandidate(id){
+    const local=sets[select.value];
+    candidate.innerHTML=options([...local,...reports.filter(r=>!local.includes(r))].filter(r=>r.id!==base.value));
+    if(id&&id!==base.value&&reports.some(r=>r.id===id))candidate.value=id;
+    render();
+  }
+  function chooseBaseline(id,other){
+    select.value=String(Math.max(0,sets.findIndex(set=>set.some(r=>r.id===id))));
+    base.innerHTML=options(sets[select.value]);
+    if(id&&reports.some(r=>r.id===id))base.value=id;
+    chooseCandidate(other);
+  }
+  select.onchange=()=>chooseBaseline(sets[select.value][0].id);
+  base.onchange=()=>chooseCandidate(candidate.value);
+  candidate.onchange=render;
+  if(swap)swap.onclick=()=>chooseBaseline(candidate.value,base.value);
+  chooseBaseline(selected,second);
   host.onclick=async event=>{
     const button=event.target.closest('button');
     if(!button)return;
     const {open,remove}=button.dataset;
-    const r=sets[select.value][open??remove];
+    if(open===undefined&&remove===undefined)return;
+    const r=group[open??remove];
     if(remove!==undefined&&!uiConfirm('永久删除「'+r.name+'」的这份测试报告和逐样本结果？'))return;
     if(select.disabled)return;
-    button.disabled=select.disabled=true;
+    const controls=[button,select,base,candidate,swap].filter(Boolean);
+    controls.forEach(el=>el.disabled=true);
     try{
       if(remove!==undefined){
         await api('/api/training/remove-assessment',{id:r.id});
@@ -176,10 +236,10 @@ async function assessmentCenter(selected=''){
         <div class="studio-actions"><button class="btn" id="back-assessments">返回比较</button>
         <button class="btn" id="export-test">导出测试报告</button></div>
         <section id="assessment-samples"></section>${independentSummary(r.name,report)}</div>`);
-      $('#back-assessments').onclick=()=>assessmentCenter(r.id);
+      $('#back-assessments').onclick=()=>assessmentCenter(base.value,candidate.value);
       bindTestExport(report);
       assessmentSamples(report,rows);
     }catch(error){host.querySelector('[role=alert]').textContent=error.message;}
-    finally{button.disabled=select.disabled=false;}
+    finally{controls.forEach(el=>el.disabled=false);}
   };
 }

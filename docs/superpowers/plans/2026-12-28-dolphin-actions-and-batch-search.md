@@ -93,9 +93,9 @@ function openNew(id,version){
 
 ## 任务 2 · 按业务日期和状态查询整份批次记录
 
-**文件**　修改 `dab/web/server.py` 的 `GET /api/etl`、`dab/etl/__init__.py` 的 `Integration.status`、`dab/etl/ledger.py` 的 `listing`、`tests/test_auth.py` 与 `tests/test_etl.py`。沿用 `workflow`、`version`、`offset` 和每页 20 条，新增可选 `day` 与 `group`。
+**文件**　修改 `dataforge/web/server.py` 的 `GET /api/etl`、`dataforge/etl/__init__.py` 的 `Integration.status`、`dataforge/etl/ledger.py` 的 `listing`、`tests/test_auth.py` 与 `tests/test_etl.py`。沿用 `workflow`、`version`、`offset` 和每页 20 条，新增可选 `day` 与 `group`。
 
-- [x] **2.1** 新增独立测试 `test_batch_search_before_paging`，沿用 `test_binding_pages` 开头的 `from dab.etl import ledger`、`run = self.successful()` 和 `original = ledger.load(run['id'])`，再插入以下用例。先运行文末 Python 检查，旧签名应拒绝 `day`。对 21 条干扰记录按原日期和 ready 状态反查，连同原记录共 22 条，验证两页分别有 20 条和 2 条，按插入倒序且无重复。
+- [x] **2.1** 新增独立测试 `test_batch_search_before_paging`，沿用 `test_binding_pages` 开头的 `from dataforge.etl import ledger`、`run = self.successful()` 和 `original = ledger.load(run['id'])`，再插入以下用例。先运行文末 Python 检查，旧签名应拒绝 `day`。对 21 条干扰记录按原日期和 ready 状态反查，连同原记录共 22 条，验证两页分别有 20 条和 2 条，按插入倒序且无重复。
 
 ```python
 failure = dict(original, id='f'*32, batch='attention-day', date='2026-03-01', state='failed')
@@ -310,8 +310,8 @@ function showPane(detail){
 ```powershell
 $env:PYTHON = (Resolve-Path '.\.venv\Scripts\python.exe').Path
 $env:PYTHONUTF8 = '1'
-$env:NODE_PATH = Join-Path $env:TEMP 'dab-lab-ui-test\node_modules'
-$env:DAB_CHROME_CHANNEL = 'chrome'
+$env:NODE_PATH = Join-Path $env:TEMP 'dataforge-ui-test\node_modules'
+$env:DATAFORGE_CHROME_CHANNEL = 'chrome'
 & $env:PYTHON -m unittest tests.test_etl tests.test_dolphin_ui tests.test_auth tests.test_frontend tests.test_layout -v
 node tests/browser_smoke.cjs
 node tests/language_smoke.cjs
@@ -321,4 +321,4 @@ docker compose config --quiet
 git diff --check
 ```
 
-只验证任务 1 的原生模式时，在独立 PowerShell 测试窗口设置 `$env:DAB_TEST_DOLPHIN='1'` 后运行 `node tests/etl_smoke.cjs`。完成后关闭该测试窗口。部署 8773 属于单独的发布操作。
+只验证任务 1 的原生模式时，在独立 PowerShell 测试窗口设置 `$env:DATAFORGE_TEST_DOLPHIN='1'` 后运行 `node tests/etl_smoke.cjs`。完成后关闭该测试窗口。部署 8773 属于单独的发布操作。

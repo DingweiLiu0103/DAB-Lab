@@ -1,10 +1,16 @@
-const layerTitles={dense:'全连接',conv:'卷积',pool:'池化',merge:'合并',flatten:'展平',input:'输入',output:'分类输出'};
-const layerActivations={relu:'ReLU',gelu:'GELU',tanh:'Tanh',sigmoid:'Sigmoid',none:'无激活'};
+const layerTitles={dense:'全连接',conv:'卷积',pool:'池化',merge:'合并',flatten:'展平',input:'输入',output:'分类输出',
+  separable:'可分离卷积',global:'全局池化',activation:'激活函数',norm:'层归一化',normalize:'L2 归一化',dropout:'Dropout',channel:'通道丢弃'};
+const layerActivations={relu:'ReLU',gelu:'GELU',tanh:'Tanh',sigmoid:'Sigmoid',leaky_relu:'Leaky ReLU',elu:'ELU',silu:'SiLU'};
+const convolution=type=>type==='conv'||type==='separable';
+const spatialLayer=type=>convolution(type)||['pool','global','channel'].includes(type);
 const layerDefaults={
   dense:{type:'dense',units:64,activation:'relu',dropout:0},
   conv:{type:'conv',channels:16,kernel:3,stride:1,padding:1,activation:'relu',dropout:0},
-  pool:{type:'pool',mode:'max',size:2,stride:2}
+  pool:{type:'pool',mode:'max',size:2,stride:2},
+  global:{type:'global',mode:'avg'},activation:{type:'activation',activation:'gelu'},
+  norm:{type:'norm'},normalize:{type:'normalize'},dropout:{type:'dropout',dropout:20},channel:{type:'channel',dropout:20}
 };
+layerDefaults.separable={...layerDefaults.conv,type:'separable'};
 function initialLayers(algorithm){
   const {dense,conv,pool}=layerDefaults;
   if(algorithm==='mlp')return [{...dense},{...dense,units:32}];
@@ -51,9 +57,10 @@ function networkPreview({algorithm,layers,source},validation){
     const check=(value,label,min,max)=>{
       if(!Number.isInteger(value)||value<min||value>max)fail(index,`的${label}应为 ${min}–${max} 的整数`);
     };
-    if(type==='dense'||type==='conv'){
-      check(dropout,'丢弃率',0,90);
-      info=layerActivations[activation]+(dropout?' · Dropout '+dropout+'%':'');
+    if(spatialLayer(type)&&!side)fail(index,'卷积和池化应在展平前');
+    if(dropout!==undefined)check(dropout,'丢弃率',0,90);
+    if(type==='dense'||convolution(type)){
+      info=(layerActivations[activation]??'无激活')+(dropout?' · Dropout '+dropout+'%':'');
     }
     if(type==='merge'){
       const other=slots[layer.skip];
@@ -73,12 +80,23 @@ function networkPreview({algorithm,layers,source},validation){
       check(units,'输出维度',1,1024);
       cost=width==null?null:(width+1)*units;
       width=units;
+    }else if(type==='norm'){
+      cost=width==null?null:2*width*(side||1)**2;
+      info='LayerNorm';
+    }else if(type==='normalize')info='L2 · dim 1';
+    else if(type==='activation')info=layerActivations[activation];
+    else if(type==='dropout'||type==='channel')info=(type==='channel'?'Dropout2d':'Dropout')+' · '+dropout+'%';
+    else if(type==='global'){
+      info=mode==='max'?'Global Max Pool':'Global Avg Pool';
+      side=1;
     }else{
-      if(!side)fail(index,'卷积和池化应在展平前');
-      if(type==='conv'){
+      if(convolution(type)){
         check(channels,'输出通道',1,128);
         check(padding,'填充',0,Math.floor(kernel/2));
-        cost=(width*kernel**2+1)*channels;
+        if(type==='separable'){
+          cost=width*kernel**2+(width+1)*channels;
+          volume+=width*(Math.floor((side+2*padding-kernel)/stride)+1)**2;
+        }else cost=(width*kernel**2+1)*channels;
         width=channels;
         info=`${kernel}×${kernel} · 步幅 ${stride} · 填充 ${padding} · ${info}`;
       }else info=(mode==='max'?'最大':'平均')+` · ${size}×${size} · 步幅 ${stride}`;
@@ -136,7 +154,8 @@ function networkDiagram(nodes,selected){
     <path d="${links}"/>${columns.join('')}</svg>`;
 }
 
-const layerGlyph={input:'data',dense:'algorithms',conv:'stack',pool:'compute',merge:'designer',flatten:'jobs',output:'activity'};
+const layerGlyph={input:'data',dense:'algorithms',conv:'stack',pool:'compute',merge:'designer',flatten:'jobs',output:'activity',
+  separable:'model',global:'vision',activation:'activity',norm:'scheduler',normalize:'swap',dropout:'experiments',channel:'workbench'};
 function networkNode(node,active=false,editable=false,canvas=false){
   const {type,index,info,dimensions}=node;
   const label=(index==null?'':String(index+1).padStart(2,'0')+' · ')+layerTitles[type];
@@ -156,7 +175,7 @@ function networkReport(config,validation){
 }
 
 function canRemoveLayer(layers,index){
-  return layers.length>1&&(layers[index].type!=='conv'||layers.filter(l=>l.type==='conv').length>1);
+  return layers.length>1&&(!convolution(layers[index].type)||layers.filter(l=>convolution(l.type)).length>1);
 }
 function layerControls(layers,index,canvas=false){
   const current=layers[index],type=current.type;
@@ -168,14 +187,15 @@ function layerControls(layers,index,canvas=false){
   const steps={1:1,2:2,3:3,4:4};
   const fields=[];
   if(type==='dense')fields.push(numeric('units','输出维度',1,1024));
-  if(type==='conv')fields.push(numeric('channels','输出通道',1,128),
+  if(convolution(type))fields.push(numeric('channels','输出通道',1,128),
     select('kernel','卷积核',{...steps,5:5,6:6,7:7}),select('stride','步幅',steps),
     select('padding','填充',Object.fromEntries(Array.from({length:1+Math.floor(current.kernel/2)},(_,i)=>[i,i]))));
-  if(type==='pool')fields.push(select('mode','池化方式',{max:'最大',avg:'平均'}),
-    select('size','窗口',{2:2,3:3,4:4}),select('stride','步幅',steps));
-  else if(type==='merge')fields.push(select('mode','合并方式',{add:'逐元素相加',concat:'拼接'}));
-  else fields.push(select('activation','激活函数',layerActivations),numeric('dropout','丢弃率 (%)',0,90));
-  const boundary=layers.findIndex(l=>l.type==='dense');
+  if(type==='pool'||type==='global')fields.push(select('mode','池化方式',{max:'最大',avg:'平均'}));
+  if(type==='pool')fields.push(select('size','窗口',{2:2,3:3,4:4}),select('stride','步幅',steps));
+  if(type==='merge')fields.push(select('mode','合并方式',{add:'逐元素相加',concat:'拼接'}));
+  if('activation' in current)fields.push(select('activation','激活函数',type==='activation'?layerActivations:{...layerActivations,none:'无激活'}));
+  if('dropout' in current)fields.push(numeric('dropout','丢弃率 (%)',0,90));
+  const boundary=layers.some(l=>convolution(l.type))?layers.findIndex(l=>l.type==='dense'):-1;
   const floor=boundary>=0&&index>=boundary?boundary:0;
   const refs={};
   for(let i=floor;i<=index;i++)refs[i]=i===floor?(floor?'展平输出':'输入'):`${i} · ${layerTitles[layers[i-1].type]}`;
@@ -188,9 +208,9 @@ function layerControls(layers,index,canvas=false){
   const move=i=>layers[i]&&(boundary<0||(i<boundary)===(index<boundary));
   const remove=canRemoveLayer(layers,index);
   const button=(op,label,enabled)=>`<button type="button" class="btn small" data-op="${op}" ${enabled?'':'disabled'}>${label}</button>`;
-  const slider=type==='pool'||type==='merge'?'':`<label class="layer-slide">${type==='conv'?'输出通道':'输出维度'}
-    <input type="range" class="layer-slider" aria-label="${type==='conv'?'调整输出通道':'调整输出维度'}"
-    min="1" max="${type==='conv'?128:1024}" value="${current.units??current.channels??1}"></label>`;
+  const slider=type!=='dense'&&!convolution(type)?'':`<label class="layer-slide">${convolution(type)?'输出通道':'输出维度'}
+    <input type="range" class="layer-slider" aria-label="${convolution(type)?'调整输出通道':'调整输出维度'}"
+    min="1" max="${convolution(type)?128:1024}" value="${current.units??current.channels??1}"></label>`;
   return `<div class="layer-edit"><div class="layer-fields">${fields.join('')}</div>${slider}
     <div class="layer-tools">${canvas&&type!=='merge'?button('fork','并行分支',layers.length<=10):''}
     ${button('up','↑ 上移',move(index-1))}${button('down','↓ 下移',move(index+1))}
@@ -228,6 +248,7 @@ function setupNetwork(form,prior){
   }
   function drop(type,from,slot,skip,mode){
     const layers=current();
+    if(from==null&&layers.length>=12)return;
     if(from!=null&&(slot===from||slot===from+1))return;
     resetTrainingCheck(form);
     remember();
@@ -243,7 +264,8 @@ function setupNetwork(form,prior){
     });
     draw();
     syncTrainingSubmit();
-    designer.reveal();
+    if(designer)designer.reveal();
+    else root.querySelector('[aria-expanded=true]')?.focus();
   }
   function draw(rebuild=true){
     const algorithm=choice.value;
@@ -255,6 +277,10 @@ function setupNetwork(form,prior){
     }
     const layers=current();
     const preview=networkPreview({algorithm,layers,source:$('#train-source').value});
+    if(!preview.error&&state.training.worker&&!state.training.worker.extended_layers&&layers.some(l=>
+      !['conv','pool','dense','merge'].includes(l.type)||['silu','elu','leaky_relu'].includes(l.activation))){
+      preview.error='请先升级训练服务以支持新增网络组件';
+    }
     const {nodes,summary,error,invalidIndex}=preview;
     $('#layer-error').textContent=error;
     form.network.error=error;
@@ -353,6 +379,11 @@ function setupNetwork(form,prior){
     const button=event.target.closest('[data-op],[data-layer],[data-jump]');
     if(!button||button.disabled)return;
     const layers=current(),{op,layer,jump}=button.dataset;
+    if(Object.hasOwn(layerDefaults,op)){
+      const boundary=layers.findIndex(l=>l.type==='dense');
+      drop(op,null,spatialLayer(op)&&boundary>=0?boundary:layers.length);
+      return;
+    }
     if(op)resetTrainingCheck(form);
     if(op==='undo'||op==='redo'){
       const stacks=historyForModel();
@@ -381,10 +412,6 @@ function setupNetwork(form,prior){
     }else if(op==='example'){
       drafts[choice.value]=branchExample(choice.value);
       selected=1;
-    }else if(Object.hasOwn(layerDefaults,op)){
-      const boundary=layers.findIndex(l=>l.type==='dense');
-      selected=op==='dense'||boundary<0?layers.length:boundary;
-      editTopology(layers,()=>layers.splice(selected,0,{...layerDefaults[op]}));
     }else if(op==='copy'){
       editTopology(layers,()=>layers.splice(selected+1,0,{...layers[selected]}));
       selected++;

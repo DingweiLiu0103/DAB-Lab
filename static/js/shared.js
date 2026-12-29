@@ -54,6 +54,32 @@ async function api(url, body) {
   if (!response.ok) throw Object.assign(Error(data.error || '请求失败'),{retryAfter:data.retry_after,unknown:response.status>=500,stale:data.stale===true});
   return data;
 }
+// An interrupted write is never replayed. Keep only its public token on the live form.
+const pendingLocalWrites=new WeakMap();
+async function submitLocalOnce(form,url,purpose,body){
+  let token=pendingLocalWrites.get(form);
+  if(!token){
+    token=crypto.randomUUID().replaceAll('-','');
+    try{return await api(url,{...body,submission_id:token});}
+    catch(error){
+      if(!error.unknown&&!(error instanceof SyntaxError||error instanceof TypeError))throw error;
+      pendingLocalWrites.set(form,token);
+    }
+  }
+  try{
+    const catalog=await api('/api/projects');
+    const personal=catalog.projects.find(p=>p.personal);
+    if(personal&&catalog.username===state.username){
+      const result=await api('/api/projects/'+personal.id+'/commands/'+purpose+'/'+token);
+      if(result.state==='accepted'&&result.ids.length){
+        const id=result.ids[0];
+        return ['draft','questions'].includes(purpose)?await api('/api/scenarios/'+encodeURIComponent(id)):{id};
+      }
+    }
+  }catch{ /* No second POST, including on legacy workspaces. */ }
+  throw Error(uiLocale()==='en'?'Check the original dataset or draft before starting another submission.':
+    '提交结果尚未核实，请先检查原数据集或草稿。此窗口不会重复提交。');
+}
 // Keep file handles in this dialog. Only the authenticated local import endpoint receives bytes.
 function readFileBase64(file){
   return new Promise((resolve,reject)=>{
@@ -115,7 +141,8 @@ function readRoute() {
           labOptions:['workbench','automl'].includes(page)?new URLSearchParams(query):null,
           modelPair,opsJob:/^[a-f0-9]{32}$/.test(opsJob)?opsJob:'',
           jobId, trainingOptions:['training','designer'].includes(page)?new URLSearchParams(query):null,
-          reportKey,history:reportKey?historyOptions(query):null,batchId:page==='report' && id!=='compare' ? id : '', ids:id==='compare' ? (comparisonIds||'').split(',') : [], baseline};
+          sftRun:reportKey&&id==='sft'&&/^[0-9a-f]{64}$/.test(comparisonIds)?comparisonIds:'',
+          reportKey,history:reportKey&&id!=='sft'?historyOptions(query):null,batchId:page==='report' && !['compare','sft'].includes(id) ? id : '', ids:id==='compare' ? (comparisonIds||'').split(',') : [], baseline};
 }
 
 const paths={

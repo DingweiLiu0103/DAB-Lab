@@ -12,7 +12,33 @@ import zipfile
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from dab.web import auth, operations
+from dataforge.web import auth, operations
+
+
+class ContainerCPU(unittest.TestCase):
+    def test_quota_usage_and_missing_intervals(self):
+        from dataforge.training.worker import CpuSampler
+
+        path = Path(self.enterContext(tempfile.TemporaryDirectory())) / 'cpu.stat'
+        sample = CpuSampler(path)
+        with patch('time.monotonic', side_effect=range(0, 40, 2)):
+
+            def read(value, cores=2):
+                path.write_text(f'usage_usec {value}\nuser_usec 4\n')
+                return sample.percent(cores)
+
+            self.assertIsNone(read(1_000_000))
+            self.assertEqual(read(2_000_000), 25)
+            self.assertEqual(read(2_000_000), 0)
+            self.assertIsNone(read(100))
+            self.assertIsNone(read(200, 0.5))
+            self.assertEqual(read(500_200, 0.5), 50)
+            self.assertIsNone(read('invalid'))
+            self.assertIsNone(read(800_000))
+            self.assertIsNone(read(900_000, None))
+            self.assertIsNone(read(1_000_000))
+            path.unlink()
+            self.assertIsNone(sample.percent(2))
 
 
 class Access(unittest.TestCase):
@@ -139,11 +165,13 @@ class Target(unittest.TestCase):
         self.assertEqual(list(self.root.iterdir()), [])
 
     def test_training_device_identity(self):
-        from dab.training.worker import resources
+        from dataforge.training.worker import resources
 
         card = 'GPU-12345678-aaaa-bbbb-cccc-123456789000'
         torch = MagicMock()
         torch.cuda.mem_get_info.return_value = (512, 2048)
+        torch.cuda.device_count.return_value = 1
+        torch.cuda.get_device_properties.return_value.uuid = card
         with patch.dict(sys.modules, torch=torch), patch('subprocess.check_output') as smi:
             smi.return_value = card + ', 73'
             reading = resources(dict(gpu='Test'))

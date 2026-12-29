@@ -15,10 +15,10 @@ from unittest.mock import patch
 from openpyxl import Workbook, load_workbook
 from PIL import Image
 
-from dab import storage as s
-from dab.datasets import catalog, custom_invoices, invoice, invoice_labels
-from dab.evaluation import experiments, grading
-from dab.reports import history_report
+from dataforge import storage as s
+from dataforge.datasets import catalog, custom_invoices, invoice, invoice_labels
+from dataforge.evaluation import experiments, grading
+from dataforge.reports import history_report
 from provision import invoice_import
 from tests import test_auth
 from tests.fixtures import make_invoices
@@ -52,7 +52,7 @@ def sample():
 class InvoiceImportTests(unittest.TestCase):
     def setUp(self):
         self.enterContext(patch.object(s, 'DATA', Path(self.enterContext(tempfile.TemporaryDirectory()))))
-        self.enterContext(patch.dict(os.environ, {'DAB_API_KEY': 'test-only'}))
+        self.enterContext(patch.dict(os.environ, {'DATAFORGE_API_KEY': 'test-only'}))
         s.seed()
         self.body = sample()
 
@@ -263,7 +263,7 @@ class InvoiceImportTests(unittest.TestCase):
         self.assertTrue(custom_invoices.create(self.body))
 
     def test_lost_or_damaged_fixed_pages_hide_only_that_package(self):
-        from dab.web.server import state
+        from dataforge.web.server import state
 
         make_invoices(self)
         custom = custom_invoices.create(self.body)

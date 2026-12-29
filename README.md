@@ -1,16 +1,16 @@
 <h1 align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/wordmark-dark.svg">
-    <img src="docs/wordmark-light.svg" width="200" height="48" alt="DAB Lab">
+    <img src="docs/wordmark-light.svg" width="200" height="48" alt="DataForge">
   </picture>
 </h1>
 <p align="center">
-  <strong>本地模型开发与评测工作台</strong><br>
+  <strong>数据与人工智能一体化平台</strong><br>
   把一批数据保存为训练集或评测题集。用 AutoML 比较小模型，用同一套题逐题核对大模型的答案、耗时和费用。<br>
   <a href="https://github.com/ucbepic/DataAgentBench">DAB</a> 榜单题集 12 组 54 题 · 固定仓库全题集 17 组 104 题
 </p>
 <p align="center">
-  <strong>中文</strong> · <a href="README_en.md">English</a> · <a href="https://github.com/DingweiLiu0103/DAB-Lab/releases/latest">最新版本与升级说明</a>
+  <strong>中文</strong> · <a href="README_en.md">English</a> · <a href="https://github.com/DingweiLiu0103/data-forge/releases/latest">最新版本与升级说明</a>
 </p>
 <p align="center">
   <a href="#本机启动">快速开始</a> ·
@@ -63,11 +63,13 @@
 准备好 Git 和 Docker Compose v2。首次使用先获取源码，已有本地仓库可直接进入仓库根目录。
 
 ```sh
-git clone https://github.com/DingweiLiu0103/DAB-Lab.git
-cd DAB-Lab
+git clone https://github.com/DingweiLiu0103/data-forge.git
+cd data-forge
 ```
 
-以下命令**二选一**，默认项目名为 `dab-lab`，浏览器入口相同。
+**升级已有工作区**时请先[核对项目名、备份和数据卷](docs/docker.md#upgrade-dataforge)。旧默认项目继续使用 `-p dab-lab`，避免切换到空卷。
+
+以下命令**二选一**，默认项目名为 `dataforge`，浏览器入口相同。
 
 **模型训练和评测**　启动 Web 服务和 CPU 训练进程。内置训练样例无需模型密钥。
 
@@ -88,7 +90,7 @@ docker compose exec web cat /var/lib/dab/setup-code.txt
 ```
 
 - **升级已有工作区**　沿用原项目名、端口和配置文件组合。维护训练服务时也要带上 `-f compose.yaml -f compose.training.yaml`。备份时保留 `workspace`、`model-keys` 和启用训练后新增的 `training` 卷。[部署和备份](docs/docker.md)
-- **在 Linux 服务器上访问**　默认端口只对本机开放。可用 SSH 转发，或配置 `DAB_PLATFORM_ORIGIN` 和 HTTPS 反向代理。启用 NVIDIA GPU 时，用 `DAB_GPU_ID` 选择设备并叠加 `compose.gpu.yaml`。完整命令和设备自检见[服务器部署指南](docs/training.md)。当前回归已覆盖 CPU 训练，GPU 仍需在目标主机验收。
+- **在 Linux 服务器上访问**　默认端口只对本机开放。可用 SSH 转发，或配置 `DATAFORGE_PLATFORM_ORIGIN` 和 HTTPS 反向代理。启用 NVIDIA GPU 时，用 `DATAFORGE_GPU_ID` 选择设备并叠加 `compose.gpu.yaml`。完整命令和设备自检见[服务器部署指南](docs/training.md)。当前回归已覆盖 CPU 训练，GPU 仍需在目标主机验收。
 
 ### Windows 原生启动
 
@@ -97,8 +99,8 @@ docker compose exec web cat /var/lib/dab/setup-code.txt
 准备好 **Windows、Python 3.12 和 Git**。内嵌评测助手还需 **Node.js 24**，只用传统评测流程可跳过 npm 安装步骤。在 PowerShell 中运行以下命令。首次试跑使用内置 SQLite 数据，无需下载完整题库。
 
 ```powershell
-git clone https://github.com/DingweiLiu0103/DAB-Lab.git
-Set-Location DAB-Lab
+git clone https://github.com/DingweiLiu0103/data-forge.git
+Set-Location data-forge
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 npm.cmd ci --prefix agent-runtime --omit=dev --ignore-scripts --no-fund --no-audit
@@ -133,7 +135,7 @@ AutoML 支持表格分类和回归，每类各有 28 种算法。上传自己的
 
 ### 选择算法和输入格式
 
-[算法库](docs/screenshots/training-algorithms-text.png)提供 **100 个任务与算法组合**。按任务、数据类型和框架筛选，在「运行环境」列核对 CPU 或 GPU 支持，点「使用此算法」进入训练配置。分类 46 个，回归 35 个，聚类 7 个，降维 7 个，异常检测 5 个。同一种方法在分类和回归下分别计数。[算法清单与数据格式](docs/training.md#算法和输入格式)
+[算法库](docs/screenshots/training-algorithms-text.png)提供 **104 个任务与算法组合**。按任务、数据类型和框架筛选，在「运行环境」列核对 CPU 或 GPU 支持，点「使用此算法」进入训练配置。分类 47 个，回归 35 个，聚类 7 个，降维 7 个，异常检测 5 个，单目标检测、二值分割和多任务分类各 1 个。同一种方法在分类和回归下分别计数。[算法清单与数据格式](docs/training.md#算法和输入格式)
 
 | 数据 | 可选方法举例 | 输入格式 |
 | --- | --- | --- |
@@ -212,7 +214,7 @@ AutoML 支持表格分类和回归，每类各有 28 种算法。上传自己的
 
 ## 读懂对比报告
 
-示例报告中，两个模型得分相同。点开「3 负」里的第一题，可以看到候选模型少写了 `paid = 1`，把未付款订单也算进总额，答案从 60 变成了 105。运行 `python -m dab.reports.demo exports/DAB-Lab-demo.html` 可生成一份能离线点击的示例。
+示例报告中，两个模型得分相同。点开「3 负」里的第一题，可以看到候选模型少写了 `paid = 1`，把未付款订单也算进总额，答案从 60 变成了 105。运行 `python -m dataforge.reports.demo exports/DataForge-demo.html` 可生成一份能离线点击的示例。
 
 ![逐题对照，两侧同时展示第 5 次试验的答案与首次出现差异的 SQL](docs/screenshots/paired-trial.png)
 
@@ -228,13 +230,13 @@ AutoML 支持表格分类和回归，每类各有 28 种算法。上传自己的
 
 ## 数据集来源与致谢
 
-感谢 [ucbepic/DataAgentBench](https://github.com/ucbepic/DataAgentBench) 团队公开 DAB 数据集、题目、参考答案和验证器。DAB Lab 使用[固定版本](https://github.com/ucbepic/DataAgentBench/tree/bf0751f801daf90ccf8bcc2b7910313a5e66e4f6)进行评测，数据来源和校验方式见[题库说明](official/README.md)。中文发票 OCR 使用单独导入的票据，成绩独立计算。
+感谢 [ucbepic/DataAgentBench](https://github.com/ucbepic/DataAgentBench) 团队公开 DAB 数据集、题目、参考答案和验证器。DataForge 使用[固定版本](https://github.com/ucbepic/DataAgentBench/tree/bf0751f801daf90ccf8bcc2b7910313a5e66e4f6)进行评测，数据来源和校验方式见[题库说明](official/README.md)。中文发票 OCR 使用单独导入的票据，成绩独立计算。
 
 如果你的研究使用了 DAB 数据集，请引用原论文 [Can AI Agents Answer Your Data Questions? A Benchmark for Data Agents](https://arxiv.org/abs/2603.20576)。
 
 ## 本地数据与隐私
 
-默认运行目录为 `.runtime/official-v6/`，可用 `DAB_DATA_DIR` 切换。每个运行中的服务应使用独立目录。[账号恢复和备份](docs/usage.md#登录与管理)与[外部数据库目录配置](docs/usage.md#准备完整题库)见使用指南。
+默认运行目录为 `.runtime/official-v6/`，可用 `DATAFORGE_DATA_DIR` 切换。每个运行中的服务应使用独立目录。[账号恢复和备份](docs/usage.md#登录与管理)与[外部数据库目录配置](docs/usage.md#准备完整题库)见使用指南。
 
 新安装的 Qwen4 示例指向 `http://127.0.0.1:8000/v1`。Docker 容器中的 `127.0.0.1` 指向容器自身。若模型运行在宿主机上，请按[容器接入说明](docs/docker.md#接入模型和数据)调整地址。已有连接保持原样，请在「模型连接」核对地址和模型 ID。可用 `--configure-key` 为默认连接配置密钥。
 
@@ -256,22 +258,22 @@ AutoML 支持表格分类和回归，每类各有 28 种算法。上传自己的
 | 目录 | 内容 |
 | --- | --- |
 | [static/](static/) | 前端页面、样式和交互 |
-| [dab/web/](dab/web/) | HTTP 接口、登录和静态资源 |
-| [dab/training/](dab/training/) | 训练数据校验、任务队列、模型训练、验证、离线预测和设备监控 |
-| [dab/evaluation/](dab/evaluation/) | 实验配置、并发调度和判分 |
-| [dab/models/](dab/models/) | 模型供应商、连接和思考参数 |
-| [dab/datasets/](dab/datasets/) | 题库、数据库查询和 OCR |
-| [dab/reports/](dab/reports/) | 统计分析、历史对比和离线复核 |
+| [dataforge/web/](dataforge/web/) | HTTP 接口、登录和静态资源 |
+| [dataforge/training/](dataforge/training/) | 训练数据校验、任务队列、模型训练、验证、离线预测和设备监控 |
+| [dataforge/evaluation/](dataforge/evaluation/) | 实验配置、并发调度和判分 |
+| [dataforge/models/](dataforge/models/) | 模型供应商、连接和思考参数 |
+| [dataforge/datasets/](dataforge/datasets/) | 题库、数据库查询和 OCR |
+| [dataforge/reports/](dataforge/reports/) | 统计分析、历史对比和离线复核 |
 | [provision/](provision/) | 数据准备与导入 |
 | [tests/](tests/) | 回归测试与合成样本 |
 
 </details>
 
-[开发指南](docs/development.md) · [回归检查](docs/development.md#回归检查) · [历史验证记录](docs/baseline.md) · [提交问题](https://github.com/DingweiLiu0103/DAB-Lab/issues)
+[开发指南](docs/development.md) · [回归检查](docs/development.md#回归检查) · [历史验证记录](docs/baseline.md) · [提交问题](https://github.com/DingweiLiu0103/data-forge/issues)
 
 ## 许可证
 
-本版本的原创代码和文档采用 [DAB Lab 非商业许可证 1.0](LICENSE)。中文正文为准，文件内附英文译文。
+本版本的原创代码和文档采用 [DataForge 非商业许可证 1.0](LICENSE)。中文正文为准，文件内附英文译文。
 
 | 使用场景 | 授权要求 |
 | --- | --- |
@@ -281,4 +283,4 @@ AutoML 支持表格分类和回归，每类各有 28 种算法。上传自己的
 
 **申请授权**　请通过 [DingweiLiu0103 的 GitHub 主页](https://github.com/DingweiLiu0103)公布的联系方式，说明使用主体、用途、部署方式和使用范围。商业使用须等到明确的书面许可后方可开始。
 
-**历史版本与第三方材料**　此前已按 [MIT 许可](https://github.com/DingweiLiu0103/DAB-Lab/blob/9cd0a4b8152e5f40fe58f9ff16dcb8dcecf21f6e/LICENSE)取得的权利不受影响。DeepSeek Harness 和相关依赖的声明见[运行时许可](agent-runtime/THIRD_PARTY_NOTICES.txt)和[浏览器组件许可](static/dsh-LICENSES.txt)。[Data Agent Benchmark 的数据集、题目和验证器](official/README.md)、[GitHub 图标](static/css/branding.css)及其他第三方材料仍适用各自的条款。
+**历史版本与第三方材料**　此前已按 [MIT 许可](https://github.com/DingweiLiu0103/data-forge/blob/9cd0a4b8152e5f40fe58f9ff16dcb8dcecf21f6e/LICENSE)取得的权利不受影响。DeepSeek Harness 和相关依赖的声明见[运行时许可](agent-runtime/THIRD_PARTY_NOTICES.txt)和[浏览器组件许可](static/dsh-LICENSES.txt)。[Data Agent Benchmark 的数据集、题目和验证器](official/README.md)、[GitHub 图标](static/css/branding.css)及其他第三方材料仍适用各自的条款。

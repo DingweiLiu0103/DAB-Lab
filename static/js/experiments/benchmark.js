@@ -111,6 +111,14 @@ function benchmarkForm(id,host=null,replay=null){
       snapshots:{models:{[fields.connection.value]:fields.connection.selectedOptions[0].dataset.snapshot},datasets:{}},
       levels:chosen(),total:fields.total.disabled?null:fields.total.valueAsNumber,mode:fields.context.value,max_tokens:fields.max_tokens.valueAsNumber};
     for(const key of ['short_tokens','long_tokens'])if(!fields[key].disabled)payload[key]=fields[key].valueAsNumber;
+    const connection=ready.find(m=>m.id===payload.id);
+    if(connection?.private_endpoint){
+      const target=[connection.model,connection.version,connection.base_url].join(' · ');
+      const price=connection.price_configured?projectText('可能产生费用。','Charges may apply.'):projectText('费用未知。','Cost unknown.');
+      if(!uiConfirm([target,form.querySelector('.sweep-budget').innerText,price,
+        projectText('确认向此私有端点发起并发测试？','Start this private endpoint benchmark?')].join('\n')))return;
+      payload.confirm=true;
+    }
     modalBusy=true;
     form.inert=true;
     submit.textContent='正在创建…';

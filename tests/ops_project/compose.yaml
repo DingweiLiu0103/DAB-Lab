@@ -1,0 +1,51 @@
+# Only use a fresh project. Each disposable server gets a private host key and work disk.
+x-target: &target
+  build:
+    context: ../..
+    dockerfile: ops/target.Dockerfile
+  networks: [sandbox]
+  healthcheck:
+    test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1',22),2)"]
+    interval: 2s
+    timeout: 4s
+    retries: 20
+
+x-runner: &runner
+  build:
+    context: ../..
+    dockerfile: Dockerfile.ops
+  working_dir: /lab
+  entrypoint: ["python", "-B", "-m", "tests.ops_project.run"]
+  read_only: true
+  tmpfs: [/tmp:mode=1777]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  init:
+    <<: *runner
+    user: "0:0"
+    network_mode: none
+    command: ["prepare"]
+    volumes: ["east:/east", "west:/west", "../../tests:/lab/tests:ro", "../../ops:/lab/ops:ro"]
+  east:
+    <<: *target
+    hostname: east
+    volumes: ["east:/keys"]
+    tmpfs: ["/home/lab/work:size=16m,uid=1000,gid=1000,mode=0700"]
+  west:
+    <<: *target
+    hostname: west
+    volumes: ["west:/keys"]
+    tmpfs: ["/home/lab/work:size=32m,uid=1000,gid=1000,mode=0700"]
+  check:
+    <<: *runner
+    environment:
+      OPS_INVENTORY: "1"
+    cap_drop: [ALL]
+    networks: [sandbox]
+    volumes: ["east:/east:ro", "west:/west:ro", "../../tests:/lab/tests:ro", "../../ops:/lab/ops:ro"]
+networks:
+  sandbox: {internal: true}
+volumes:
+  east:
+  west:

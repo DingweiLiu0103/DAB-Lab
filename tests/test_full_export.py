@@ -8,8 +8,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from dab.paths import ROOT
-from dab.reports import offline_report as report
+from dataforge.paths import ROOT
+from dataforge.reports import offline_report as report
 
 
 def digest(manifest):

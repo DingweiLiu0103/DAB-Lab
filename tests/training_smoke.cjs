@@ -8,7 +8,8 @@ const http=require('node:http');
 const https=require('node:https');
 const assert=require('node:assert/strict');
 const {chromium}=require('playwright');
-const gpu=process.env.DAB_TEST_GPU==='1';
+const gpu=process.env.DATAFORGE_TEST_GPU==='1';
+const nginx=process.env.DATAFORGE_TEST_LINUX_PROXY==='1';
 
 
 async function exercise(page,base,code,images,checkWeights,excel,deviceId){
@@ -17,7 +18,7 @@ async function exercise(page,base,code,images,checkWeights,excel,deviceId){
   page.on('pageerror',err=>errors.push(err.message));
   page.on('dialog',dialog=>dialog.accept());
   const shot=async name=>{
-    if(process.env.DAB_TEST_SHOTS)await page.screenshot({path:require('node:path').join(process.env.DAB_TEST_SHOTS,'see-'+name+'.png'),fullPage:true});
+    if(process.env.DATAFORGE_TEST_SHOTS)await page.screenshot({path:require('node:path').join(process.env.DATAFORGE_TEST_SHOTS,'see-'+name+'.png'),fullPage:true});
   };
   const click=require('./rail.cjs').clickIn(page);
   const dragLayer=async(from,to)=>{
@@ -69,6 +70,11 @@ async function exercise(page,base,code,images,checkWeights,excel,deviceId){
   await page.fill('#confirm',password);
   await click('#login-submit');
   await page.waitForSelector('.overview .device-status.online');
+  if(process.env.DATAFORGE_TEST_HOST_CPU!=='1'){
+    await page.getByRole('meter',{name:'CPU 利用率'}).waitFor();
+    await page.getByRole('meter',{name:'容器内存'}).waitFor();
+  }
+  assert.doesNotMatch(await page.innerText('.overview aside'),/<span/);
   assert.deepEqual(await page.locator('#workspace-nav .nav-caption span').allTextContents(),
     ['数据准备','小模型训练','大模型评测','算力与运维','系统管理']);
   await shot('overview-empty');
@@ -76,6 +82,25 @@ async function exercise(page,base,code,images,checkWeights,excel,deviceId){
   const shell=await page.locator('#rail').elementHandle();
   await navigate('experiments');
   await page.waitForSelector('.starter');
+  if(nginx){
+    await page.evaluate(()=>api('/api/models',{
+      id:'default',provider:'custom',name:'TLS fixture',model:'proxy-test',
+      base_url:'http://127.0.0.1:9001/v1',api_key:'synthetic'
+    }));
+    await page.locator('.starter a[href="#assistant"]').click();
+    await page.waitForFunction(()=>assistantView&&assistantState.data?.runtime.ready);
+    await page.locator('#assistant-message').fill('回复两段测试文字');
+    const stream=page.waitForResponse(r=>r.url().startsWith(base+'/api/agents/events/'));
+    await click('#assistant-send');
+    const response=await stream;
+    assert.equal(response.status(),200);
+    assert.match(response.headers()['content-type'],/text\/event-stream/);
+    await page.waitForFunction(()=>assistantState.data.turns.at(-1)?.text==='First segment'&&assistantState.data.busy);
+    await page.locator('.dsh-markdown').filter({hasText:'First segment and second segment'}).waitFor();
+    await page.waitForFunction(()=>!assistantState.data.busy);
+    assert.equal(await page.evaluate(()=>assistantState.data.turns.at(-1).usage.calls),1);
+    console.log('PASS Linux nginx TLS, live assistant segments and one local model call');
+  }
   await navigate('training');
   await click('[data-action=guide-topic][data-id=training]');
   for(let i=0;i<5;i++)await click('[data-tour=next]');
@@ -85,24 +110,40 @@ async function exercise(page,base,code,images,checkWeights,excel,deviceId){
     const {worker}=await page.request.get(base+'/api/training').then(r=>r.json());
     assert.ok(worker.gpu&&worker.vram>0);
     assert.equal(worker.gpu_uuid,deviceId);
-    assert.ok(worker.torch.endsWith('+'+(process.env.DAB_TORCH_BUILD||'cu130')));
+    assert.ok(worker.torch.endsWith('+'+(process.env.DATAFORGE_TORCH_BUILD||'cu130')));
     await navigate('compute');
     await page.getByRole('heading',{name:worker.gpu}).waitFor();
-    await page.locator('progress[aria-label="显存"]').waitFor();
+    await page.getByRole('meter',{name:'显存'}).waitFor();
     await navigate('training');
     await page.selectOption('#train-algorithm','cnn');
     await page.selectOption('#train-device','cuda');
     await submit('GPU 图像样例',3);
     await finish(48,3);
+    assert.ok((await page.locator('.job-facts dd').allTextContents()).includes(deviceId),
+      'Training child and GPU inventory must identify the same physical card');
     const download=page.waitForEvent('download');
     await click('.studio-actions a[download]');
     checkWeights(require('node:fs').readFileSync(await (await download).path()));
     console.log('PASS GPU CNN, monitoring and CPU reload',worker.gpu,worker.torch);
     await navigate('training');
   }
+  if(process.env.DATAFORGE_TEST_HOST_CPU!=='1'){
+    await navigate('compute');
+    await page.getByRole('meter',{name:'物理内存'}).waitFor();
+    await shot('host-resources');
+    await navigate('training');
+    await page.fill('#train-cpus','1');
+    await page.fill('#train-memory_mib','2048');
+    assert.ok(await page.isHidden('#train-vram_mib'));
+    await shot('training-resources');
+  }
   await submit('表格二分类',4);
   await finish(120,4);
   const sampleId=page.url().split('/').at(-1);
+  if(process.env.DATAFORGE_TEST_HOST_CPU!=='1'){
+    const {jobs}=await page.request.get(base+'/api/training').then(r=>r.json());
+    assert.deepEqual(jobs.find(job=>job.id===sampleId).config.resources,{cpus:1,memory_mib:2048,vram_mib:0});
+  }
   assert.ok(await shell.evaluate(rail=>rail===document.querySelector('#rail')));
   const event=page.waitForEvent('download');
   await click('.studio-actions a[download]');
@@ -308,6 +349,12 @@ async function exercise(page,base,code,images,checkWeights,excel,deviceId){
   await page.waitForSelector('[data-action=studio-evaluate][data-id="'+mlpId+'"]');
   await saveTest('x,y\n56,0\n57,1\n58,0\n');
   assert.equal(await page.locator('#assessment-table [data-open]').count(),2);
+  await page.waitForSelector('#assessment-check [data-delta="accuracy"]');
+  assert.match(await page.innerText('#assessment-check'),/锁定阈值缺失/);
+  const firstBaseline=await page.inputValue('#assessment-baseline');
+  await click('#assessment-swap');
+  await page.waitForSelector('#assessment-check [data-delta="accuracy"]');
+  assert.equal(await page.inputValue('#assessment-candidate'),firstBaseline);
   await shot('assessment-pair');
   await click('#close-dialog');
   await page.goto(forestValidation);
@@ -333,6 +380,10 @@ async function exercise(page,base,code,images,checkWeights,excel,deviceId){
       await click('a[href^="#validation/"]');
       await saveTest('x1,x2,x3,x4,y\n1,2,3,4,0\n4,5,6,7,900\n');
       assert.equal(await page.locator('#assessment-version option').count(),2);
+      await page.locator('#assessment-check').filter({hasText:'任务类型不同'}).waitFor();
+      assert.doesNotMatch(await page.innerText('#assessment-center'),/候选 − 基线|排名|排行|占优/);
+      assert.equal(await page.locator('#assessment-center [data-delta]').count(),0);
+      await shot('assessment-mismatch');
       await click('#assessment-table [data-open]');
       await page.selectOption('#sample-filter','residual');
       assert.equal(await page.innerText('#assessment-samples tbody th'),'2');
@@ -379,7 +430,7 @@ async function exercise(page,base,code,images,checkWeights,excel,deviceId){
   await page.selectOption('[data-catalog=kind]','text');
   await page.selectOption('[data-catalog=engine]','torch');
   assert.equal(await page.locator('.algorithm-card').count(),3);
-  if(process.env.DAB_TEST_SHOTS)await page.waitForFunction(()=>{
+  if(process.env.DATAFORGE_TEST_SHOTS)await page.waitForFunction(()=>{
     const toast=document.querySelector('#toast');
     return !toast||(!toast.classList.contains('show')&&getComputedStyle(toast).opacity==='0');
   },null,{timeout:6000});
@@ -468,6 +519,31 @@ async function exercise(page,base,code,images,checkWeights,excel,deviceId){
   await page.waitForSelector('.design-flow');
   assert.equal(await page.inputValue('#design-algorithm'),'cnn');
   await shot('designer');
+  assert.equal(await page.locator('.design-parts button:visible').count(),10);
+  await page.fill('#design-search','global');
+  assert.equal(await page.locator('.design-parts button:visible').count(),1);
+  await click('[data-op=global]');
+  assert.equal(await page.innerText('[data-kind=flatten] .layer-shape'),'32 × 1 × 1 → 32');
+  await page.fill('#design-search','');
+  await click('[data-slot="5"][data-spatial=true]');
+  await click('[data-insert=norm]');
+  assert.equal(await page.innerText('#design-total'),'5,218 个参数');
+  await page.keyboard.press('Control+d');
+  assert.equal(await page.innerText('#design-total'),'5,282 个参数');
+  await page.keyboard.press('Delete');
+  assert.equal(await page.innerText('#design-total'),'5,218 个参数');
+  await click('#design-direction');
+  await page.waitForSelector('.design-map');
+  await click('[data-panel=palette]');
+  assert.ok(!await page.locator('.design-palette').isVisible());
+  await click('[data-panel=palette]');
+  await click('[data-scale=fit]');
+  await click('#design-direction');
+  await click('[data-op=undo]');
+  await click('[data-op=undo]');
+  await click('[data-op=undo]');
+  await click('[data-op=undo]');
+  assert.equal(await page.locator('.design-flow [data-layer]').count(),4);
   await click('[data-op=example]');
   assert.equal(await page.locator('.design-flow [data-kind=merge]').count(),2);
   await click('#tensor-toggle');
@@ -484,6 +560,12 @@ async function exercise(page,base,code,images,checkWeights,excel,deviceId){
   assert.equal(await page.locator('.design-flow [data-kind=merge]').count(),1);
   await click('[data-op=undo]');
   await page.selectOption('#design-algorithm','mlp');
+  assert.equal(await page.locator('.design-parts button:visible').count(),5);
+  await click('[data-op=activation]');
+  await page.selectOption('[data-field=activation]','silu');
+  assert.match(await page.innerText('.design-node.chosen'),/SiLU/);
+  await click('[data-op=undo]');
+  await click('[data-op=undo]');
   await dragLayer('[data-port="1"]','[data-layer="1"]');
   assert.equal(await page.inputValue('[data-field=mode]'),'concat');
   await page.selectOption('[data-field=mode]','add');
@@ -528,6 +610,10 @@ async function exercise(page,base,code,images,checkWeights,excel,deviceId){
   await click('[data-op=fork]');
   await page.fill('[data-field=units]','12');
   assert.match(await page.innerText('.design-flow [data-kind=output] .layer-shape'),/36 →/);
+  await page.fill('#design-search','Dropout');
+  await click('[data-op=dropout]');
+  await page.fill('[data-field=dropout]','15');
+  await click('.design-flow [data-layer="5"]');
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await navigate('training');
   await page.waitForSelector('#train-name');
@@ -539,6 +625,7 @@ async function exercise(page,base,code,images,checkWeights,excel,deviceId){
   await submit('图像分类',2);
   await finish(2,2);
   assert.equal(await page.innerText('.layer-flow [data-kind=output] .layer-shape'),'36 → 2');
+  assert.match(await page.innerText('.layer-flow [data-kind=dropout]'),/15%/);
   assert.equal(await page.locator('.network-map [data-kind=merge]').count(),1);
   await shot('mobile-result');
   await page.setViewportSize({width:320,height:700});
@@ -587,10 +674,18 @@ async function exercise(page,base,code,images,checkWeights,excel,deviceId){
   assert.equal(reports.length,3);
   assert.deepEqual((await (await other.request.get(center)).json()).reports,[]);
   const savedId=reports[0].id;
+  const compareUrl=center+'/compare/'+savedId+'/'+reports[1].id;
+  const mismatch=await (await page.request.get(compareUrl)).json();
+  assert.match(mismatch.reason,/任务类型不同/);
+  assert.deepEqual(mismatch.delta,{});
+  assert.ok(Object.values(mismatch.metrics).every(item=>!item.comparable&&item.reason));
+  assert.ok(!('rank' in mismatch));
+  assert.equal((await other.request.get(compareUrl+'?owner=&admin=true')).status(),400);
   assert.equal((await other.request.get(center+'/'+savedId)).status(),400);
   assert.equal((await post(other.request,'/api/training/remove-assessment',{id:savedId})).status(),400);
   assert.equal((await post(page.request,'/api/training/remove-assessment',{id:savedId})).status(),200);
   assert.ok(!(await page.request.get(center+'/'+savedId)).ok());
+  assert.equal((await page.request.get(compareUrl)).status(),400);
   assert.ok(!(await other.request.get(prepared.url)).ok());
   assert.equal((await post(other.request,'/api/training/workbench',{source:'dataset',dataset_id:prepared.id})).status(),400);
   assert.equal((await post(other.request,'/api/training/schedule',{action:'limits',limits:{active:1,jobs:1,datasets:1}})).status(),403);
@@ -643,17 +738,29 @@ async function freePort(){
 async function main(){
   const port=await freePort();
   const tlsPort=await freePort();
-  const origin='https://127.0.0.1:'+tlsPort;
+  const origin=nginx?'https://localhost:'+port:'https://127.0.0.1:'+tlsPort;
   const project='dab-train-'+randomUUID().slice(0,8);
   const files=['compose','-p',project,'-f','compose.yaml','-f','compose.training.yaml'];
   if(gpu)files.push('-f','compose.gpu.yaml');
+  if(nginx)files.push('-f','tests/proxy/compose.yaml');
   const compose=(...args)=>execFileSync('docker',[...files,...args],{encoding:'utf8',windowsHide:true,
-    env:{...process.env,DAB_PORT:port,DAB_TRAINING_ORIGIN:'',DAB_PLATFORM_ORIGIN:origin},stdio:['ignore','pipe','inherit']}).trim();
-  let browser, proxy, deviceId;
+    env:{...process.env,DATAFORGE_PORT:port,DATAFORGE_TRAINING_ORIGIN:'',DATAFORGE_PLATFORM_ORIGIN:origin},stdio:['ignore','pipe','inherit']}).trim();
+  const host=process.env.DATAFORGE_TEST_HOST_CPU==='1';
+  if(host&&nginx)throw Error('Linux proxy requires Compose');
+  if(host&&gpu)throw Error('Host CPU mode cannot validate GPU deployment');
+  const python=process.env.PYTHON||'python';
+  let browser, proxy, deviceId, child, closed, code;
   try{
-    compose('up','-d','--build','--wait','--wait-timeout','120');
+    if(host){
+      child=require('node:child_process').spawn(python,['-B','-m','tests.training_host',port,origin],
+        {stdio:['pipe','pipe','inherit'],windowsHide:true});
+      closed=new Promise((resolve,reject)=>{child.once('close',resolve);child.once('error',reject);});
+      const lines=require('node:readline').createInterface({input:child.stdout});
+      code=(await lines[Symbol.asyncIterator]().next()).value;
+      if(!code)throw Error('Temporary CPU workspace failed to start');
+    }else compose('up','-d','--build','--wait','--wait-timeout','120');
     if(gpu){
-      const query=['--query-gpu=uuid,name,driver_version','--format=csv,noheader'];
+      const query=['--query-gpu=uuid,name,driver_version,memory.total','--format=csv,noheader,nounits'];
       const actual=compose('exec','-T','trainer','nvidia-smi',...query);
       assert.equal(actual.split('\n').length,1);
       deviceId=actual.split(',')[0].trim();
@@ -664,16 +771,18 @@ async function main(){
       assert.equal(stats.gpus[0].uuid,deviceId);
       const [load,used,total]=compose('exec','-T','trainer','nvidia-smi','-i',deviceId,
         '--query-gpu=utilization.gpu,memory.used,memory.total','--format=csv,noheader,nounits').split(',').map(Number);
+      assert.ok(Number.isInteger(total)&&total>0);
+      assert.equal(Number(actual.split(',').at(-1)),total);
       assert.equal(stats.gpus[0].memory[1],total*1048576);
       assert.ok(Number.isFinite(stats.gpus[0].load)&&Number.isFinite(load)&&Number.isFinite(used));
       console.log('GPU probe / nvidia-smi samples (% and MiB)',stats.gpus[0].load,load,stats.gpus[0].memory[0]/1048576,used);
-      if(process.env.DAB_TEST_GPU_HOST==='1'){
-        const host=execFileSync('nvidia-smi',['-i',process.env.DAB_GPU_ID||'0',...query],{encoding:'utf8',windowsHide:true});
+      if(process.env.DATAFORGE_TEST_GPU_HOST==='1'){
+        const host=execFileSync('nvidia-smi',['-i',process.env.DATAFORGE_GPU_ID||process.env.DAB_GPU_ID||'0',...query],{encoding:'utf8',windowsHide:true});
         assert.equal(actual.trim(),host.trim(),'The worker must see the selected host device');
-        console.log('PASS GPU matches host selection',actual.split(',').slice(1).join(',').trim());
+        console.log('PASS GPU UUID, model, driver and total MiB match host selection',actual.split(',').slice(1).join(',').trim());
       }
       compose('exec','-T','-e','CUDA_VISIBLE_DEVICES=','trainer','python','-c',`
-from dab.training.worker import probe
+from dataforge.training.worker import probe
 try:
     probe()
 except SystemExit as error:
@@ -684,7 +793,7 @@ else:
       const catalogTest=require('node:fs').readFileSync('tests/gpu_catalog.py','utf8');
       console.log(compose('exec','-T','trainer','python','-c',catalogTest));
     }
-    const run=script=>compose('exec','-T','web','python','-c',script);
+    const run=script=>host?execFileSync(python,['-B','-c',script],{encoding:'utf8',windowsHide:true}):compose('exec','-T','web','python','-c',script);
     const fixture=JSON.parse(run(`
 import base64, datetime, io, json, zipfile
 from openpyxl import Workbook
@@ -722,24 +831,30 @@ print(json.dumps(dict(images=base64.b64encode(out.getvalue()).decode(),excel=exc
     key=key.private_bytes(s.Encoding.PEM, s.PrivateFormat.PKCS8, s.NoEncryption()).decode(),
     cert=cert.public_bytes(s.Encoding.PEM).decode())))
 `));
-    proxy=https.createServer({cert:fixture.cert,key:fixture.key},(req,res)=>{
-      const upstream=http.request({host:'127.0.0.1',port,path:req.url,method:req.method,headers:req.headers},response=>{
-        res.writeHead(response.statusCode,response.headers);
-        response.pipe(res);
+    if(nginx){
+      const script=require('node:fs').readFileSync(require.resolve('./proxy/stream.py'),'utf8');
+      compose('exec','-T','-d','web','python','-B','-c',script);
+    }else{
+      proxy=https.createServer({cert:fixture.cert,key:fixture.key},(req,res)=>{
+        const upstream=http.request({host:'127.0.0.1',port,path:req.url,method:req.method,headers:req.headers},response=>{
+          res.writeHead(response.statusCode,response.headers);
+          response.pipe(res);
+        });
+        upstream.on('error',()=>res.destroy());
+        req.pipe(upstream);
       });
-      upstream.on('error',()=>res.destroy());
-      req.pipe(upstream);
-    });
-    await new Promise(resolve=>proxy.listen(Number(tlsPort),'127.0.0.1',resolve));
-    browser=await chromium.launch({channel:process.env.DAB_CHROME_CHANNEL});
+      await new Promise(resolve=>proxy.listen(Number(tlsPort),'127.0.0.1',resolve));
+    }
+    browser=await chromium.launch({channel:process.env.DATAFORGE_CHROME_CHANNEL});
     const checkWeights=input=>execFileSync('docker',[...files,'exec','-T','-e','CUDA_VISIBLE_DEVICES=',
       'trainer','python','-c',`
 import io, sys, torch
 from PIL import Image
-from dab.training.inference import run
+from dataforge.training.inference import run
 raw = sys.stdin.buffer.read()
 checkpoint = torch.load(io.BytesIO(raw), map_location='cpu', weights_only=True)
 assert checkpoint['config']['device'] == 'cuda'
+assert 'gpu_uuid' not in checkpoint['validation']
 assert [m['epoch'] for m in checkpoint['metrics']] == [1, 2, 3]
 assert checkpoint['state_dict'] and all(t.device.type == 'cpu' for t in checkpoint['state_dict'].values())
 buf = io.BytesIO()
@@ -748,11 +863,14 @@ pred = run(raw, buf.getvalue(), evaluate=False, algorithm='cnn')
 assert len(pred) == 1 and pred[0] in checkpoint['meta']['classes']
 `],{input,windowsHide:true});
     await exercise(await browser.newPage({ignoreHTTPSErrors:true}),origin,
-      compose('exec','-T','web','cat','/var/lib/dab/setup-code.txt'),Buffer.from(fixture.images,'base64'),checkWeights,fixture.excel,deviceId);
+      host?code:compose('exec','-T','web','cat','/var/lib/dab/setup-code.txt'),Buffer.from(fixture.images,'base64'),checkWeights,fixture.excel,deviceId);
   }finally{
     await browser?.close();
     proxy?.close();
-    compose('down','-v','--rmi','local');
+    if(host){
+      child?.stdin.end();
+      if(closed)assert.equal(await closed,0);
+    }else compose('down','-v','--rmi','local');
   }
 }
 

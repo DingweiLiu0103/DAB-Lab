@@ -122,6 +122,7 @@ function switchExperimentMode(mode){
   setGuideHelp();
 }
 function newExperiment(clone,batch=[],datasetId=null,benchmark=null,options={}) {
+  if(clone?.prompt_version)return promptWorkspace(state.experiments.filter(r=>r.batch_id===clone.batch_id));
   if(clone?.grading_kind==='benchmark')return benchmarkForm(clone.models[0].id,null,clone);
   const models=[...state.models].sort((a,b)=>(b.id==='default')-(a.id==='default'));
   const datasetSnapshots=new Map(state.datasets.map(d=>[d.id,d.snapshot_id]));
@@ -429,6 +430,25 @@ function newExperiment(clone,batch=[],datasetId=null,benchmark=null,options={}) 
       datasets:Object.fromEntries(payload.dataset_ids.map(id=>[id,datasetSnapshots.has(id)?
         datasetSnapshots.get(id):state.datasets.find(d=>d.id===id)?.snapshot_id]))
     };
+    const visual=state.datasets.find(d=>d.visual&&payload.dataset_ids.includes(d.id));
+    if(visual&&!uncertainRuns.has(form)){
+      if(!visual.visual.allow_images)throw Error(projectText('此文档仅限本地查看，未提交。','This document is local only.'));
+      const destinations=payload.model_ids.map(id=>models.find(m=>m.id===id)).map(m=>modelLabel(m)+' · '+m.base_url);
+      const notice=projectText('确认发送题面及全部裁剪页进行本次评测？模型调用可能计费。','Send the question and all cropped pages for this evaluation? Charges may apply.');
+      if(!confirm([notice,visual.name+' · '+visual.revision+' · '+visual.visual.pages.length+projectText(' 页',' pages'),...destinations].join('\n'))){
+        throw Error(projectText('未确认图片外发，未提交实验。','Image delivery cancelled.'));
+      }
+      payload.image_egress=visual.image_manifest_sha256;
+    }
+    const projectSets=state.datasets.filter(d=>d.project_source&&payload.dataset_ids.includes(d.id));
+    if(projectSets.length&&!uncertainRuns.has(form)){
+      const targets=payload.model_ids.map(id=>models.find(m=>m.id===id)).map(m=>modelLabel(m)+' · '+m.base_url);
+      const notice=projectText('确认本次评测外发？将发送题目和表结构。使用智能体时也可能发送查询结果。','Allow this evaluation to send questions and the schema? Agent runs may also send query results.');
+      if(!confirm([notice,...projectSets.map(d=>d.name+' · '+d.revision),...targets].join('\n'))){
+        throw Error(projectText('未确认外发，未提交实验。','Submission cancelled. No data was sent.'));
+      }
+      payload.project_egress=true;
+    }
     if(clone?.diagnostic)payload.diagnostic=clone.diagnostic;
     const prompt=syncOcrPrompt(vision,vision?picker.selectedInvoice():null);
     if(prompt)payload.ocr_prompt=prompt;

@@ -282,6 +282,14 @@ function wbLinks(id,lineage){
 }
 function wbLineage(d){
   const l=d.workbench,p=l.plan;
+  if(l.asset_version){
+    const t=projectLabel,s=l.sampling;
+    return `<details class="lab-details wb-lineage" translate="no"><summary>${t('项目表','Project table')} · ${fmt(l.rows)} / ${fmt(l.original_rows)}</summary>
+      <p>${t('来源版本','Source version')} · ${esc(l.asset_version.slice(0,12))}</p>
+      <p>${s.method==='equals'?esc(s.column)+' = '+esc(s.value):t('全部样本','All rows')}</p>
+      <p>${t('特征','Features')} · ${esc(p.features.join(', '))}</p>
+      <p>${t('目标','Target')} · ${esc(p.target)} · ${t('实体','Entity')} · ${esc(p.group||'—')}</p></details>`;
+  }
   const source=l.source_name||(l.sample?'内置样例':'临时上传');
   const rows=[['原始数据',source+' · '+fmt(l.original_rows)+' 行'],['处理后',fmt(l.rows)+' 行 · '+(p.features.length+p.derived.length)+' 个特征'],
     ['保留原列',p.features.join('、')||'无'],['指定类别',p.categorical.join('、')||'自动识别'],
@@ -297,7 +305,7 @@ function wbLineage(d){
     </details>`;
 }
 function wbReuse(columns,apply){
-  const list=state.training.datasets.filter(d=>d.workbench&&d.workbench.source_columns.every(k=>columns.some(c=>c.name===k)));
+  const list=state.training.datasets.filter(d=>d.kind==='csv'&&d.workbench&&d.workbench.source_columns.every(k=>columns.some(c=>c.name===k)));
   if(!list.length)return;
   const box=document.createElement('div');
   box.className='lab-row studio-form';

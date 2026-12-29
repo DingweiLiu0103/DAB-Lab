@@ -1,0 +1,17 @@
+services:
+  trainer:
+    image: dataforge-trainer-tests:cpu
+    entrypoint: ["python","-B","-m","tests.container_project.fixture"]
+    network_mode: none
+    read_only: true
+    tmpfs: [/tmp:mode=1777]
+    volumes: ["training:/var/lib/dab-training", "../../tests:/opt/dataforge/tests:ro"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD","python","-m","dataforge.training.worker","--health"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+volumes:
+  training:

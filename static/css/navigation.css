@@ -1,4 +1,4 @@
-/* DAB Lab workspace. Keep publication and print layouts independent. */
+/* DataForge workspace. Keep publication and print layouts independent. */
 #rail,#rail-toggle,#rail-open,#rail-shade{display:none}
 @media screen{
   .header-inner .settings-trigger span{display:none}

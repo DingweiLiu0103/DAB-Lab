@@ -8,8 +8,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from dab.paths import ROOT
-from dab.reports import analysis_report, check_report, summary_report
+from dataforge.paths import ROOT
+from dataforge.reports import analysis_report, check_report, summary_report
 from tests.fixtures import experiment
 
 
@@ -55,6 +55,10 @@ class RuleTests(unittest.TestCase):
             lambda g: g['models'][1]['questions'][0].update(scores=[None] * 5),
             lambda g: g['models'][0]['questions'][0].update(errors={0: 'timeout'}),
             lambda g: g['pairs'][0].update(delta=0),
+            lambda g: g['pairs'][0].update(losses=False),
+            lambda g: g['pairs'][0].update(ci95=[True, True]),
+            lambda g: g['models'][0].update(completed=1),
+            lambda g: g['models'][1].update(total=1),
             lambda g: g['pairs'][0].update(ci95=[0.5, 1]),
             lambda g: g.update(complete=False),
             lambda g: g.update(diagnostic={'kind': 'wrong'}),
@@ -64,11 +68,47 @@ class RuleTests(unittest.TestCase):
             change(doc['groups'][0])
             self.assertEqual(check_report.check(doc, {})['status'], 'review')
 
+    def test_incomplete_or_ambiguous_pairing_requires_review(self):
+        for change in [
+            lambda g: g['models'].append(g['models'][0]),
+            lambda g: g['pairs'].append(g['pairs'][0]),
+            lambda g: g['pairs'][0].update(baseline_id='b'),
+            lambda g: g['pairs'][0].update(candidate_id='a'),
+            lambda g: g['pairs'][0].pop('decision'),
+            lambda g: g['pairs'][0].update(decision='unknown'),
+            lambda g: g['scope'].append(g['scope'][0]),
+            lambda g: g['scope'][0]['task_ids'].append('0'),
+            lambda g: g.update(complete='false'),
+            lambda g: g['models'][0].update(complete='false'),
+        ]:
+            doc = document()
+            change(doc['groups'][0])
+            with self.subTest(line=change.__code__.co_firstlineno):
+                self.assertEqual(check_report.check(doc, {})['status'], 'review')
+
+    def test_missing_candidate_pair_cannot_hide_regression(self):
+        exp = experiment(models=('a', 'b', 'c'), repeats=5)
+        for row in exp['results']:
+            if row['model_id'] == 'a':
+                row['passed'] = True
+        doc = analysis_report.build_report([exp], 'a')
+        self.assertEqual(check_report.check(doc, {})['status'], 'failed')
+        self.assertEqual(check_report.check(doc, {'candidate_id': 'b'})['status'], 'passed')
+        group = doc['groups'][0]
+        group['pairs'] = [p for p in group['pairs'] if p['candidate_id'] == 'b']
+        result = check_report.check(doc, {})
+        self.assertEqual(result['status'], 'review')
+        self.assertEqual([f['candidate_id'] for f in result['findings'] if f['review']], ['c'])
+        self.assertEqual(check_report.check(doc, {'candidate_id': 'b'})['status'], 'passed')
+
     def test_cost_is_optional_and_unknown_is_not_free(self):
         rules = {'max_cost_increase_pct': 10}
         for cost, verdict in [(None, 'review'), (0.11, 'passed'), (0.12, 'failed')]:
-            doc = document()
-            doc['groups'][0]['models'][1]['avg_cost'] = cost
+            exp = experiment(repeats=5)
+            for row in exp['results']:
+                if row['model_id'] == 'b':
+                    row['cost'] = cost
+            doc = analysis_report.build_report([exp], 'a')
             self.assertEqual(check_report.check(doc, rules)['status'], verdict)
             self.assertEqual(check_report.check(doc, {})['status'], 'passed')
         for invalid in [
@@ -81,11 +121,29 @@ class RuleTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check_report.check(document(), invalid)
 
+    def test_cost_rule_requires_matching_totals_and_paired_delta(self):
+        rules = {'max_cost_increase_pct': 10}
+        for change in [
+            lambda g: g['models'][1].update(avg_cost=0.11),
+            lambda g: g['models'][0].update(cost=0),
+            lambda g: g['models'][1].pop('cost'),
+            lambda g: g['pairs'][0].update(avg_cost_delta=False),
+            lambda g: g['pairs'][0].pop('avg_cost_delta'),
+        ]:
+            doc = document()
+            change(doc['groups'][0])
+            with self.subTest(line=change.__code__.co_firstlineno):
+                self.assertEqual(check_report.check(doc, rules)['status'], 'review')
+                self.assertEqual(check_report.check(doc, {})['status'], 'passed')
+
     def test_cli_exit_codes_from_another_directory_with_no_runtime(self):
         folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
         rules, saved = folder / 'rules.json', folder / 'run.json'
         rules.write_text('{}')
+        incomplete = analysis_report.build_report([experiment(models=('a', 'b', 'c'), repeats=5)])
+        incomplete['groups'][0]['pairs'].pop()
         for value, expected in [
+            (incomplete, 2),
             (document(), 0),
             (document(reverse=True), 1),
             (document(1), 2),
@@ -97,7 +155,7 @@ class RuleTests(unittest.TestCase):
                 capture_output=True,
                 timeout=15,
                 cwd=folder,
-                env={**os.environ, 'DAB_DATA_DIR': str(folder)},
+                env={**os.environ, 'DATAFORGE_DATA_DIR': str(folder)},
             )
             self.assertEqual(proc.returncode, expected, proc.stderr)
             self.assertFalse((folder / 'state.sqlite').exists())

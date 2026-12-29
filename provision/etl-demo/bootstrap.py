@@ -25,7 +25,7 @@ def request(route, *, access=None, **fields):
     return result.get('data')
 
 
-def publish(token, project, multi=False):
+def publish(token, project, multi=False, *, script=None, worker_group='default'):
     base = f'projects/{project}/'
     code = request(base + 'task-definition/gen-task-codes?genNum=1', access=token)[0]
     parameters = [dict(prop=k, value='', direct='IN', type='VARCHAR') for k in ('dab_date', 'dab_run_id')]
@@ -36,13 +36,13 @@ def publish(token, project, multi=False):
         taskType='SEATUNNEL',
         taskParams=dict(
             useCustom=True,
-            rawScript=Path(__file__).with_name('orders.conf').read_text('utf8'),
+            rawScript=script or Path(__file__).with_name('orders.conf').read_text('utf8'),
             startupScript='seatunnel.sh',
             localParams=[],
             resourceList=[],
         ),
         flag='YES',
-        workerGroup='default',
+        workerGroup=worker_group,
         taskPriority='MEDIUM',
         failRetryTimes=0,
         failRetryInterval=1,

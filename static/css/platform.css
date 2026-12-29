@@ -130,8 +130,9 @@
   .recent-empty>svg{display:block;margin:0 auto 14px;width:30px;height:30px;color:var(--muted);stroke-width:1.4}
   .recent-empty b{font-size:1.04rem}
   .recent-empty>div{display:flex;justify-content:center;gap:18px;flex-wrap:wrap;margin-top:14px}
-  .overview-body .hardware{gap:8px}
-  .overview-body .studio-symbol{display:none}
+  .overview-body .hardware{gap:10px}
+  .hardware .studio-symbol{width:34px;height:34px;color:var(--accent);background:var(--soft);border-radius:9px}
+  .hardware small{text-wrap:balance}
   .overview-tools{margin-top:30px}
   .overview-tools h2{margin-bottom:10px}
   .overview-tools a,.overview-tools button.text-btn{display:flex;align-items:center;gap:11px;width:100%;min-height:42px;font:500 .93rem var(--ui);color:var(--secondary);border-bottom:1px solid var(--line)}
@@ -139,15 +140,37 @@
   .overview-tools svg:last-child{margin-left:auto;width:15px}
   .overview-tools a:hover,.overview-tools button.text-btn:hover{color:var(--accent);text-decoration:none;background:var(--wash)}
   .device-footer,.hardware-stat{display:flex;gap:12px;align-items:center;color:var(--muted);font-size:.9rem;flex-wrap:wrap}
-  .hardware-stat{justify-content:space-between;margin-top:14px}
+  .hardware-stat{justify-content:space-between;margin-top:10px;gap:4px 12px}
+  .hardware-stat>b:last-child{min-width:0;text-align:right;margin-left:auto;overflow-wrap:anywhere}
   .hardware-stat b,.device-footer b{font-weight:550}
   .device-footer{border-top:1px solid var(--line);padding-top:14px;margin-top:17px}
   .device-footer span{margin-left:auto}
   .device-footer span b{margin-left:8px}
-  .hardware .device-status{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:.86rem}
+  .hardware .device-status{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:.83rem;background:var(--wash);border-radius:16px;padding:3px 9px}
   .hardware .device-status:before{content:'';width:7px;height:7px;background:currentColor;border-radius:50%}
-  .hardware .device-status.online{color:var(--green)}
+  .hardware .device-status.online{color:var(--green);background:var(--success-bg)}
   .hardware .device-status.online:before{background:var(--success-dot)}
+  .resource-gauges{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:8px;margin:16px 0;padding:16px 4px 13px;background:var(--wash);border-radius:12px;font-variant-numeric:tabular-nums}
+  .resource-gauge{text-align:center;min-width:0;overflow-wrap:anywhere}
+  .resource-gauge:nth-child(2){--dial:light-dark(#0b968f,#51d5c8)}
+  .resource-gauge:nth-child(3){--dial:light-dark(#7563cf,#b6a7ff)}
+  .resource-dial{position:relative;width:min(110px,94%);margin:auto;color:var(--dial,var(--accent));container-type:inline-size}
+  .resource-dial svg{width:100%;height:auto;display:block;stroke-width:8}
+  .resource-dial:not([role]) svg{stroke-dasharray:5 5;stroke-linecap:butt}
+  .resource-dial:not([role]) strong{color:var(--muted)}
+  .resource-dial strong{position:absolute;inset:59% 0 auto;transform:translateY(-50%);color:var(--ink);font:650 18cqi/1.1 var(--ui);letter-spacing:-.03em;text-align:center;white-space:nowrap}
+  .resource-gauge b{display:block;font-size:.91rem;line-height:1.4}
+  .resource-gauge small{display:block;margin:3px 0 0;font-size:.8rem;color:var(--muted);text-wrap:balance}
+  .resource-gauges:has(>:only-child){grid-template-columns:1fr}
+  .resource-gauges:has(>:nth-child(3)){grid-template-columns:repeat(3,minmax(0,1fr))}
+  [data-gpu-slot]+[data-gpu-slot]{border-top:1px solid var(--line);margin-top:16px}
+  @media(max-width:520px){
+    .resource-gauges:has(>:nth-child(3)){grid-template-columns:1fr;padding-inline:14px}
+    .resource-gauges:has(>:nth-child(3)) .resource-gauge{display:grid;grid-template-columns:80px 1fr;column-gap:16px;text-align:left;align-items:center}
+    .resource-gauges:has(>:nth-child(3)) .resource-dial{grid-row:span 2}
+    .resource-gauges:has(>:nth-child(3)) b:has(+small){align-self:end}
+    .resource-gauges:has(>:nth-child(3)) small{align-self:start}
+  }
   .studio progress{appearance:none;height:6px;border:0;width:100%;border-radius:6px;background:var(--track);display:block;margin-top:8px}
   .studio progress::-webkit-progress-bar{background:var(--track);border-radius:6px}
   .studio progress::-webkit-progress-value{background:var(--accent);border-radius:6px}

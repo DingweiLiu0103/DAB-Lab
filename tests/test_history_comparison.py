@@ -7,10 +7,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from dab import storage
-from dab.datasets import databases
-from dab.evaluation import engine
-from dab.reports import history_report
+from dataforge import storage
+from dataforge.datasets import databases
+from dataforge.evaluation import engine
+from dataforge.reports import history_report
 from tests import test_auth
 from tests.fixtures import experiment
 
@@ -159,7 +159,7 @@ class HistoryComparisonTests(unittest.TestCase):
         self.assertNotIn('PRIVATE_DSN', json.dumps(result))
         self.assertIn('复核', str(result['warnings']))
         for experiment_, version in ((self.current, 'restore-v2'), (old, 'restore-v1')):
-            with patch.dict(os.environ, {'DAB_POSTGRES_SNAPSHOT': version}):
+            with patch.dict(os.environ, {'DATAFORGE_POSTGRES_SNAPSHOT': version}):
                 experiment_['manifest']['database_fingerprints'] = engine.db_fingerprints(
                     experiment_['manifest']['datasets']
                 )

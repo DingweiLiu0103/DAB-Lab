@@ -1,16 +1,16 @@
 <h1 align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/wordmark-dark.svg">
-    <img src="docs/wordmark-light.svg" width="200" height="48" alt="DAB Lab">
+    <img src="docs/wordmark-light.svg" width="200" height="48" alt="DataForge">
   </picture>
 </h1>
 <p align="center">
-  <strong>Local workbench for model development and evaluation</strong><br>
+  <strong>Unified Data & AI Platform</strong><br>
   Turn a data snapshot into a training set or an evaluation dataset. Compare small models with AutoML and inspect LLM answers, latency and cost question by question.<br>
   <a href="https://github.com/ucbepic/DataAgentBench">DAB</a> leaderboard set · 54 questions in 12 datasets · full pinned repository · 104 questions in 17 datasets
 </p>
 <p align="center">
-  <a href="README.md">中文</a> · <strong>English</strong> · <a href="https://github.com/DingweiLiu0103/DAB-Lab/releases/latest">Latest release and upgrade notes</a>
+  <a href="README.md">中文</a> · <strong>English</strong> · <a href="https://github.com/DingweiLiu0103/data-forge/releases/latest">Latest release and upgrade notes</a>
 </p>
 <p align="center">
   <a href="#run-locally">Quick start</a> ·
@@ -63,11 +63,13 @@ Select **English** or **中文** at the top right of the sign-in page, or use th
 Install Git and Docker Compose v2. Clone the repository if needed, or open the root directory of your existing checkout.
 
 ```sh
-git clone https://github.com/DingweiLiu0103/DAB-Lab.git
-cd DAB-Lab
+git clone https://github.com/DingweiLiu0103/data-forge.git
+cd data-forge
 ```
 
-Choose **one** of the following commands. Both configurations use the same web interface and the default Compose project `dab-lab`.
+**Upgrading an existing workspace?** Keep the previous Compose project name (for example, `-p dab-lab`) and back up its volumes before upgrading. The new default points to separate volumes. See the [migration guide](docs/docker.md#upgrade-dataforge).
+
+Choose **one** of the following commands. Both configurations use the same web interface and the default Compose project `dataforge`.
 
 **Training and evaluation** — Start the web service and CPU worker with Docker Compose v2.
 
@@ -81,14 +83,14 @@ docker compose -f compose.yaml -f compose.training.yaml up -d --build --wait
 docker compose up -d --build --wait
 ```
 
-For a new workspace, read the one-time setup code in your terminal, open [DAB Lab](http://127.0.0.1:8770/) and create the administrator account. Existing users can sign in directly.
+For a new workspace, read the one-time setup code in your terminal, open [DataForge](http://127.0.0.1:8770/) and create the administrator account. Existing users can sign in directly.
 
 ```sh
 docker compose exec web cat /var/lib/dab/setup-code.txt
 ```
 
 - **Upgrades** — Keep the project name, port and Compose files. Include `-f compose.yaml -f compose.training.yaml` when managing the training worker. Back up `workspace`, `model-keys` and, when training is enabled, `training`. [Deployment and backups](docs/docker.md)
-- **Linux servers** — The default port binds to loopback. Use SSH forwarding or configure `DAB_PLATFORM_ORIGIN` with an HTTPS reverse proxy. For an NVIDIA GPU, select a device with `DAB_GPU_ID` and add `compose.gpu.yaml`. Follow the [server deployment guide](docs/training.md) to check the device. CPU training has passed end-to-end tests. GPU execution still needs verification on a target host.
+- **Linux servers** — The default port binds to loopback. Use SSH forwarding or configure `DATAFORGE_PLATFORM_ORIGIN` with an HTTPS reverse proxy. For an NVIDIA GPU, select a device with `DATAFORGE_GPU_ID` and add `compose.gpu.yaml`. Follow the [server deployment guide](docs/training.md) to check the device. CPU training has passed end-to-end tests. GPU execution still needs verification on a target host.
 
 ### Windows and Python
 
@@ -97,8 +99,8 @@ The commands below start the evaluation service. For training on Windows, use th
 Start with **Windows, Python 3.12 and Git**. The embedded assistant also requires **Node.js 24**. You can skip the npm step for the regular evaluation UI. Run these commands in PowerShell. The first example uses a built-in SQLite database, so you can skip the full benchmark download.
 
 ```powershell
-git clone https://github.com/DingweiLiu0103/DAB-Lab.git
-Set-Location DAB-Lab
+git clone https://github.com/DingweiLiu0103/data-forge.git
+Set-Location data-forge
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 npm.cmd ci --prefix agent-runtime --omit=dev --ignore-scripts --no-fund --no-audit
@@ -210,7 +212,7 @@ Presets cover a six-question starter, 17 file-backed questions, the 54-question 
 
 ## Reading a comparison report
 
-The demo models tie on the overall score. Open the first of the **3 losses** and look at the two SQL queries. The candidate omitted `paid = 1`, including unpaid orders and changing the answer from 60 to 105. Run `python -m dab.reports.demo exports/DAB-Lab-demo.html` to generate an interactive offline copy.
+The demo models tie on the overall score. Open the first of the **3 losses** and look at the two SQL queries. The candidate omitted `paid = 1`, including unpaid orders and changing the answer from 60 to 105. Run `python -m dataforge.reports.demo exports/DataForge-demo.html` to generate an interactive offline copy.
 
 ![The fifth trial for both models with the first different SQL call highlighted](docs/screenshots/paired-trial.png)
 
@@ -226,13 +228,13 @@ Open **Report** from the experiment list and switch from the overall score to **
 
 ## Dataset credits
 
-Thanks to the [ucbepic/DataAgentBench](https://github.com/ucbepic/DataAgentBench) team for publishing the DAB datasets, questions, reference answers and verifiers. DAB Lab uses a [pinned revision](https://github.com/ucbepic/DataAgentBench/tree/bf0751f801daf90ccf8bcc2b7910313a5e66e4f6). See [data provenance and verification](official/README.md) for details. Chinese invoice OCR uses separately imported samples and is scored independently.
+Thanks to the [ucbepic/DataAgentBench](https://github.com/ucbepic/DataAgentBench) team for publishing the DAB datasets, questions, reference answers and verifiers. DataForge uses a [pinned revision](https://github.com/ucbepic/DataAgentBench/tree/bf0751f801daf90ccf8bcc2b7910313a5e66e4f6). See [data provenance and verification](official/README.md) for details. Chinese invoice OCR uses separately imported samples and is scored independently.
 
 If you use DAB in your research, please cite the original paper, [Can AI Agents Answer Your Data Questions? A Benchmark for Data Agents](https://arxiv.org/abs/2603.20576).
 
 ## Local data and privacy
 
-The runtime directory defaults to `.runtime/official-v6/`. Override it with `DAB_DATA_DIR` and give each running server its own directory. See [account recovery and backups](docs/usage.md#登录与管理) and [external database configuration](docs/usage.md#准备完整题库).
+The runtime directory defaults to `.runtime/official-v6/`. Override it with `DATAFORGE_DATA_DIR` and give each running server its own directory. See [account recovery and backups](docs/usage.md#登录与管理) and [external database configuration](docs/usage.md#准备完整题库).
 
 New installations point the Qwen4 example at `http://127.0.0.1:8000/v1`. Inside Docker, `127.0.0.1` refers to the container itself. If the model runs on the host, follow the [Docker connection guide](docs/docker.md#接入模型和数据) to adjust the endpoint. Existing connections are preserved. Check the endpoint and model ID before testing. Use `--configure-key` to set a key for the default connection.
 
@@ -254,22 +256,22 @@ Unit tests use temporary directories and mock models. Full coverage uses **Node.
 | Directory | Contents |
 | --- | --- |
 | [static/](static/) | Browser UI, styles and interactions |
-| [dab/web/](dab/web/) | HTTP API, authentication and static assets |
-| [dab/training/](dab/training/) | Data validation, job queue, training, evaluation, CPU inference and hardware monitoring |
-| [dab/evaluation/](dab/evaluation/) | Experiment configuration, scheduling and grading |
-| [dab/models/](dab/models/) | Providers, connections and reasoning parameters |
-| [dab/datasets/](dab/datasets/) | Question banks, database queries and OCR |
-| [dab/reports/](dab/reports/) | Statistics, historical comparisons and offline review |
+| [dataforge/web/](dataforge/web/) | HTTP API, authentication and static assets |
+| [dataforge/training/](dataforge/training/) | Data validation, job queue, training, evaluation, CPU inference and hardware monitoring |
+| [dataforge/evaluation/](dataforge/evaluation/) | Experiment configuration, scheduling and grading |
+| [dataforge/models/](dataforge/models/) | Providers, connections and reasoning parameters |
+| [dataforge/datasets/](dataforge/datasets/) | Question banks, database queries and OCR |
+| [dataforge/reports/](dataforge/reports/) | Statistics, historical comparisons and offline review |
 | [provision/](provision/) | Data setup and imports |
 | [tests/](tests/) | Regression tests and synthetic fixtures |
 
 </details>
 
-[Development guide](docs/development.md) · [Running tests](docs/development.md#回归检查) · [Historical verification records](docs/baseline.md) · [Report an issue](https://github.com/DingweiLiu0103/DAB-Lab/issues)
+[Development guide](docs/development.md) · [Running tests](docs/development.md#回归检查) · [Historical verification records](docs/baseline.md) · [Report an issue](https://github.com/DingweiLiu0103/data-forge/issues)
 
 ## License
 
-The original code and documentation in this version are covered by the [DAB Lab Noncommercial License 1.0](LICENSE). The file includes an English translation. The Chinese text controls.
+The original code and documentation in this version are covered by the [DataForge Noncommercial License 1.0](LICENSE). The file includes an English translation. The Chinese text controls.
 
 | Use case | Permission |
 | --- | --- |
@@ -279,4 +281,4 @@ The original code and documentation in this version are covered by the [DAB Lab 
 
 **Request permission** through the contact information published on [DingweiLiu0103’s GitHub profile](https://github.com/DingweiLiu0103). Identify the applicant and describe the purpose, deployment method and scope of use. Wait for explicit written permission before starting commercial use.
 
-**Earlier versions and third-party materials** — Rights already obtained under the [previous MIT License](https://github.com/DingweiLiu0103/DAB-Lab/blob/9cd0a4b8152e5f40fe58f9ff16dcb8dcecf21f6e/LICENSE) remain unchanged. See the [runtime notices](agent-runtime/THIRD_PARTY_NOTICES.txt) and [browser component notices](static/dsh-LICENSES.txt) for DeepSeek Harness and other dependencies. [Data Agent Benchmark datasets, questions and verifiers](official/README.md), the [GitHub icon](static/css/branding.css) and other third-party materials remain subject to their own terms.
+**Earlier versions and third-party materials** — Rights already obtained under the [previous MIT License](https://github.com/DingweiLiu0103/data-forge/blob/9cd0a4b8152e5f40fe58f9ff16dcb8dcecf21f6e/LICENSE) remain unchanged. See the [runtime notices](agent-runtime/THIRD_PARTY_NOTICES.txt) and [browser component notices](static/dsh-LICENSES.txt) for DeepSeek Harness and other dependencies. [Data Agent Benchmark datasets, questions and verifiers](official/README.md), the [GitHub icon](static/css/branding.css) and other third-party materials remain subject to their own terms.

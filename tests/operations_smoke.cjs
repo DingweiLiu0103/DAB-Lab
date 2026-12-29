@@ -14,15 +14,15 @@ async function run(){
   const port=String(server.address().port),base='http://127.0.0.1:'+port;
   await new Promise(resolve=>server.close(resolve));
   const compose=(...args)=>execFileSync('docker',['compose','-p',project,'-f','compose.yaml','-f','compose.ops.yaml','-f','compose.ops-demo.yaml',...args],
-    {encoding:'utf8',env:{...process.env,DAB_PORT:port},windowsHide:true,stdio:['pipe','pipe','inherit']});
+    {encoding:'utf8',env:{...process.env,DATAFORGE_PORT:port},windowsHide:true,stdio:['pipe','pipe','inherit']});
   let browser,page;
   const errors=[];
   const shot=async name=>{
-    if(process.env.DAB_TEST_SHOTS)await page.screenshot({path:path.join(process.env.DAB_TEST_SHOTS,'ops-'+name+'.png'),fullPage:true});
+    if(process.env.DATAFORGE_TEST_SHOTS)await page.screenshot({path:path.join(process.env.DATAFORGE_TEST_SHOTS,'ops-'+name+'.png'),fullPage:true});
   };
   try{
     compose('up','-d','--build','--wait','--wait-timeout','100');
-    browser=await chromium.launch({channel:process.env.DAB_CHROME_CHANNEL});
+    browser=await chromium.launch({channel:process.env.DATAFORGE_CHROME_CHANNEL});
     page=await browser.newPage({viewport:{width:1440,height:940}});
     page.setDefaultTimeout(12000);
     page.on('pageerror',e=>errors.push(e.message));
@@ -91,12 +91,16 @@ async function run(){
             {name:'A',index:'0',uuid:card.slice(0,-1)+'1',load:null,memory:null},
             {name:'B',index:'2',uuid:null,load:null,memory:null}
           ]});
-          return document.querySelector('#ops-stats').textContent;
+          const panel=document.querySelector('#ops-stats');
+          return {text:panel.textContent,readings:[...panel.querySelectorAll('[role=meter]')].map(m=>m.getAttribute('aria-valuenow')),
+            histories:panel.querySelectorAll('polyline').length};
         }finally{state.training=original;metrics(null);}
       });
-      assert.match(identity,/训练容器同一设备/);
-      assert.match(identity,/与训练设备不同/);
-      assert.match(identity,/无法核对训练设备/);
+      assert.deepEqual(identity.readings,['37','10']);
+      assert.equal(identity.histories,2);
+      assert.match(identity.text,/训练容器同一设备/);
+      assert.match(identity.text,/与训练设备不同/);
+      assert.match(identity.text,/无法核对训练设备/);
       await page.click('[data-ops-tab=monitor]');
       await page.waitForSelector('#ops.ops-expanded #ops-stats svg');
       assert.ok(await page.isHidden('#ops-health'));

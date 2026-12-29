@@ -1,7 +1,7 @@
 import json
 import unittest
 
-from dab.reports.analysis_report import build_report
+from dataforge.reports.analysis_report import build_report
 from tests.fixtures import experiment
 
 

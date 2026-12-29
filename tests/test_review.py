@@ -7,9 +7,9 @@ import os
 import unittest
 from unittest.mock import Mock, patch
 
-from dab import storage as s
-from dab.evaluation import engine, experiments, grading
-from dab.reports import analysis_report, demo
+from dataforge import storage as s
+from dataforge.evaluation import engine, experiments, grading
+from dataforge.reports import analysis_report, demo
 from tests import test_auth
 from tests.fixtures import experiment
 
@@ -20,7 +20,7 @@ class ReviewTests(unittest.TestCase):
     create = test_auth.LoginTests.create
 
     def test_tab_disconnect_during_headers_or_body_is_not_a_server_error(self):
-        from dab.web.server import Handler
+        from dataforge.web.server import Handler
 
         for point in ('headers', 'body'):
             handler = Mock()
@@ -68,7 +68,7 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(len(json.loads(raw)['trials']), 120)
 
     def test_offline_page_handles_crlf_checkout(self):
-        from dab.web import assets
+        from dataforge.web import assets
 
         original = assets.read_asset
 
@@ -227,7 +227,7 @@ class ReviewTests(unittest.TestCase):
         self.assertTrue(all(row['trace'] for row in complete['results']))
 
     def test_diagnostic_cannot_change_source_or_expand_task_set(self):
-        self.enterContext(patch.dict(os.environ, {'DAB_API_KEY': 'test-only'}))
+        self.enterContext(patch.dict(os.environ, {'DATAFORGE_API_KEY': 'test-only'}))
         ds = s.get('datasets', 'demo-retail')
         first, second = [t['id'] for t in ds['tasks'][:2]]
         spec = dict(

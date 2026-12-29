@@ -2,8 +2,8 @@
 services:
   web:
     environment:
-      DAB_ETL_CONFIG: /run/dab-etl/config.json
-      DAB_ETL_LANDING: /exchange
+      DATAFORGE_ETL_CONFIG: /run/dab-etl/config.json
+      DATAFORGE_ETL_LANDING: /exchange
     networks: [default, etl-control]
     volumes:
       - etl-config:/run/dab-etl:ro

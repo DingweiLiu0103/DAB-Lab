@@ -20,7 +20,9 @@
 !agent-runtime/worker.mjs
 !agent-runtime/THIRD_PARTY_NOTICES.txt
 !dab/
-!dab/**/*.py
+!dab/__init__.py
+!dataforge/
+!dataforge/**/*.py
 !static/
 !static/**/*.js
 !static/**/*.css

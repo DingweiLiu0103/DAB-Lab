@@ -4,7 +4,7 @@
   const projectPath=location.pathname.match(/^\/dolphinscheduler\/ui\/projects\/([0-9]+)\//);
   if(!projectPath)return;
   const script=document.currentScript;
-  const parentOrigin=location.protocol+'//'+location.hostname+':'+script.dataset.parent;
+  const parentOrigin=script.dataset.parentOrigin||location.protocol+'//'+location.hostname+':'+script.dataset.parent;
   const project=projectPath[1],api='/dolphinscheduler/projects/'+project+'/';
   const route=()=>location.pathname.slice(projectPath[0].length);
   const editor=()=>/^workflow\/definitions\/(create|[1-9]\d*)$/.test(route());
@@ -27,10 +27,15 @@
     dirty=value;
     send({type:'dolphin-dirty',dirty});
   }
+  function withParent(dest){
+    const url=new URL(dest,location.href);
+    if(parentOrigin==='https://'+location.hostname)url.searchParams.set('parent','443');
+    return url;
+  }
   function leave(dest){
     if(dirty&&!window.confirm(english?'Leave the workflow and discard unsaved changes?':'工作流有未保存的更改，确定离开并放弃更改吗？'))return;
     setDirty(false);
-    location.assign(dest);
+    location.assign(withParent(dest));
   }
   window.open=url=>{
     const dest=new URL(url,location.href);
@@ -130,7 +135,7 @@
       if(page!==route())return;
       if(page==='workflow/instances'){
         send(report);
-        location.replace(projectPath[0]+'workflow/instances/'+instance);
+        location.replace(withParent(projectPath[0]+'workflow/instances/'+instance));
         return;
       }
       if(failed.length===1){

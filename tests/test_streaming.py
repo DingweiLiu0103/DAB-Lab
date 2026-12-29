@@ -4,7 +4,7 @@ import json
 import unittest
 from unittest.mock import patch
 
-from dab.models import streaming
+from dataforge.models import streaming
 
 
 def event(delta, reason=None):

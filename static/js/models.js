@@ -1,3 +1,13 @@
+const privateFlags={tools:['工具','Tools'],vision:['图片','Images'],usage:['用量','Usage'],stream:['流式','Streaming']};
+function privateSummary(m,test){
+  const p=m.private_endpoint;
+  if(!p)return '';
+  const flags=Object.entries(privateFlags).filter(([k])=>p[k]).map(([,labels])=>projectLabel(...labels));
+  const scope=p.scope==='loopback'?projectLabel('本机','Local'):projectLabel('内网','Private network');
+  const cost=test?.ok?(test.cost==null?projectLabel('费用未知','Cost unknown'):'$'+esc(test.cost)):'';
+  const usage=test?.ok&&!test.usage_known?projectLabel('用量未知','Usage unknown'):'';
+  return '<div class="subline">'+[scope,esc(p.context)+' Token',...flags,usage,cost].filter(Boolean).join(' · ')+'</div>';
+}
 function modelRow(m) {
   const test=ui.connections[m.id];
   const [kind,status]=!m.has_key?['missing','未配置密钥']:test?.pending?['busy','测试中…']:
@@ -7,7 +17,7 @@ function modelRow(m) {
   const result=kind==='success'?`<div class="subline" title="${date(test.at)}">${esc(test.seconds)} s · ${date(test.at)}</div>`:'';
   return `<tr class="connection-row">
     <td class="connection-model"><div class="model-name"><span class="model-icon">${icon('model')}</span>
-      <div><strong${modelNameAttr(m)}>${esc(label)}</strong>${idLine?`<div class="subline">${esc(idLine)}</div>`:''}</div></div></td>
+      <div><strong${modelNameAttr(m)}>${esc(label)}</strong>${privateSummary(m,test)}${idLine?`<div class="subline">${esc(idLine)}</div>`:''}</div></div></td>
     <td class="connection-url"><span class="mono">${esc(m.base_url)}</span>${/^http:\/\//i.test(m.base_url)?'<div class="subline transport-warn">HTTP · 传输未加密</div>':''}</td>
     <td class="connection-status" role="status"><span class="test-state ${kind}">${status}</span>${result}
       ${test?.error?`<details data-preserve="error-${esc(m.id)}"><summary>查看原因</summary><div>${esc(test.error)}</div></details>`:''}</td>
@@ -18,7 +28,9 @@ function modelRow(m) {
     </div></td></tr>`;
 }
 function modelsPage() {
-  const add=action(icon('plus')+'添加模型','add-model','','btn primary');
+  const add=action(uiLocale()==='en'?'LoRA jobs':'LoRA 微调','sft-jobs')+
+    action(uiLocale()==='en'?'Private rollout':'私有端点发布','private-rollout')+
+    action(icon('plus')+'添加模型','add-model','','btn primary');
   if(!state.models.length) return heading('模型连接',add)+empty('还没有模型','选择供应商并配置模型后即可开始评测。');
   const query=ui.modelSearch.trim().toLowerCase();
   const visible=state.models.filter(m=>[m.name,m.model,m.version,m.base_url,providerName(m)].join(' ').toLowerCase().includes(query));
@@ -49,6 +61,9 @@ function bindProviderForm(form,model,catalog){
       form.price_configured.dispatchEvent(new Event('change'));
       form.input_price.value=form.output_price.value='0';
     }
+    $('#private-profile').hidden=preset;
+    if(changed)$('#private-scope').value='';
+    $('#private-scope').dispatchEvent(new Event('change'));
     url.readOnly=preset&&!spec.region;
     list.hidden=!preset;list.disabled=false;
     fill(spec.models);
@@ -105,6 +120,19 @@ function modelForm(id) {
         <label class="field">输出单价<input name="output_price" type="number" min="0" step="any" value="${esc(m.output_price??0)}"></label>
       </div>
       <label class="check simple"><input type="checkbox" name="price_configured" ${m.price_configured?'checked':''}>按以上单价估算费用（美元 / 百万 Token）</label>
+    </details>
+    <details class="advanced" id="private-profile" ${m.private_endpoint?'open':''}>
+      <summary>${projectLabel('私有推理端点（可选）','Private inference endpoint (optional)')}</summary>
+      <small>${projectLabel('填写 IP 地址和版本标签，按服务实际能力勾选。保存时不发送请求。','Use an IP address and version label. Declare supported features. Saving sends no probe.')}</small>
+      <div class="form-grid">
+        <label class="field">${projectLabel('端点范围','Endpoint scope')}<select id="private-scope">
+          <option value="">${projectText('普通连接','Standard connection')}</option>
+          <option value="loopback">${projectText('本机回环','Loopback')}</option>
+          <option value="private">${projectText('内网','Private network')}</option>
+        </select></label>
+        <label class="field">${projectLabel('上下文 Token 上限','Context limit in tokens')}<input id="private-context" type="number" required min="512" max="100000000" value="${esc(m.private_endpoint?.context??'')}"></label>
+        ${Object.entries(privateFlags).map(([k,labels])=>`<label class="check simple"><input type="checkbox" id="private-${k}" ${m.private_endpoint?.[k]?'checked':''}>${projectLabel(...labels)}</label>`).join('')}
+      </div>
     </details>${formActions('保存')}</form>`);
   const form=$('#modal-form').elements;
   const transportHint=()=>{
@@ -124,9 +152,18 @@ function modelForm(id) {
       form.api_key.placeholder=form.api_key.required?'更换地址后需重新输入密钥':'留空保留已保存的密钥';
     });
   }
+  const scope=$('#private-scope');
+  scope.value=m.private_endpoint?.scope||'';
+  scope.onchange=()=>{
+    for(const field of $$('#private-profile input'))field.disabled=!scope.value;
+    if(scope.value)form.version.closest('details').open=true;
+    form.version.required=!!scope.value;
+  };
   bindProviderForm(form,m,catalog);
   bindForm(async f=>{
     const data=Object.fromEntries(f);
+    data.private_endpoint=scope.value?{scope:scope.value,context:$('#private-context').valueAsNumber,
+      ...Object.fromEntries(Object.keys(privateFlags).map(k=>[k,$('#private-'+k).checked]))}:null;
     data.model=data.model.trim();
     data.name=data.name.trim()||data.model;
     data.input_price ||= '0';

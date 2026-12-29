@@ -1,0 +1,23 @@
+x-run: &run
+  image: dab-venv58:test
+  network_mode: none
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  environment:
+    DATAFORGE_ENV_DIRECTORY: /releases
+    DATAFORGE_TEST_CONDA_PYTHON: /opt/envs/conda/bin/python
+  tmpfs: [/tmp:mode=1777]
+  entrypoint: ["python", "-B", "-m", "tests.environment_project.run"]
+
+services:
+  prepare:
+    <<: *run
+    command: [prepare]
+    volumes: ["releases:/releases", "training:/var/lib/dab-training", "../../tests:/opt/dataforge/tests:ro"]
+  check:
+    <<: *run
+    volumes: ["releases:/releases:ro", "training:/var/lib/dab-training", "../../tests:/opt/dataforge/tests:ro"]
+volumes:
+  releases:
+  training:

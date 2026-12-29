@@ -7,7 +7,7 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from dab import credentials
+from dataforge import credentials
 from tests import test_auth
 
 

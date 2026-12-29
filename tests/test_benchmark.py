@@ -7,8 +7,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
 
-from dab.evaluation import engine, experiments
-from dab.models import benchmark
+from dataforge.evaluation import engine, experiments
+from dataforge.models import benchmark
 
 
 def sample(tokens=256):

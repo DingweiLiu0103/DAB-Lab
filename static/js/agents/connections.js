@@ -15,13 +15,20 @@ function assistantInfo(){
 }
 
 function assistantTools(d,embedded=false){
-  return `<dl class="agent-tools">${d.tools.filter(t=>!embedded||!t.external_only).map(t=>`
+  return `<dl class="agent-tools">${d.tools.filter(t=>!embedded||(!t.external_only&&(t.scope==='flows'?d.flows:(t.scope==='projects')===!!d.project))).map(t=>`
     <dt>${esc(t.title)} <code>${esc(t.name)}</code></dt><dd>${esc(t.description)}</dd>`).join('')}</dl>`;
 }
 
 async function assistantConnections(){
   const d=await fetchAssistant();
   const endpoint=location.origin+'/mcp/lab';
+  const projectList=d.projects||[];
+  const projectOptions=projectList.map(item=>`<option value="${esc(item.id)}">${esc(item.name)} · v${item.revision}</option>`).join('');
+  const binding=id=>{
+    const item=projectList.find(p=>p.id===id);
+    if(!item)throw Error('请选择已授权的项目。');
+    return {project_id:id,revision:item.revision};
+  };
   modal('接入智能体',`<div class="agent-dialog">
     <p class="helper">供本机的 MCP 客户端或 HTTP 工具调用。为每个智能体单独授权，发布题集和启动或取消实验都需在本页确认。</p>
     <dl class="agent-endpoints">
@@ -31,13 +38,24 @@ async function assistantConnections(){
     ${d.connections.length?`<h3>已授权的连接</h3>${d.connections.map(g=>`
       <div class="agent-connection"><div><b>${esc(g.label)}</b><small>${esc(date(g.expires*1000))} 到期 · 调用 ${fmt(g.calls)} 次${g.last_tool?' · '+esc(g.last_tool):''}</small>
       <small>${g.scopes.map(s=>esc(d.scopes[s])).join(' · ')}</small></div><button class="btn small" data-revoke="${esc(g.grant_id)}">撤销</button></div>`).join('')}`:''}
+    ${projectList.length?`<section>
+      <h3>工作台助手的项目范围</h3>
+      <label class="field">新对话<select id="assistant-project"><option value="">常规助手</option>${projectOptions}</select></label>
+      <label class="sc-checkbox"><input type="checkbox" id="assistant-flow" disabled>另授权一份新流程草稿，提额、试跑和发布需分别确认</label>
+      <p class="helper">选择项目后默认开放该项目的版本、字段统计、任务和报告查询。摘要可能发给助手模型。切换将清空当前对话和待确认操作。</p>
+      <button type="button" class="btn" id="assistant-project-start" ${d.busy?'disabled':''}>切换并开始新对话</button>
+    </section>`:''}
     <form id="agent-grant">
       <h3>新建连接</h3>
       <div class="assistant-pick"><label class="field">连接名称<input name="label" id="agent-label" value="本机智能体" maxlength="48" required></label>
       <label class="field">有效期<select name="minutes"><option value="15">15 分钟</option><option selected value="30">30 分钟</option><option value="60">60 分钟</option></select></label></div>
-      ${Object.entries(d.scopes).map(([k,label])=>`<label class="sc-checkbox">
+      ${projectList.length?`<label class="field">授权范围<select id="agent-project" name="project"><option value="">常规工具</option>${projectOptions}</select></label>
+        <label class="sc-checkbox"><input type="checkbox" name="flows" id="agent-flow" disabled>另授权一份新流程草稿，提额、试跑和发布需分别确认</label>
+        <p class="helper">选择一个项目时默认仅授予该项目只读查询权限。</p>`:''}
+      <div id="agent-general">
+      ${Object.entries(d.scopes).filter(([key])=>!['projects','flows'].includes(key)).map(([k,label])=>`<label class="sc-checkbox">
         <input name="scopes" type="checkbox" value="${esc(k)}" ${k==='catalog'?'disabled checked':''}>${esc(label)}</label>`).join('')}
-      <small>默认只读目录。退出登录、会话过期、修改密码或重启服务会使令牌失效。</small>
+      </div><small>默认只读目录。退出登录、会话过期、修改密码或重启服务会使令牌失效。</small>
       <details><summary>全部 ${fmt(d.tools.length)} 个工具</summary>${assistantTools(d)}</details>
       <div class="inline-error" id="agent-grant-error" role="alert"></div>
       <div class="form-actions"><button type="button" class="btn ghost" data-action="close">取消</button><button id="assistant-issue" class="btn primary">生成临时令牌</button></div>
@@ -50,6 +68,30 @@ async function assistantConnections(){
       toast('已撤销连接');
     }catch(e){button.disabled=false;$('#agent-grant-error').textContent=e.message;}
   };
+  if(projectList.length){
+    const project=$('#assistant-project');
+    project.value=d.project?.project_id||'';
+    const flows=$('#assistant-flow');
+    flows.disabled=!project.value;
+    project.onchange=()=>{flows.checked=false;flows.disabled=!project.value;};
+    $('#assistant-project-start').onclick=async event=>{
+      if(!uiConfirm('将清空当前对话和助手待确认操作，开始新对话。继续吗？'))return;
+      const button=event.currentTarget;
+      button.disabled=true;
+      try{
+        await assistantApi('reset',project.value?{...binding(project.value),flows:flows.checked}:{});
+        Object.assign(assistantState,{text:'',draft:null,refs:[]});
+        assistantView?.triggers.close();
+        const input=$('#assistant-message');
+        if(input){input.value='';input.oninput();}
+        await fetchAssistant();
+        closeModal();
+        if(input)updateAssistant();
+      }catch(error){$('#agent-grant-error').textContent=error.message;}
+      finally{button.disabled=false;}
+    };
+    $('#agent-project').onchange=e=>{$('#agent-general').hidden=!!e.target.value;$('#agent-flow').checked=false;$('#agent-flow').disabled=!e.target.value;};
+  }
   $('#agent-grant').onsubmit=async e=>{
     e.preventDefault();
     if(modalBusy)return;
@@ -57,7 +99,8 @@ async function assistantConnections(){
     const button=$('#assistant-issue');
     modalBusy=button.disabled=true;
     try{
-      const grant=await assistantApi('connections',{label:form.get('label'),minutes:Number(form.get('minutes')),scopes:['catalog',...form.getAll('scopes')]});
+      const mode=form.get('project')?{scopes:[form.has('flows')?'flows':'projects'],...binding(form.get('project'))}:{scopes:['catalog',...form.getAll('scopes')]};
+      const grant=await assistantApi('connections',{label:form.get('label'),minutes:Number(form.get('minutes')),...mode});
       assistantSecret(grant,endpoint);
     }catch(err){$('#agent-grant-error').textContent=err.message;}
     finally{modalBusy=button.disabled=false;}
@@ -68,7 +111,7 @@ function assistantSecret(grant,endpoint){
   const headers={Authorization:'Bearer '+grant.token};
   const options={
     token:grant.token,
-    mcp:json({mcpServers:{'dab-lab':{type:'http',url:endpoint,headers}}}),
+    mcp:json({mcpServers:{'dataforge':{type:'http',url:endpoint,headers}}}),
     dsh:scenarioGrant(grant.token).replace('/mcp/scenario','/mcp/lab'),
   };
   modal('连接已创建',`<div class="agent-dialog">
@@ -95,7 +138,7 @@ function assistantSecret(grant,endpoint){
     try{
       const response=await fetch('/api/v1/openapi.json',{headers,credentials:'omit',redirect:'error'});
       if(!response.ok)throw Error('连接已失效');
-      downloadLocalFile('dab-lab.openapi.json',await response.blob());
+      downloadLocalFile('dataforge.openapi.json',await response.blob());
     }catch(e){note.textContent=e.message;}
   };
 }

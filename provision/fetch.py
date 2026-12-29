@@ -14,9 +14,11 @@ from urllib.error import HTTPError
 
 if not __package__:  # Support python provision/<script>.py
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-if os.environ.get('DAB_LAB_HOME'):
-    os.environ.setdefault('DAB_OFFICIAL_DATA_DIR', str(Path(os.environ['DAB_LAB_HOME']) / 'data'))
-from dab.datasets import official_dab as dab
+from dataforge import env as runtime_env
+
+if runtime_env.get('DATAFORGE_HOME') and runtime_env.get('DATAFORGE_OFFICIAL_DATA_DIR') is None:
+    os.environ['DATAFORGE_OFFICIAL_DATA_DIR'] = str(Path(runtime_env.required('DATAFORGE_HOME')) / 'data')
+from dataforge.datasets import official_dab as dab
 
 BLOCK = 8 * 1024 * 1024
 
@@ -48,7 +50,7 @@ def fetch_part(item, start):
             url,
             headers={
                 'Range': f'bytes={start + pos}-{end}',
-                'User-Agent': 'DAB-Lab/1.0',
+                'User-Agent': 'DataForge/1.0',
                 'Accept-Encoding': 'identity',
             },
         )
